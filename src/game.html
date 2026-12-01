@@ -41,6 +41,15 @@ header{display:flex;align-items:center;gap:8px;min-height:58px;position:relative
 .badge{display:inline-block;font-size:10.5px;padding:1px 7px;border-radius:99px;background:var(--lav-2);color:var(--ink);vertical-align:1px;margin-left:4px;font-weight:700;letter-spacing:.3px}
 .badge.exp{background:#ffd9a8}
 .badge.insane{background:#ffb3c1}
+.badge.tut{background:#b9f0cf}
+/* idle nudge: points at the Hint button after a few seconds without input */
+#hintBtn{position:relative}
+.nudge-tip{position:absolute;right:-2px;bottom:calc(100% + 12px);background:var(--ink);color:#fff;font-size:13px;font-weight:800;padding:7px 11px;border-radius:12px;white-space:nowrap;pointer-events:none;opacity:0;transform:translateY(6px);transition:opacity .25s,transform .25s;z-index:3}
+.nudge-tip::after{content:"";position:absolute;right:24px;top:100%;border:7px solid transparent;border-top-color:var(--ink)}
+#hintBtn.nudge{background:#fff3b0;animation:nudgePulse 1s ease-in-out infinite}
+#hintBtn.nudge .nudge-tip{opacity:1;transform:none;animation:nudgeBob .7s ease-in-out infinite alternate}
+@keyframes nudgeBob{to{transform:translateY(-6px)}}
+@keyframes nudgePulse{50%{box-shadow:0 4px 0 var(--ink),0 0 0 7px rgba(255,210,63,.65)}}
 .hbtns{display:flex;gap:6px}
 .icon-btn{width:40px;height:40px;border-radius:14px;border:2.5px solid var(--ink);background:var(--btn);display:grid;place-items:center;box-shadow:0 3px 0 var(--ink);padding:0}
 .icon-btn:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}
@@ -336,7 +345,7 @@ header{display:flex;align-items:center;gap:8px;min-height:58px;position:relative
     </div>
     <button class="tool" id="undoBtn" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24" fill="none" stroke="#3b2352" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>Undo</button>
     <button class="tool" id="resetBtn" title="Reset level"><svg viewBox="0 0 24 24" fill="none" stroke="#3b2352" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg>Reset</button>
-    <button class="tool" id="hintBtn" title="Hint (H)"><svg viewBox="0 0 24 24" fill="none" stroke="#3b2352" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4" /><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z" fill="#ffd23f"/></svg>Hint</button>
+    <button class="tool" id="hintBtn" title="Hint (H)"><svg viewBox="0 0 24 24" fill="none" stroke="#3b2352" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4" /><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z" fill="#ffd23f"/></svg>Hint<span class="nudge-tip" aria-hidden="true">Stuck? Tap here! &#128071;</span></button>
   </nav>
 </div>
 
@@ -392,7 +401,7 @@ header{display:flex;align-items:center;gap:8px;min-height:58px;position:relative
       <svg viewBox="-22 -18 44 36"><line x1="-18" y1="0" x2="18" y2="0" stroke="#86b971" stroke-width="2"/><path d="M-5 -5l10 10M5 -5l-10 10" stroke="#b34f75" stroke-width="3" stroke-linecap="round"/></svg><span><b>X mark.</b> Notes an edge that can't be a fence. Use X mode, right-click, or long-press. X marks are free.</span>
     </div>
     <p>At every corner, either <b>0 or 2</b> fences meet: no dead ends, no branches. When the loop is right, the babies are rescued!</p>
-    <p class="check">Moving characters (experimental level) walk along dotted paths and can't cross fences. Close the gaps at the right moment.</p>
+    <p class="check">On the moving levels, characters walk along dotted paths and can't cross fences. Close the gaps at the right moment.</p>
     <div class="row"><button class="big-btn" id="closeHelp">Got it!</button></div>
   </div>
 </div>
@@ -520,6 +529,7 @@ const campaign = () => LV.filter(l => !l.bonus || bonusOpen());
 function isUnlocked(i) {
   const list = campaign();
   if (unlockAll || devMode || i === 0) return true;
+  if (list[i] && progress[list[i].id] && progress[list[i].id].done) return true; // finished levels stay open
   const prev = list[i - 1];
   return !!(prev && progress[prev.id] && progress[prev.id].done);
 }
@@ -541,6 +551,7 @@ function loadLevel(i) {
   if (hintQueue) { clearTimeout(hintQueue.timer); hintQueue = null; }
   G.powered = false; G.powerToken = (G.powerToken || 0) + 1; G.igniteEnd = 0;
   G.loadToken = (G.loadToken || 0) + 1; // cancels delayed win effects from a previous level
+  lastInputAt = performance.now(); setNudge(false);
   G.playing = true; G.pauseUntil = 0; G.nextStepAt = performance.now() + 1600;
   const sol = Engine.solve(G.board, { zombies: staticOf('zombie'), robots: staticOf('robot'), limit: 2 });
   G.solInfo = sol;
@@ -559,6 +570,15 @@ function loadLevel(i) {
     L3: 'My power grid is foolproof!',
     L4: 'My patrol bots never stop moving. Mwahaha!',
     X61: 'Welcome to my lair. NOBODY solves this one!',
+    T1: 'Mwahaha! One tiny baby, all alone!',
+    T2: 'Two babies? Double the snacks for my robots!',
+    T3: 'Energy? You\u2019ll never master my lightning!',
+    M1: 'That baby never sits still. Mwahaha!',
+    M2: 'Behold, my glorious robot parade!',
+    M3: 'Rush hour! Total chaos! Mwahaha!',
+    T4: 'No power for you! Mwahaha!',
+    R1: 'Split them up, my robots!',
+    C1: 'My tricky corners will trip you up!',
   };
   setTimeout(() => villainSay(taunts[L.id] || 'You will never finish this one!', 3000, true), 450);
   renderDev();
@@ -932,6 +952,23 @@ function flushHintQueue() { // finish a running auto-fill instantly (before any 
   q.items.forEach(it => setEdge(it.e, it.v));
   refresh(); checkClosure();
 }
+// Idle nudge: after a few seconds with no input, the Hint button pulses with "Stuck? Tap here!".
+let lastInputAt = performance.now();
+function setNudge(on) { const b = document.getElementById('hintBtn'); if (b) b.classList.toggle('nudge', on); }
+// on moving levels, a finished fence with only walker gaps left means the player is waiting for timing, not stuck
+function onlyTimingLeft() {
+  const sol = G.solSt;
+  if (!sol || !G.level.moving) return false;
+  const paths = walkerPathEdges();
+  for (let e = 0; e < sol.length; e++) if (!paths.has(e) && (sol[e] === 1) !== (G.st[e] === 1)) return false;
+  return !G.an.closed;
+}
+function checkIdle() {
+  if (!G.level || G.solved || overlayOpen() || hintQueue) { setNudge(false); return; }
+  const wait = G.level.bonus ? 15000 : 5000;
+  if (performance.now() - lastInputAt < wait || onlyTimingLeft()) return;
+  setNudge(true);
+}
 function walkerPathEdges() {
   const set = new Set();
   G.actors.filter(a => a.mode !== 'static').forEach(a => a.route.forEach((c, i) => {
@@ -1260,7 +1297,7 @@ function stepParticles(now) {
 function updateHeader() {
   const L = G.level, list = campaign();
   const num = L.bonus ? 'Bonus' : 'Level ' + (list.indexOf(L) + 1);
-  $('#sub').innerHTML = `${num} · <b>${L.name}</b><span class="badge${L.moving ? ' exp' : L.bonus ? ' insane' : ''}">${L.difficulty}</span>`;
+  $('#sub').innerHTML = `${num} · <b>${L.name}</b><span class="badge${L.bonus ? ' insane' : L.moving ? ' exp' : L.tutorial ? ' tut' : ''}">${L.difficulty}</span>`;
 }
 function setTip(html, kind) {
   const t = $('#tip');
@@ -1292,7 +1329,7 @@ function renderLevelList() {
   box.innerHTML = '';
   let sect = '';
   list.forEach((L, i) => {
-    const s = L.bonus ? 'Bonus' : L.moving ? 'Experimental lab' : 'Campaign';
+    const s = L.bonus ? 'Bonus' : L.tutorial ? 'Tutorial' : L.moving ? 'On the move (experimental)' : 'Campaign';
     if (s !== sect) { sect = s; const d = document.createElement('div'); d.className = 'sect'; d.textContent = s; box.appendChild(d); }
     const done = progress[L.id] && progress[L.id].done, open = isUnlocked(i);
     const b = document.createElement('button');
@@ -1472,6 +1509,8 @@ function wire() {
   });
   syncToggles();
   requestAnimationFrame(tick);
+  ['pointerdown', 'keydown'].forEach(t => window.addEventListener(t, () => { lastInputAt = performance.now(); setNudge(false); }, { capture: true, passive: true }));
+  setInterval(checkIdle, 500);
   // board behind the title screen so the page never looks empty
   loadLevel(firstOpenLevel());
 }

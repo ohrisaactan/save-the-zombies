@@ -106,6 +106,8 @@ for (const level of LEVELS) {
   const sa = staticActors(level);
   const zombies = sa.filter(a => a.type === 'zombie').map(a => a.startCell), robots = sa.filter(a => a.type === 'robot').map(a => a.startCell);
   const clueCount = level.cells.filter(c => c.clue != null).length;
+  // every level needs at least one energy tile: it is where the fence's power comes from
+  if (!clueCount) fail(level.id + ': has no energy tile');
   log('## ' + level.id + ' ' + level.name + (level.bonus ? ' (bonus level, labelled Insane)' : ''));
   log('- Board: ' + board.cells.length + ' cells, ' + board.edges.length + ' edges, ' + clueCount + ' numbered clues, ' + zombies.length + ' sitting babies, ' + robots.length + ' sitting robots' + (level.moving ? ', ' + level.actors.filter(a => a.mode !== 'static').length + ' moving characters (ignored by the static solver)' : '') + '.');
   const t0 = Date.now();

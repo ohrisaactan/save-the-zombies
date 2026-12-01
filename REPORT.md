@@ -23,15 +23,24 @@
 
 | # | Name | Board | Teaches | Rule-based solve |
 | --- | --- | --- | --- | --- |
-| 1 | First Rescue | 7 cells | Babies inside, robots outside, board edge counts as outside, one energy tile | 10 steps |
-| 2 | Zero Power | 19 cells | Zero clues, X marks, corner continuity, completed clues | 53 steps |
-| 3 | Power Grid | 25 cells, tall | Shared fences count twice, a 2 next to a 1, a zero inside the fence, no premature loop | 74 steps |
-| 4 | Patrol Panic (experimental) | 19 cells | A wandering baby and a patrolling robot that cannot cross fences | 79 steps, then timing |
-| Bonus | Brainstein’s Lair (Insane) | 61 cells | The GDD's hard board, everything at once | Stalls: may need trial and error |
+| 1 | Fence Them In (tutorial) | 3 cells | Draw one closed fence around a baby; a 1-bolt tile powers it | 4 steps |
+| 2 | Power Up (tutorial) | 4 cells | Bolts count fences inside or outside: a 5-bolt tile joins the baby | 7 steps |
+| 3 | No Power Here (tutorial) | 7 cells | Zero tiles: no fence may touch them; two babies side by side | 22 steps |
+| 4 | First Rescue | 11 cells | One fence around two babies far apart, through empty tiles | 38 steps |
+| 5 | Mind the Corners | 14 cells | Corners: no dead ends, no branches | 40 steps |
+| 6 | Zero Power | 19 cells | Zero clues, X marks, corner continuity, completed clues | 53 steps |
+| 7 | Power Grid | 25 cells, tall | Shared fences count twice, a 2 next to a 1, a zero inside the fence, no premature loop | 74 steps |
+| 8 | Little Wanderer (moving) | 17 cells | One wandering baby: close the gap when it is inside | 66 steps, then timing |
+| 9 | Patrol Panic (moving) | 19 cells | A wandering baby and a patrolling robot | 79 steps, then timing |
+| 10 | Robot Parade (moving) | 19 cells | Two robots that start inside and must be let out | 75 steps, then timing |
+| 11 | Rush Hour (moving) | 37 cells | Two wandering babies and two patrolling robots at once | 135 steps, then timing |
+| Bonus | Brainstein’s Lair (Insane, moving) | 61 cells | The GDD's hard board, plus 2 wandering babies and 2 patrolling robots | Stalls: may need trial and error, then timing |
 
-The bonus level only appears once every other level is complete, or when "Unlock all levels" is on. Finishing level 4 announces it on the results card. It is labelled Insane and its tips warn that it may need trial and error, and that hints there sometimes reveal answers.
+The menu groups them as Tutorial, Campaign, On the move (experimental) and Bonus. Levels unlock in order, and any level a player has already finished stays open, so earlier saves keep working. The bonus level only appears once all eleven are complete, or when "Unlock all levels" is on. Finishing the last one announces it on the results card. It is labelled Insane and its tips warn that it may need trial and error, and that hints there sometimes reveal answers.
 
-Levels 1–4 were found with a design assistant (`tools/generate.js`). It picks a target loop, adds clues and characters until the rule-based solver finishes from an empty board, removes anything redundant, then confirms uniqueness with the exhaustive solver. Levels 2 and 3 were deliberately restricted to concrete edge rules, without abstract inside/outside tracking, to keep them beginner-friendly.
+**Idle nudge:** after 5 seconds without input, the Hint button pulses with a "Stuck? Tap here!" bubble, and any tap or key hides it. It waits 15 seconds on the bonus level. It never appears on the title screen or in menus. On moving levels it also stays quiet while the only thing left is waiting to close a walker's gap.
+
+Tutorials 1 and 2 were designed by hand; levels 3–5 came from `tools/genstatic.js`, which seeds the concept to teach (a zero tile, two babies, corner logic) and checks the step count fits the ramp. Every level has at least one energy tile, since that is where the fence’s power comes from, and the validator fails any level without one. Levels 6, 7 and 9 were found with `tools/generate.js`, and moving levels 8, 10 and 11 with `tools/genmoving.js`, which places walker routes that cross the target fence. Both pick a target loop, add clues and characters until the rule-based solver finishes from an empty board, remove anything redundant, then confirm uniqueness with the exhaustive solver.
 
 ## Validation
 
@@ -46,8 +55,8 @@ node tools/build.js
 - **Uniqueness:** the exhaustive solver searches inside/outside assignments with clue and connectivity pruning, capped at 2 solutions. Each level returns exactly one, with the search complete.
 - **Solver correctness:** a self-test compares it against brute force over all inside sets on 40 random radius-2 puzzles, with solution counts from 0 to 993. There were no mismatches.
 - **No guessing:** the rule-based solver completes levels 1–3 from an empty board using only that level's allowed rules. Its result equals the exhaustive solution. The full forced-move sequences are in `VALIDATION.md`.
-- **Movement:** the validator explores every reachable combination of walker position, direction and route fence (384 states). The rescue is reachable, no state is a soft-lock, no transition crosses an active fence, and once the loop is closed correctly everyone stays on the right side. The fence shape is unique from clues and sitting characters alone; walkers are ignored by the static solver.
-- **Bonus level (GDD 61-cell board):** confirmed unique in 15 ms. The rule-based solver stalls with 164 edges unknown, which matches the GDD's note that it felt guess-heavy.
+- **Movement:** for each moving level, the validator explores every reachable combination of walker positions, directions and route fences, up to 221,184 states for Rush Hour. The rescue is reachable, no state is a soft-lock, no transition crosses an active fence, and once the loop is closed correctly everyone stays on the right side. The fence shape is unique from clues and sitting characters alone; walkers are ignored by the static solver.
+- **Bonus level (GDD 61-cell board):** confirmed unique in about 20 ms. Its four walkers sit on empty tiles and cross that fence; the movement search covers 221,184 states with no soft-locks. The rule-based solver stalls with 164 edges unknown, which matches the GDD's note that it felt guess-heavy.
 
 ## Browser testing done
 

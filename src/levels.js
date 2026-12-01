@@ -24,21 +24,36 @@
     return out;
   }
   const still = (id, type, cell) => ({ id, type, startCell: cell, route: [cell], mode: 'static' });
+  const custom = list => list.map(([q, r, clue]) => ({ q, r, clue: clue == null ? null : clue }));
+  const walk = (id, type, route, startCell, mode) => ({ id, type, startCell, route, mode });
+  const TUTORIAL_RULES = ['known', 'spread', 'side', 'full', 'need', 'vtx2', 'vtxCont', 'vtxDead'];
 
   const levels = [
     {
-      id: 'L1', name: 'First Rescue', difficulty: 'Beginner',
-      teach: 'Babies inside, robots outside',
+      id: 'T1', name: 'Fence Them In', difficulty: 'Tutorial', tutorial: true,
+      teach: 'Draw a closed fence',
       tips: [
-        'Draw ONE closed electric fence along the hex edges.',
-        'Every baby zombie must end up inside it, and every robot outside.',
-        'A baby right next to a robot always needs a fence between them. Everything past the board’s edge counts as outside.',
-        'Lightning bolts show how many fences a tile needs, and turn grey as you use them. Close the loop using every bolt to power up the fence!',
+        'Tap the edges around the baby zombie to build an electric fence. Go all the way around: one closed loop.',
+        'The lightning tile powers your fence. Its 1 bolt means exactly 1 fence must touch it.',
+        'Robots must stay outside the fence. Stuck? Tap Hint!',
       ],
-      cells: hex(1, { 5: 2 }),
-      actors: [still('z1', 'zombie', 3), still('z2', 'zombie', 4), still('z3', 'zombie', 6), still('r1', 'robot', 0), still('r2', 'robot', 1), still('r3', 'robot', 2)],
-      rules: ['known', 'spread', 'side', 'full', 'need', 'vtx2', 'vtxCont', 'vtxDead'],
-      solution: [3, 4, 6],
+      cells: custom([[-1, 0, 1], [0, 0], [1, 0]]),
+      actors: [still('z1', 'zombie', 1), still('r1', 'robot', 2)],
+      rules: TUTORIAL_RULES,
+      solution: [1],
+    },
+    {
+      id: 'T3', name: 'Power Up', difficulty: 'Tutorial', tutorial: true,
+      teach: 'Energy tiles inside the fence',
+      tips: [
+        'Bolts count the fences around a tile, whether the tile ends up inside or outside the loop.',
+        '5 bolts means 5 fences. That tile can only get 5 if it is inside the fence with the baby.',
+        'Each bolt turns grey when a fence uses it. Use them all to power up the fence!',
+      ],
+      cells: custom([[-1, 0, 1], [0, 0], [1, 0, 5], [0, 1]]),
+      actors: [still('z1', 'zombie', 1), still('r1', 'robot', 3)],
+      rules: TUTORIAL_RULES,
+      solution: [1, 2],
     },
     {
       id: 'L2', name: 'Zero Power', difficulty: 'Beginner',
@@ -69,7 +84,20 @@
       solution: [5, 6, 7, 8, 9, 10, 11, 12, 13, 17, 20],
     },
     {
-      id: 'L4', name: 'Patrol Panic', difficulty: 'Experimental', moving: true,
+      id: 'M1', name: 'Little Wanderer', difficulty: 'Easy', moving: true,
+      teach: 'A wandering baby',
+      tips: [
+        'This baby likes to wander along the dotted path. Nobody can walk through a fence.',
+        'Build the rest of the fence first and leave the gap on the path open.',
+        'When the baby wanders inside, close the gap behind it!',
+      ],
+      cells: brick([3, 4, 3, 4, 3], { 10: 0, 3: 2, 4: 2, 12: 1 }),
+      actors: [still('z1', 'zombie', 6), still('r1', 'robot', 0), walk('zw', 'zombie', [8, 9], 8, 'pingpong')],
+      rules: ['known', 'spread', 'side', 'zero', 'full', 'need', 'vtx2', 'vtxCont', 'vtxDead'],
+      solution: [1, 2, 4, 5, 6, 9],
+    },
+    {
+      id: 'L4', name: 'Patrol Panic', difficulty: 'Medium', moving: true,
       teach: 'Wanderers and patrols',
       tips: [
         'Some characters walk along dotted paths. Nobody can cross a fence.',
@@ -86,6 +114,36 @@
       rules: null,
       solution: [4, 8, 11, 12, 13, 14, 15, 16, 17, 18],
     },
+    {
+      id: 'M2', name: 'Robot Parade', difficulty: 'Medium', moving: true,
+      teach: 'Two patrols',
+      tips: [
+        'Two robots on patrol, and both start inside the future fence!',
+        'Close each robot\u2019s gaps when it is outside. You can close the gaps one at a time.',
+        'A robot that meets a fence just turns around, so a closed gap keeps it out for good.',
+      ],
+      cells: hex(2, { 13: 0, 17: 3, 5: 1, 1: 1, 10: 2 }),
+      actors: [still('z1', 'zombie', 7), walk('rp1', 'robot', [3, 4, 8], 3, 'loop'), walk('rp2', 'robot', [11, 15, 14], 14, 'pingpong')],
+      rules: null,
+      solution: [0, 3, 7, 8, 9, 12, 13, 14, 16, 17],
+    },
+    {
+      id: 'M3', name: 'Rush Hour', difficulty: 'Hard', moving: true,
+      teach: 'Everyone on the move',
+      tips: [
+        'Everyone is on the move: two babies wander and two robots patrol.',
+        'Solve the fence shape from the bolts and the sitting characters first.',
+        'Then close each gap at the right moment. Pause and Step help you plan.',
+      ],
+      cells: hex(3, { 20: 0, 16: 0, 30: 0, 31: 3, 8: 0, 33: 4, 10: 2, 11: 1, 1: 1 }),
+      actors: [
+        still('z1', 'zombie', 12), still('r1', 'robot', 27),
+        walk('zw1', 'zombie', [3, 7, 6], 3, 'pingpong'), walk('zw2', 'zombie', [25, 26], 26, 'pingpong'),
+        walk('rp1', 'robot', [22, 23, 28], 22, 'loop'), walk('rp2', 'robot', [0, 4, 9], 9, 'pingpong'),
+      ],
+      rules: null,
+      solution: [6, 9, 10, 11, 12, 15, 16, 17, 18, 22, 23, 24, 25, 29, 30, 31, 33, 34, 35],
+    },
   ];
 
   // Bonus "Insane" level: the GDD section 07 board (radius 4, 61 cells). Shown once every other level is complete
@@ -94,17 +152,69 @@
   const fixtureCells = hex(4, {});
   fixtureCells.forEach((c, i) => { c.clue = fixtureClues[i] < 0 ? null : fixtureClues[i]; });
   levels.push({
-    id: 'X61', name: 'Brainstein\u2019s Lair', difficulty: 'Insane', bonus: true,
-    teach: '61 tiles, everything at once',
+    id: 'X61', name: 'Brainstein\u2019s Lair', difficulty: 'Insane', bonus: true, moving: true,
+    teach: '61 tiles, everyone on the move',
     tips: [
-      'Bonus board: 61 tiles, 22 energy tiles, 4 babies and 4 robots. Everything you have learned, all at once.',
-      'This one is brutal: long chains of reasoning, and you may need some trial and error. Undo is your friend.',
-      'Hints still work, but here they sometimes have to reveal an answer instead of a deduction.',
+      'Bonus board: 61 tiles, 22 energy tiles, 8 sitting characters, plus 2 wandering babies and 2 patrolling robots.',
+      'Solve the fence from the bolts and the sitting characters first. It is brutal: you may need some trial and error.',
+      'Then close each walker\u2019s gap at the right moment. Hints still work, but here they sometimes reveal an answer instead of a deduction.',
     ],
     cells: fixtureCells,
-    actors: [11, 18, 22, 39].map((c, i) => still('z' + i, 'zombie', c)).concat([14, 32, 53, 56].map((c, i) => still('r' + i, 'robot', c))),
+    actors: [11, 18, 22, 39].map((c, i) => still('z' + i, 'zombie', c)).concat([14, 32, 53, 56].map((c, i) => still('r' + i, 'robot', c))).concat([
+      // walkers sit on empty tiles and cross the unique fence; the sitting characters and clues alone fix its shape
+      { id: 'zw1', type: 'zombie', startCell: 20, route: [6, 12, 20], mode: 'pingpong' },
+      { id: 'zw2', type: 'zombie', startCell: 55, route: [49, 55], mode: 'pingpong' },
+      { id: 'rp1', type: 'robot', startCell: 24, route: [24, 25, 33], mode: 'loop' },
+      { id: 'rp2', type: 'robot', startCell: 51, route: [58, 57, 51], mode: 'pingpong' },
+    ]),
     rules: null,
     solution: null,
   });
-  return levels;
+  // early ramp added after playtest feedback
+  const TUTORIAL_ZERO_RULES = ['known', 'spread', 'side', 'zero', 'full', 'need', 'vtx2', 'vtxCont', 'vtxDead'];
+  levels.push(
+    {
+      id: 'T4', name: 'No Power Here', difficulty: 'Tutorial', tutorial: true,
+      teach: 'Zero tiles: no power here',
+      tips: [
+        'A crossed-out bolt means NO power: no fence may touch any edge of that tile.',
+        'So the zero tile and its neighbours all end up on the same side. Here, that keeps the fence away from it.',
+        'Two babies side by side share one fence around them both. The 2-bolt tile still needs exactly 2.',
+      ],
+      cells: custom([[0, 0], [1, 0], [2, 0], [-1, 1, 0], [0, 1], [1, 1, 2], [2, -1]]),
+      actors: [still('z1', 'zombie', 1), still('z2', 'zombie', 6), still('r1', 'robot', 4)],
+      rules: TUTORIAL_ZERO_RULES,
+      solution: [1, 2, 6],
+    },
+    {
+      id: 'R1', name: 'First Rescue', difficulty: 'Beginner',
+      teach: 'One fence around babies far apart',
+      tips: [
+        'These babies are apart, but there is only ONE fence: it has to reach around both of them through the empty tiles.',
+        'A baby next to a robot always needs a fence between them. Everything past the board\u2019s edge counts as outside.',
+        'The 4-bolt tile needs exactly 4 fences. Work out which of its sides can have one.',
+      ],
+      cells: custom([[0, 0], [1, 0], [2, 0], [3, 0], [0, 1], [1, 1, 4], [2, 1, 1], [-1, 2], [0, 2], [1, 2], [2, 2]]),
+      actors: [still('z1', 'zombie', 9), still('z2', 'zombie', 7), still('r1', 'robot', 0), still('r2', 'robot', 3)],
+      rules: TUTORIAL_ZERO_RULES,
+      solution: [1, 4, 7, 8, 9],
+    },
+    {
+      id: 'C1', name: 'Mind the Corners', difficulty: 'Beginner',
+      teach: 'Corners: no dead ends, no branches',
+      tips: [
+        'At every corner, either 0 or 2 fences meet. A fence can never stop at a corner or split in two.',
+        'If a fence reaches a corner with only one free edge left, it has to carry on along that edge.',
+        'X marks show edges that can\u2019t be fenced. They are free and help you see the corners.',
+      ],
+      cells: custom([[0, 0], [1, 0, 0], [2, 0], [3, 0], [0, 1], [1, 1, 3], [2, 1], [-1, 2], [0, 2, 4], [1, 2, 1], [2, 2], [-1, 3], [0, 3], [1, 3]]),
+      actors: [still('z1', 'zombie', 12), still('r1', 'robot', 3)],
+      rules: ['known', 'zero', 'full', 'need', 'vtx2', 'vtxCont', 'vtxDead'],
+      solution: [6, 8, 9, 10, 12, 13],
+    },
+  );
+  // play order: 11 regular levels, then the bonus
+  const ORDER = ['T1', 'T3', 'T4', 'R1', 'C1', 'L2', 'L3', 'M1', 'L4', 'M2', 'M3', 'X61'];
+  const byId = new Map(levels.map(l => [l.id, l]));
+  return ORDER.map(id => byId.get(id));
 });
