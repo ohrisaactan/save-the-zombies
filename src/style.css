@@ -51,18 +51,27 @@ button:focus-visible,input:focus-visible{outline:.3rem solid #fff;outline-offset
 #toast{position:absolute;left:50%;top:calc(7.6rem + env(safe-area-inset-top));transform:translate(-50%,-1rem);background:var(--ink);color:#fff;padding:.7rem 1.5rem;border-radius:9rem;font-size:1.5rem;opacity:0;transition:.25s;pointer-events:none;white-space:nowrap;max-width:94%;overflow:hidden;text-overflow:ellipsis;z-index:8}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 
-/* idle nudge on the Hint button */
-.nudge-tip{position:absolute;right:0;bottom:calc(100% + 1.2rem);background:#fff;color:var(--plum);font-size:1.4rem;padding:.6rem 1.1rem;border-radius:1.4rem;border:.22rem solid var(--plum);white-space:nowrap;pointer-events:none;opacity:0;transform:translateY(.6rem);transition:opacity .25s,transform .25s;z-index:3}
-#hintBtn.nudge{animation:nudgePulse 1s ease-in-out infinite}
-#hintBtn.nudge .nudge-tip{opacity:1;transform:none;animation:nudgeBob .7s ease-in-out infinite alternate}
-@keyframes nudgeBob{to{transform:translateY(-.6rem)}}
+/* stuck: the hand taps the Hint button */
+#hintBtn .nudge-hand{position:absolute;left:-1.3rem;top:-4.6rem;width:6.4rem;height:7.2rem;overflow:visible;pointer-events:none;opacity:0;transition:opacity .2s;z-index:3}
+#hintBtn.nudge{animation:nudgePulse 1.3s ease-in-out infinite}
+#hintBtn.nudge .nudge-hand{opacity:1}
+/* the pointing hand (board hints and the Hint button) */
+.hand-out{fill:#241A45;stroke:#241A45;stroke-width:5;stroke-linejoin:round}
+.hand-fill{fill:#fff}
+.hand-cuff{fill:#BDEBFF}
+.hand-line{fill:none;stroke:#241A45;stroke-width:1.6;stroke-linecap:round}
+.hand-move{animation:handTap 1.3s ease-in-out infinite}
+@keyframes handTap{0%,100%{transform:translate(9px,12px)}45%,62%{transform:translate(0,0)}}
+.hand-at{pointer-events:none;animation:handIn .3s ease-out}
+@keyframes handIn{from{opacity:0}}
+.tap-ring{fill:none;stroke:#fff;stroke-width:3;opacity:0;transform-box:fill-box;transform-origin:center;animation:tapRing 1.3s ease-out infinite}
+@keyframes tapRing{0%,44%{opacity:0;transform:scale(.3)}50%{opacity:.95;transform:scale(.5)}85%,100%{opacity:0;transform:scale(1.7)}}
 @keyframes nudgePulse{50%{box-shadow:0 .2rem 0 rgba(18,14,46,.35),0 0 0 .8rem rgba(255,210,63,.75);transform:scale(1.08)}}
 
 /* ---------- tip card (hints, tips, "not quite") ---------- */
-#tip{position:absolute;left:1.8rem;right:1.8rem;bottom:calc(9.3rem + env(safe-area-inset-bottom));display:flex;align-items:center;gap:1rem;background:#fff;border:.26rem solid var(--plum);border-radius:2rem;padding:.9rem .9rem .9rem 1.4rem;
-  box-shadow:0 .3rem 0 rgba(18,14,46,.35);z-index:5;transform:translateY(2rem) scale(.9);opacity:0;pointer-events:none;transition:transform .22s cubic-bezier(.3,1.5,.5,1),opacity .15s}
+#tip{position:absolute;left:1.8rem;right:1.8rem;top:calc(8.2rem + env(safe-area-inset-top));display:flex;align-items:center;gap:1rem;background:#fff;border:.26rem solid var(--plum);border-radius:2rem;padding:.9rem .9rem .9rem 1.4rem;
+  box-shadow:0 .3rem 0 rgba(18,14,46,.35);z-index:5;transform:translateY(-2rem) scale(.9);opacity:0;pointer-events:none;transition:transform .22s cubic-bezier(.3,1.5,.5,1),opacity .15s}
 #tip.show{transform:none;opacity:1;pointer-events:auto}
-#talk.talking #tip{transform:translateY(2rem) scale(.9);opacity:0;pointer-events:none}
 #tip.tip .ticon{display:none}
 #tip .tbtns{display:flex;flex-direction:column;gap:.5rem;flex:none}
 #tip .ticon{width:3rem;height:3rem;flex:none;border-radius:50%;display:grid;place-items:center;background:#EDE9FB;color:var(--icon)}

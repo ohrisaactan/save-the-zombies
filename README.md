@@ -15,7 +15,7 @@ node tools/selftest.js                    # solver vs brute force
 node tools/browsertest.js                 # plays the built game in Firefox and WebKit (Safari's engine)
 ```
 
-The browser test needs a one-time setup: `npm install`, then `node tools/browsertest.js --install`, which downloads the test browsers into `node_modules`. It clicks through How to play, taps through level 1, checks X marks and the "not quite" reaction, lets the Hint button solve level 2, checks turn-based walking and the menus, and saves screenshots to `browser-test-shots/`. Pass `firefox`, `webkit` or `iphone` to run just one. WebKit on Windows is close to Safari but is not Safari, and it has no sound, so a real iPhone check is still worth doing.
+The browser test needs a one-time setup: `npm install`, then `node tools/browsertest.js --install`, which downloads the test browsers into `node_modules`. It clicks through How to play, taps through level 1, checks X marks and the "not quite" reaction, follows the hint hand to solve level 2, checks turn-based walking and the menus, and saves screenshots to `browser-test-shots/`. Pass `firefox`, `webkit` or `iphone` to run just one. WebKit on Windows is close to Safari but is not Safari, and it has no sound, so a real iPhone check is still worth doing.
 
 The game code is in `src/` (`game.html` page, `style.css`, `game.js`, `engine.js`, `levels.js`, `assets/`). The character art in `src/assets/` is WebP, shrunk from the designer's PNGs with ffmpeg, for example `ffmpeg -i zombie_face.png -vf scale=280:-1 -c:v libwebp -q:v 86 zombie_face.webp`. The font is Fredoka (Open Font License) and the icons follow Tabler Icons (MIT); both licences are in `src/assets/`.
 

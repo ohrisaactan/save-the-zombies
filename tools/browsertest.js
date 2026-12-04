@@ -83,7 +83,9 @@ async function runTarget(key) {
     await press('#playGo');
     await page.waitForSelector('#helpOv.open', { timeout: 5000 });
     await shot('0-how-to-play');
-    for (let k = 0; k < 4; k++) { await press('#howNext'); await page.waitForTimeout(120); }
+    let pages = 0;
+    while (await page.evaluate(() => !!document.querySelector('#helpOv.open')) && pages < 6) { await press('#howNext'); pages++; await page.waitForTimeout(150); }
+    expect(pages === 2, 'How to play showed ' + pages + ' pages before level 1 (expected 2)');
     await page.waitForFunction(() => !document.querySelector('.overlay.open') && !!G.level, null, { timeout: 5000 });
     solution = await page.evaluate(() => Array.from(G.solSt).map((v, i) => (v === 1 ? i : -1)).filter(i => i >= 0));
     expect(solution.length > 0, 'the level has no solution loaded');
@@ -160,13 +162,21 @@ async function runTarget(key) {
     await page.waitForFunction(() => !document.querySelector('.overlay.open') && !!G.level, null, { timeout: 5000 });
     const name = await page.evaluate(() => G.level.name);
     let taps = 0;
-    while (taps < 150 && !(await page.evaluate(() => G.solved))) { await press('#hintBtn'); taps++; await page.waitForTimeout(90); }
+    // each hint shows one edge with the hand; the player taps it
+    while (taps < 80 && !(await page.evaluate(() => G.solved))) {
+      await press('#hintBtn'); taps++;
+      const t = await page.evaluate(() => G.hintTarget && G.hintTarget.e);
+      expect(t != null, 'the hint showed no edge');
+      if (taps === 1) { await page.waitForTimeout(500); await shot('3b-hint-hand'); }
+      await tapAt(await edgeMid(t));
+      await page.waitForTimeout(90);
+    }
     expect(await page.evaluate(() => G.solved), 'not solved after ' + taps + ' hints');
     await waitWin();
     return name + ', ' + taps + ' hints';
   });
   await check('Walkers take one step for each fence placed, and stand still otherwise', async () => {
-    const name = await page.evaluate(() => { unlockAll = true; const i = campaign().findIndex(l => l.moving && !l.bonus); startLevel(i); return G.level.name; });
+    const name = await page.evaluate(() => { unlockAll = true; store.set('howSeen', HOW.map(h => h.key)); const i = campaign().findIndex(l => l.moving && !l.bonus); startLevel(i); return G.level.name; });
     const walkers = () => page.evaluate(() => G.actors.filter(a => a.mode !== 'static').map(a => a.cell + (a.dir > 0 ? '+' : '-')).join(','));
     const before = await walkers();
     expect(before.length > 0, 'no walkers on ' + name);

@@ -162,8 +162,7 @@ function loadLevel(i) {
   G.st = new Int8Array(G.board.edges.length);
   G.actors = L.actors.map(a => { const s = Engine.moverStart(a); return { ...a, idx: s.idx, dir: s.dir, cell: a.startCell, anim: null }; });
   G.undo = []; G.moves = 0; G.hints = 0; G.solved = false; G.t0 = performance.now(); G.pausedAt = 0;
-  G.prevClue = null; G.wasClosedKey = ''; G.tipIdx = 0; G.tipsClosed = false; G.hintOn = false;
-  if (hintQueue) { clearTimeout(hintQueue.timer); hintQueue = null; }
+  G.prevClue = null; G.wasClosedKey = ''; G.tipIdx = 0; G.tipShown = false; G.hintTarget = null;
   G.fxToken++; G.loadToken++; // cancel effects and delayed win steps from a previous level
   lastInputAt = performance.now(); setNudge(false);
   const sol = Engine.solve(G.board, { zombies: staticOf('zombie'), robots: staticOf('robot'), limit: 2 });
@@ -179,7 +178,9 @@ function loadLevel(i) {
   hideTip(); hushVillain();
   store.set('last', L.id);
   const token = G.loadToken;
-  setTimeout(() => { if (token === G.loadToken) villainSay(TAUNTS[L.id] || 'You will never finish this one!', () => { if (!G.tipKind) restoreTip(); }); }, 450);
+  setTimeout(() => { if (token === G.loadToken) villainSay(TAUNTS[L.id] || 'You will never finish this one!'); }, 450);
+  // level 1: the hand shows the first fence straight away (free, not counted as a hint)
+  if (i === 0 && L.tutorial) setTimeout(() => { if (token === G.loadToken && !overlayOpen() && !G.hintTarget && !G.st.some(v => v === 1)) hint(true); }, 1400);
   renderDev();
 }
 
@@ -287,9 +288,9 @@ function buildBoardSVG() {
   const layer = n => el('g', { class: n }, svg);
   const gBase = layer('basel'), gTiles = layer('tiles'), gLit = layer('lits'), gDeco = layer('deco'), gEdges = layer('edges'),
     gGlow = layer('glows'), gOut = layer('outs'), gCore = layer('cores'), gMid = layer('mids'), gRuns = layer('runs'), gJoints = layer('joints'),
-    gPips = layer('pips'), gArrows = layer('arrows'), gHint = layer('hints'), gActors = layer('actors'), gFx = layer('fx');
+    gPips = layer('pips'), gArrows = layer('arrows'), gHint = layer('hints'), gActors = layer('actors'), gFx = layer('fx'), gHand = layer('handl');
   gGlow.setAttribute('filter', 'url(#bblur)');
-  G.layers = { gHint, gFx, gActors, gJoints, gArrows, gRuns };
+  G.layers = { gHint, gHand, gFx, gActors, gJoints, gArrows, gRuns };
   parts.length = 0;
   b.cells.forEach(c => el('polygon', { points: hexPts(c, 1, 9), class: 'base' }, gBase));
   G.tileEls = b.cells.map(c => el('polygon', { points: hexPts(c, 1), class: tileClass(c) }, gTiles));
@@ -366,6 +367,9 @@ function refresh(silent) {
   }
   G.prevClue = an.clueState.slice();
   updateArrows();
+  // the hand goes once its edge has been changed (a walker hint also after any other move: the walkers have moved)
+  const t = G.hintTarget;
+  if (t && (G.st[t.e] === t.v || (t.timing && G.moves !== t.moves))) clearHint();
   if (!G.solved && an.solved) win();
   renderDevLive();
 }
@@ -494,14 +498,13 @@ function setupInput() {
   svg.addEventListener('pointerdown', ev => {
     if (G.solved || !G.level) return;
     Sfx.unlock();
-    flushHintQueue();
     ev.preventDefault();
     try { svg.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
     const p = svgPoint(ev);
     Object.assign(P, { active: true, id: ev.pointerId, start: p, last: p, sx: ev.clientX, sy: ev.clientY, drag: false, longFired: false,
       xmode: ev.button === 2 || G.mode === 'x', snapshot: snapshot(), changed: false, op: null });
     P.lastV = nearestVertex(p, 0.45 * S);
-    clearHint();
+    if (G.tipKind === 'mistake') hideTip();
     clearTimeout(P.timer);
     if (ev.pointerType !== 'mouse') {
       P.timer = setTimeout(() => {
@@ -561,7 +564,6 @@ function setMode(m) {
 // Undo takes back the last gesture and walks the walkers back with it. It still counts as one move for the score.
 function undo() {
   if (G.solved) return;
-  flushHintQueue();
   if (!G.undo.length) { toast('Nothing to undo'); return; }
   restore(G.undo.pop());
   G.moves++;
@@ -573,7 +575,6 @@ function undo() {
 // Restart button: clears the board and puts the walkers back. Undo brings everything back.
 function resetLevel() {
   if (G.solved) return;
-  flushHintQueue();
   const dirty = G.st.some(v => v !== 0) || G.actors.some(a => { const s = Engine.moverStart(a); return a.cell !== a.startCell || a.idx !== s.idx || a.dir !== s.dir; });
   if (!dirty) { toast('Already fresh!'); return; }
   G.undo.push(snapshot());
@@ -585,36 +586,27 @@ function resetLevel() {
   toast('Board cleared. Undo brings it back.');
 }
 
-/* ================= hints ================= */
+/* ================= hints: one edge at a time, shown by a hand that taps it ================= */
 function clearHint() {
-  if (G.layers) G.layers.gHint.innerHTML = '';
-  if (G.hintOn || G.tipKind === 'mistake') { G.hintOn = false; restoreTip(); }
+  if (G.layers) { G.layers.gHint.innerHTML = ''; G.layers.gHand.innerHTML = ''; }
+  G.hintTarget = null;
   if (G.showSol) drawSolution();
 }
-// Hint button: show the reason, then place (or fix) the edges itself, one edge at a time, as a single undo step.
-let hintQueue = null;
-function flushHintQueue() { // finish a running auto-fill instantly (before any other action)
-  if (!hintQueue) return;
-  const q = hintQueue; hintQueue = null; clearTimeout(q.timer);
-  q.items.forEach(it => changeEdge(it.e, it.v));
-  refresh(); checkClosure();
-}
-// Idle nudge: after a while with no input, the Hint button pulses with "Need a hint?".
+// Stuck: on tutorial levels the hand shows the next fence for free after a few seconds. On the other levels the
+// hand taps the Hint button. Either way the level's tip (if it has one) drops down at the top, once.
 let lastInputAt = performance.now();
 function setNudge(on) { const b = document.getElementById('hintBtn'); if (b) b.classList.toggle('nudge', on); }
-// on walker levels, a finished fence with only walker gaps left means the player is working out the order, not stuck
-function onlyTimingLeft() {
-  const sol = G.solSt;
-  if (!sol || !G.level.moving) return false;
-  const paths = walkerPathEdges();
-  for (let e = 0; e < sol.length; e++) if (!paths.has(e) && (sol[e] === 1) !== (G.st[e] === 1)) return false;
-  return !G.an.closed;
-}
+function stuckTip() { if (!G.tipShown && G.level.tips.length && !G.tipKind) { G.tipShown = true; showTip(0); } }
 function checkIdle() {
-  if (!G.level || G.solved || overlayOpen() || hintQueue) { setNudge(false); return; }
-  const wait = G.level.bonus ? 30000 : 15000;
-  if (performance.now() - lastInputAt < wait || onlyTimingLeft()) return;
+  if (!G.level || G.solved || overlayOpen() || G.hintTarget) { setNudge(false); return; }
+  const idle = performance.now() - lastInputAt;
+  if (G.level.tutorial) {
+    if (idle > 6000) { hint(true); stuckTip(); lastInputAt = performance.now(); }
+    return;
+  }
+  if (idle < (G.level.bonus ? 30000 : 15000)) return;
   setNudge(true);
+  stuckTip();
 }
 function walkerPathEdges() {
   const set = new Set();
@@ -625,120 +617,136 @@ function walkerPathEdges() {
   }));
   return set;
 }
-function giveHint(h) {
-  let items = h.edges.map(({ e, v }) => ({ e, v: v === 'fence' ? 1 : v === 'x' ? 2 : 0 })).filter(it => G.st[it.e] !== it.v);
-  // a fence across a walker's path is the "order of moves" part of the puzzle: highlight it, never place it automatically
-  const paths = G.level.moving ? walkerPathEdges() : null;
-  const held = paths ? items.filter(it => it.v === 1 && paths.has(it.e)) : [];
-  if (held.length) {
-    items = items.filter(it => !held.includes(it));
-    h = { ...h, text: h.text + ' The highlighted gap is on a walker’s path, so close it yourself when the walker is on the right side.' };
-  }
-  showHint(h);
-  if (!items.length) return;
-  G.undo.push(snapshot());
-  const q = hintQueue = { items, timer: 0 }, token = G.hintToken;
-  const next = () => {
-    if (hintQueue !== q) return;
-    const it = q.items.shift();
-    if (it && changeEdge(it.e, it.v)) { feedback(it.e, it.v, nextNote()); refresh(); }
-    if (q.items.length && !G.solved) { q.timer = setTimeout(next, 110); return; }
-    hintQueue = null;
-    checkClosure();
-    // fade the highlight once the edges are in place (unless a gap is waiting for the player); the explanation stays
-    if (held.length) return;
-    setTimeout(() => { if (token === G.hintToken && G.layers) G.layers.gHint.querySelectorAll(':not(.sol-line)').forEach(n => n.remove()); }, 900);
+// A cartoon pointing hand (placeholder art): white glove, dark outline, fingertip at (0, 0), leaning to the right.
+function drawHand(parent) {
+  const g = el('g', { class: 'hand', transform: 'rotate(-28)' }, parent);
+  const shapes = (cls, cuffCls) => {
+    el('rect', { x: -4.6, y: 0, width: 9.2, height: 24, rx: 4.6, class: cls }, g);
+    el('rect', { x: -7, y: 15, width: 24, height: 20, rx: 8, class: cls }, g);
+    el('ellipse', { cx: -7, cy: 24, rx: 6.2, ry: 4.2, transform: 'rotate(-35 -7 24)', class: cls }, g);
+    el('rect', { x: -5, y: 32, width: 21, height: 8, rx: 2.5, class: cuffCls || cls }, g);
   };
-  q.timer = setTimeout(next, 260);
+  shapes('hand-out');
+  shapes('hand-fill', 'hand-cuff');
+  el('path', { d: 'M5 16.5v6M10.5 17v5.5M-4.5 32h20', class: 'hand-line' }, g);
+  return g;
 }
+const HINT_V = { fence: 1, x: 2, remove: 0 };
+// One edge to change: it glows, a dashed ghost shows the fence to build (red dots: the fence to take away),
+// and the hand taps it. A dashed ring marks the bolt tile or corner the reason comes from.
+function pointAt(p) {
+  clearHint();
+  const E = G.board.edges[p.e], A = G.board.verts[E.a], B = G.board.verts[E.b];
+  const x1 = A.x * S, y1 = A.y * S, x2 = B.x * S, y2 = B.y * S, mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+  const gH = G.layers.gHint;
+  if (p.cell != null) el('polygon', { points: hexPts(G.board.cells[p.cell], .88), class: 'hint-ring' }, gH);
+  if (p.vert != null) { const V = G.board.verts[p.vert]; el('circle', { cx: V.x * S, cy: V.y * S, r: 11, class: 'hint-ring' }, gH); }
+  el('line', { x1, y1, x2, y2, class: 'hint-line' + (p.v === 'remove' ? ' wrong' : '') }, gH);
+  if (p.v === 'fence') el('line', { x1, y1, x2, y2, class: 'hint-ghost' }, gH);
+  const g = el('g', { class: 'hand-at', transform: `translate(${mx.toFixed(1)} ${my.toFixed(1)})` }, G.layers.gHand);
+  el('circle', { class: 'tap-ring', r: 9 }, g);
+  drawHand(el('g', { class: 'hand-move' }, el('g', { transform: 'scale(1.25)' }, g)));
+  // the switch at the bottom follows, so one plain tap does it (a tap in fence mode also takes a fence or X away)
+  if (G.mode !== 'fence') setMode('fence');
+  G.hintTarget = { e: p.e, v: HINT_V[p.v], timing: !!p.timing, moves: G.moves };
+  if (!p.free) Sfx.hint();
+}
+// Developer trace view only: highlight every edge of a deduction step.
 function showHint(h) {
   clearHint();
-  G.hintOn = true;
-  G.hintToken = (G.hintToken || 0) + 1;
   const gH = G.layers.gHint;
   for (const { e, v } of h.edges) {
     const E = G.board.edges[e], A = G.board.verts[E.a], B = G.board.verts[E.b];
-    const x1 = A.x * S, y1 = A.y * S, x2 = B.x * S, y2 = B.y * S;
-    el('line', { x1, y1, x2, y2, class: 'hint-line' + (v.startsWith('wrong') ? ' wrong' : '') }, gH);
-    if (v === 'fence') el('line', { x1, y1, x2, y2, class: 'hint-ghost' }, gH);
-    if (v === 'x') { const mx = (x1 + x2) / 2, my = (y1 + y2) / 2; el('path', { d: `M${mx - 5} ${my - 5}l10 10M${mx + 5} ${my - 5}l-10 10`, class: 'hint-x' }, gH); }
+    el('line', { x1: A.x * S, y1: A.y * S, x2: B.x * S, y2: B.y * S, class: 'hint-line' + (v === 'x' ? ' wrong' : '') }, gH);
   }
   if (h.cell != null) el('polygon', { points: hexPts(G.board.cells[h.cell], .88), class: 'hint-ring' }, gH);
   if (h.vert != null) { const V = G.board.verts[h.vert]; el('circle', { cx: V.x * S, cy: V.y * S, r: 11, class: 'hint-ring' }, gH); }
-  for (const a of h.actors || []) { const p = cellXY(a.cell); el('circle', { cx: p.x, cy: p.y, r: 30, class: 'hint-ring' }, gH); }
-  // faint X marks: edges that explain the hint but that the player has not marked (they never have to)
-  for (const e of h.support || []) {
-    const E = G.board.edges[e], A = G.board.verts[E.a], B = G.board.verts[E.b];
-    const mx = (A.x + B.x) / 2 * S, my = (A.y + B.y) / 2 * S;
-    el('path', { d: `M${mx - 4.5} ${my - 4.5}l9 9M${mx + 4.5} ${my - 4.5}l-9 9`, class: 'hint-x support' }, gH);
-  }
-  setTip('<b>' + h.title + ':</b> ' + h.text, h.kind || 'hint');
-  Sfx.hint();
 }
-function hint() {
+// Walker levels: once every fence off the walkers' paths is right (one extra "spare" fence allowed), try every
+// order of moves and return the first move of the quickest finish. Placing and removing a spare fence gives the
+// walkers two extra steps, so a spare is part of the search.
+function timingMove() {
+  const sol = G.solSt, paths = walkerPathEdges(), b = G.board;
+  let spare = -1;
+  for (let e = 0; e < sol.length; e++) {
+    const on = G.st[e] === 1, want = sol[e] === 1;
+    if (G.st[e] === 2 && want) return null;
+    if (on === want || (want && paths.has(e))) continue;
+    if (on && !paths.has(e) && spare < 0) { spare = e; continue; }
+    return null;
+  }
+  if (spare < 0) { // a free edge away from the fence, so the spare never touches it
+    const sdeg = new Int8Array(b.verts.length);
+    b.edges.forEach(E => { if (sol[E.i] === 1) { sdeg[E.a]++; sdeg[E.b]++; } });
+    const ok = E => sol[E.i] !== 1 && !paths.has(E.i) && G.st[E.i] === 0;
+    spare = b.edges.findIndex(E => ok(E) && !sdeg[E.a] && !sdeg[E.b]);
+    if (spare < 0) spare = b.edges.findIndex(ok);
+  }
+  const keys = [...paths].filter(e => sol[e] === 1);
+  if (spare >= 0) keys.push(spare);
+  const movers = G.actors.filter(a => a.mode !== 'static'), sitters = G.actors.filter(a => a.mode === 'static').map(a => ({ type: a.type, cell: a.cell }));
+  const shaped = st => keys.every(e => (st[e] === 1) === (sol[e] === 1));
+  const solved = (st, ms) => Engine.analyze(b, st, sitters.concat(ms.map((m, i) => ({ type: movers[i].type, cell: m.route[m.idx] })))).solved;
+  const key = (st, ms) => keys.map(e => (st[e] === 1 ? 1 : 0)).join('') + ms.map(m => m.idx + (m.dir > 0 ? '+' : '-')).join('');
+  let frontier = [{ st: G.st.slice(), ms: movers.map(a => ({ route: a.route, mode: a.mode, idx: a.idx, dir: a.dir })), first: null }];
+  const seen = new Set([key(frontier[0].st, frontier[0].ms)]);
+  for (let depth = 0; depth < 30 && frontier.length; depth++) {
+    const next = [];
+    for (const s of frontier) for (const e of keys) {
+      const st = s.st.slice(); st[e] = st[e] === 1 ? 0 : 1;
+      const ms = s.ms.map(m => { const r = Engine.moverNext(b, st, m); return { route: m.route, mode: m.mode, idx: r.idx, dir: r.dir }; });
+      const first = s.first || { e, v: st[e] === 1 ? 'fence' : 'remove' };
+      if (shaped(st) && solved(st, ms)) return first;
+      const k = key(st, ms);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      if (seen.size > 80000) return null;
+      next.push({ st, ms, first });
+    }
+    frontier = next;
+  }
+  return null;
+}
+// Hint button: one edge at a time, shown by the hand. The player makes the move.
+// free: the tutorial helper (not counted as a hint): it simply carries the fence on around the loop.
+function hint(free) {
   if (G.solved || !G.level) return;
   Sfx.unlock();
-  flushHintQueue();
   const sol = G.solSt;
   if (!sol) { toast('No unique solution: no hints available'); return; }
-  G.hints++;
+  if (!free) G.hints++;
+  if (G.level.moving) { const m = timingMove(); if (m) { pointAt({ ...m, timing: true, free }); return; } }
   for (let e = 0; e < G.st.length; e++) {
     const s = G.st[e];
-    if ((s === 1 && sol[e] !== 1) || (s === 2 && sol[e] === 1)) {
-      giveHint({ edges: [{ e, v: s === 1 ? 'wrong-fence' : 'wrong-x' }], title: 'Something didn’t fit', kind: 'mistake',
-        text: s === 1 ? 'That fence wasn’t part of the answer, so it has been removed.' : 'That X was blocking an edge the fence needs, so it has been cleared.' });
-      return;
-    }
+    if ((s === 1 && sol[e] !== 1) || (s === 2 && sol[e] === 1)) { pointAt({ e, v: 'remove', free }); return; }
   }
   const missing = [];
   for (let e = 0; e < sol.length; e++) if (sol[e] === 1 && G.st[e] !== 1) missing.push(e);
-  if (!missing.length) {
-    const wrong = G.an.wrongActors.map(w => w.ref);
-    if (wrong.length) {
-      const routeEdges = [];
-      wrong.forEach(a => a.route.forEach((c, i) => { const n = a.route[(i + 1) % a.route.length]; const e = Engine.edgeBetween(G.board, c, n); if (e >= 0 && G.st[e] === 1 && !routeEdges.includes(e)) routeEdges.push(e); }));
-      const robot = wrong.find(a => a.type === 'robot');
-      showHint({ edges: routeEdges.map(e => ({ e, v: 'fence' })), actors: wrong, title: 'Timing',
-        text: robot ? 'The fence shape is right, but a robot got shut in. Remove a highlighted fence, let the robot step outside, then close it behind it.'
-          : 'The fence shape is right, but a baby is shut out. Remove a highlighted fence, let the baby wander inside, then close it.' });
-    } else toast('Everything is in place!');
+  if (!missing.length) { toast('Everything is in place!'); return; }
+  const deg = G.an.deg, edge = e => G.board.edges[e];
+  const loose = list => list.find(e => deg[edge(e).a] === 1 || deg[edge(e).b] === 1);
+  const pick = list => loose(list) ?? list.find(e => deg[edge(e).a] || deg[edge(e).b]) ?? list[0];
+  if (free) {
+    // on an empty board start between a bolt tile and a baby zombie, then carry on from the loose end
+    const zs = new Set(G.actors.filter(a => a.type === 'zombie').map(a => a.cell));
+    const byBolt = missing.find(e => { const E = edge(e); return E.c1 >= 0 && [E.c0, E.c1].some(c => zs.has(c)) && [E.c0, E.c1].some(c => G.board.cells[c].clue != null); });
+    pointAt({ e: loose(missing) ?? byBolt ?? pick(missing), v: 'fence', free: true });
     return;
   }
-  // Run the deductions from the player's board. X-only deductions are taught once per rule (ever);
-  // after that they are applied silently and the hint points at the next fence to connect.
+  // the next fence the deductions find from the player's board (X-only steps are skipped: they are just notes)
   const hs = Engine.humanSolve(G.board, { zombies: staticOf('zombie'), robots: staticOf('robot'), initial: G.st.slice() });
-  const taught = store.get('taughtX', {});
-  const work = G.st.slice();
   const paths = G.level.moving ? walkerPathEdges() : null;
-  let heldStep = null;
-  const fenceHint = (step, fences, w) => {
-    const around = step.vert != null ? G.board.verts[step.vert].edges : step.cell != null ? G.board.cells[step.cell].edges : [];
-    const support = around.filter(e => w[e] === 2 && G.st[e] === 0);
-    giveHint({ edges: fences.map(x => ({ e: x.e, v: 'fence' })), support, title: Engine.RULES[step.rule].name, cell: step.cell, vert: step.vert,
-      text: step.text + (support.length ? ' Faint X marks show edges that can\u2019t be fenced.' : '') });
-  };
+  let held = null;
   for (const step of hs.steps) {
-    for (const { e, v } of step.edges) work[e] = v; // board as the solver sees it after this step
-    if (!step.edges.length) continue; // inside/outside bookkeeping, nothing to draw
-    const fences = step.edges.filter(x => x.v === 1);
-    if (!fences.length) {
-      if (taught[step.rule]) continue;
-      taught[step.rule] = true;
-      store.set('taughtX', taught);
-      giveHint({ edges: step.edges.map(x => ({ e: x.e, v: 'x' })), title: Engine.RULES[step.rule].name + ' (X marks)', cell: step.cell, vert: step.vert,
-        text: step.text + ' You only see this hint once, and you never have to mark every X yourself: they are just notes.' });
-      return;
-    }
-    if (paths && fences.every(x => paths.has(x.e))) { if (!heldStep) heldStep = { step, fences, w: work.slice() }; continue; }
-    fenceHint(step, fences, work);
+    const fences = step.edges.filter(x => x.v === 1 && G.st[x.e] !== 1 && sol[x.e] === 1).map(x => x.e);
+    if (!fences.length) continue;
+    const off = paths ? fences.filter(e => !paths.has(e)) : fences; // a gap on a walker's path waits until last
+    if (!off.length) { if (!held) held = { step, e: pick(fences) }; continue; }
+    pointAt({ e: pick(off), v: 'fence', cell: step.cell, vert: step.vert });
     return;
   }
-  if (heldStep) { fenceHint(heldStep.step, heldStep.fences, heldStep.w); return; }
-  // no named rule applies: be honest that this is a solver reveal, not a deduction
-  const deg = new Int8Array(G.board.verts.length);
-  G.board.edges.forEach(E => { if (G.st[E.i] === 1) { deg[E.a]++; deg[E.b]++; } });
-  const pick = missing.find(e => { const E = G.board.edges[e]; return deg[E.a] === 1 || deg[E.b] === 1; }) ?? missing[0];
-  giveHint({ edges: [{ e: pick, v: 'fence' }], title: 'Solver reveal', text: 'No simple deduction from here, so this is a direct answer from the solver rather than a logical step.' });
+  if (held) { pointAt({ e: held.e, v: 'fence', cell: held.step.cell, vert: held.step.vert }); return; }
+  pointAt({ e: pick(missing), v: 'fence' }); // no named deduction from here: show a fence of the answer
 }
 /* ================= turn-based walking ================= */
 // Called once for every fence placed or removed. Each walker steps to the next tile of its route, or spends
@@ -907,8 +915,8 @@ function stepParticles(now) {
   }
 }
 
-/* ================= tip card (hints, level tips, "not quite") ================= */
-// The card slides up at the bottom of the play screen. It is not Dr. Brainstein talking: he only taunts.
+/* ================= tip card (level tip when stuck, "not quite") ================= */
+// The card drops down at the top of the play screen, clear of the Hint button and the hand. It is not Dr. Brainstein talking.
 function setTip(html, kind) {
   G.tipKind = kind || 'tip';
   if (kind) hushVillain(); // a hint or "not quite" matters more than his taunt
@@ -923,8 +931,6 @@ function showTip(i) {
   G.tipIdx = ((i % tips.length) + tips.length) % tips.length;
   setTip((tips.length > 1 ? '<b>Tip ' + (G.tipIdx + 1) + '/' + tips.length + ':</b> ' : '<b>Tip:</b> ') + tips[G.tipIdx]);
 }
-// back to the level's tip, unless the player closed it
-function restoreTip() { if (!G.level || G.solved || G.tipsClosed) hideTip(); else showTip(G.tipIdx); }
 let toastT = 0;
 function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
@@ -986,7 +992,12 @@ function closeOv() {
   lastInputAt = performance.now();
 }
 const overlayOpen = () => !!document.querySelector('.overlay.open');
-function startLevel(i) { closeOv(); loadLevel(i); }
+function startLevel(i) {
+  const list = campaign(), L = list[Math.max(0, Math.min(i, list.length - 1))];
+  const seen = howSeen(), fresh = levelNeeds(L).filter(k => !seen.includes(k));
+  if (fresh.length) { openHow(fresh, i); return; } // something new in this level: show its page first
+  closeOv(); loadLevel(i);
+}
 
 function renderLevelList() {
   const list = campaign(), box = $('#levelList');
@@ -1014,13 +1025,13 @@ function syncToggles() {
 
 /* ---------- How to play: 4 pages, one rule each, with a picture built from real board pieces ---------- */
 const HOW = [
-  { text: 'Draw one fence around all the zombies. Keep the robots outside.',
+  { key: 'goal', text: 'Draw one fence around all the zombies. Keep the robots outside.',
     pic: { cells: [[0, 0], [1, 0], [2, 0], [-1, 1, 1], [0, 1], [1, 1], [2, 1, 0], [-1, 2], [0, 2], [1, 2]], inside: [1, 4, 5], actors: [['zombie', 5], ['zombie', 1], ['robot', 0]], solved: true } },
-  { text: 'A bolt tile shows how many fence sides must touch it.',
+  { key: 'bolt', text: 'A bolt tile shows how many fence sides must touch it.',
     pic: { cells: [[0, 0, 2], [1, 0], [0, 1], [-1, 1]], fences: [[0, 1]], zoom: 1.35 } },
-  { text: 'No fence may touch a crossed-out bolt. Hold an edge, or use the X switch, to mark it with an X.',
+  { key: 'zero', text: 'No fence may touch a crossed-out bolt. Hold an edge, or use the X switch, to mark it with an X.',
     pic: { cells: [[0, 0, 0], [1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]], xs: [[0, 0], [0, 1], [0, 2], [0, 3], [0, 4], [0, 5]], zoom: 1.5 } },
-  { text: 'Every time you place or remove a fence, walkers step one tile. Fences block their way.',
+  { key: 'walk', text: 'Every time you place or remove a fence, walkers step one tile. Fences block their way.',
     pic: { cells: [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1]], fences: [[2, 5], [2, 0], [2, 1], [2, 2]], actors: [['zombie', 2]], arrow: [2, 1], zoom: 1.3, focus: 2 } },
 ];
 // spec: cells [[q, r, clue]], inside [cells] (fence = their outline), fences / xs [[cell, side]] with side 0 upper-right,
@@ -1066,18 +1077,24 @@ function howPicture(spec) {
   (spec.actors || []).forEach(([type, c]) => { const p = xy(c); drawFace(gActors, type).setAttribute('transform', `translate(${p.x.toFixed(1)} ${(p.y - 2).toFixed(1)})`); });
   return svg;
 }
-let howPage = 0, howThenPlay = false;
+// A page shows the first time a level needs it: the goal and bolts before level 1, the crossed-out bolt
+// before its first level, walkers before the first walker level. The menu's How to play shows the pages seen so far.
+const levelNeeds = L => ['goal', 'bolt'].concat(L.cells.some(c => c.clue === 0) ? ['zero'] : [], L.moving ? ['walk'] : []);
+const howSeen = () => store.get('howSeen', store.get('seenHow', false) ? HOW.map(h => h.key) : []);
+const howKnown = () => ['goal', 'bolt'].concat(howSeen());
+let howPage = 0, howPages = HOW, howThen = null;
 function showHow(page) {
   howPage = page;
-  const box = $('#howPic'); box.innerHTML = ''; box.appendChild(howPicture(HOW[page].pic));
-  $('#howText').textContent = HOW[page].text;
-  $('#howDots').innerHTML = HOW.map((h, k) => '<i' + (k === page ? ' class="on"' : '') + '></i>').join('');
-  $('#howNext').textContent = page === HOW.length - 1 ? 'Let’s play!' : 'Next';
+  const box = $('#howPic'); box.innerHTML = ''; box.appendChild(howPicture(howPages[page].pic));
+  $('#howText').textContent = howPages[page].text;
+  $('#howDots').innerHTML = howPages.length > 1 ? howPages.map((h, k) => '<i' + (k === page ? ' class="on"' : '') + '></i>').join('') : '';
+  $('#howNext').textContent = page < howPages.length - 1 ? 'Next' : howThen != null ? 'Let’s play!' : 'Got it';
 }
-function openHow(thenPlay) { howThenPlay = !!thenPlay; showHow(0); openOv('helpOv'); }
+function openHow(keys, then) { howPages = HOW.filter(h => keys.includes(h.key)); howThen = then == null ? null : then; showHow(0); openOv('helpOv'); }
+function markHowSeen() { const s = new Set(howSeen()); howPages.forEach(h => s.add(h.key)); store.set('howSeen', [...s]); }
 function howDone() {
-  store.set('seenHow', true);
-  if (howThenPlay) { howThenPlay = false; startLevel(firstOpenLevel()); } else backOv();
+  markHowSeen();
+  if (howThen != null) { const i = howThen; howThen = null; closeOv(); loadLevel(i); } else backOv();
 }
 
 /* ---------- lawn decoration: grass tufts and pebbles near the screen edges, never on the board ---------- */
@@ -1199,20 +1216,20 @@ function wire() {
   on('#resetBtn', resetLevel);
   on('#hintBtn', hint);
   on('#tipnext', () => { Sfx.click(); showTip(G.tipIdx + 1); });
-  on('#tipclose', () => { Sfx.click(); if (G.tipKind === 'tip') { G.tipsClosed = true; hideTip(); } else clearHint(); });
+  on('#tipclose', () => { Sfx.click(); hideTip(); });
   // play screen menu button opens the pause menu
   on('#menuBtn', () => { Sfx.click(); $('#pauseLvl').textContent = levelLabel(G.level); syncToggles(); openOv('pauseOv'); });
   on('#resumeBtn', () => { Sfx.click(); closeOv(); });
   on('#pauseRestart', () => { Sfx.click(); startLevel(G.idx); });
   on('#pauseLevels', () => { Sfx.click(); renderLevelList(); openOv('levelsOv'); });
-  on('#pauseHow', () => { Sfx.click(); openHow(false); });
+  on('#pauseHow', () => { Sfx.click(); openHow(howKnown()); });
   // title screen
-  on('#playGo', () => { Sfx.click(); if (!store.get('seenHow', false)) openHow(true); else startLevel(firstOpenLevel()); });
+  on('#playGo', () => { Sfx.click(); startLevel(firstOpenLevel()); });
   on('#levelsGo', () => { Sfx.click(); renderLevelList(); openOv('levelsOv'); });
-  on('#howGo', () => { Sfx.click(); openHow(false); });
+  on('#howGo', () => { Sfx.click(); openHow(howKnown()); });
   on('#settingsGo', () => { Sfx.click(); syncToggles(); openOv('settingsOv'); });
-  on('#howNext', () => { Sfx.click(); if (howPage < HOW.length - 1) showHow(howPage + 1); else howDone(); });
-  document.querySelectorAll('[data-back]').forEach(b => { b.onclick = () => { Sfx.click(); if (b.closest('#helpOv')) { store.set('seenHow', true); howThenPlay = false; } backOv(); }; });
+  on('#howNext', () => { Sfx.click(); if (howPage < howPages.length - 1) showHow(howPage + 1); else howDone(); });
+  document.querySelectorAll('[data-back]').forEach(b => { b.onclick = () => { Sfx.click(); if (b.closest('#helpOv')) { markHowSeen(); howThen = null; } backOv(); }; });
   // sound and music buttons (pause menu and settings). Music has nothing to play yet.
   document.querySelectorAll('[data-toggle="sound"]').forEach(b => { b.onclick = () => { Sfx.enabled = !Sfx.enabled; syncToggles(); if (Sfx.enabled) Sfx.click(); }; });
   document.querySelectorAll('[data-toggle="music"]').forEach(b => { b.onclick = () => { musicOn = !musicOn; store.set('music', musicOn); syncToggles(); Sfx.click(); }; });
@@ -1240,7 +1257,7 @@ function wire() {
     disarm();
     for (const k in progress) delete progress[k];
     store.set('progress', progress);
-    store.set('taughtX', {}); store.set('seenHow', false);
+    store.set('taughtX', {}); store.set('seenHow', false); store.set('howSeen', []);
     unlockAll = false; store.set('unlockAll', false);
     syncToggles();
     loadLevel(0);
@@ -1260,7 +1277,7 @@ function wire() {
     const k = e.key.toLowerCase();
     if (overlayOpen()) {
       const top = ovStack[ovStack.length - 1];
-      if (k === 'escape') { if (top === 'pauseOv') closeOv(); else if (ovStack.length > 1 && top !== 'winOv') { if (top === 'helpOv') howThenPlay = false; backOv(); } }
+      if (k === 'escape') { if (top === 'pauseOv') closeOv(); else if (ovStack.length > 1 && top !== 'winOv') { if (top === 'helpOv') { markHowSeen(); howThen = null; } backOv(); } }
       else if (k === 'tab') {
         const items = [...document.querySelectorAll('.overlay.open button:not(:disabled)')].filter(b => b.offsetParent);
         if (!items.length) return;
@@ -1277,6 +1294,7 @@ function wire() {
     else if (k === 'escape') $('#menuBtn').click();
     else if (k === '`') { devMode = !devMode; store.set('dev', devMode); syncToggles(); renderDev(); }
   });
+  drawHand(document.querySelector('.nudge-hand .hand-move'));
   syncToggles();
   fitUI(); window.addEventListener('resize', fitUI);
   requestAnimationFrame(tick);
