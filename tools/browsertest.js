@@ -1,0 +1,187 @@
+// Cross-browser play test: node tools/browsertest.js [firefox] [webkit] [iphone]
+// Plays the built game (Save_the_Zombies.html) in Firefox and in WebKit, the engine Safari is built on,
+// once at desktop size and once pretending to be an iPhone with a touch screen.
+// One-time setup:  npm install   then   node tools/browsertest.js --install
+// Screenshots land in browser-test-shots/. Exit code is 1 if any check fails.
+const { spawn, spawnSync } = require('child_process');
+const fs = require('fs'), path = require('path');
+
+// Keep the test browsers inside this project (node_modules/playwright-core/.local-browsers) instead of the
+// per-user AppData folder. Apps installed from the Microsoft Store, the Claude desktop app included, get a
+// private copy of AppData, so browsers downloaded from inside one are invisible to a normal terminal.
+if (!process.env.PLAYWRIGHT_BROWSERS_PATH) process.env.PLAYWRIGHT_BROWSERS_PATH = '0';
+if (process.argv.includes('--install')) {
+  const cli = path.join(__dirname, '..', 'node_modules', 'playwright', 'cli.js');
+  process.exit(spawnSync(process.execPath, [cli, 'install', 'firefox', 'webkit'], { stdio: 'inherit' }).status || 0);
+}
+const { firefox, webkit, devices } = require('playwright');
+
+const ROOT = path.join(__dirname, '..');
+const PORT = 8791; // not the preview port (8765), so saves made here never mix with real play
+const URL = 'http://localhost:' + PORT + '/';
+const SHOTS = path.join(ROOT, 'browser-test-shots');
+
+const TARGETS = {
+  firefox: { label: 'Firefox, desktop', type: firefox, ctx: { viewport: { width: 1280, height: 720 } } },
+  webkit: { label: 'Safari engine (WebKit), desktop', type: webkit, ctx: { viewport: { width: 1280, height: 720 } } },
+  iphone: { label: 'Safari engine (WebKit), iPhone 14 size with touch', type: webkit, ctx: { ...devices['iPhone 14'] }, touch: true },
+};
+
+function startServer() {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [path.join(__dirname, 'serve.js'), String(PORT)], { stdio: ['ignore', 'pipe', 'inherit'] });
+    child.stdout.on('data', d => { if (String(d).includes('serving on')) resolve(child); });
+    child.on('error', reject);
+    child.on('exit', code => reject(new Error('server stopped early, code ' + code)));
+  });
+}
+
+async function runTarget(key) {
+  const T = TARGETS[key], results = [], errors = [];
+  const browser = await T.type.launch();
+  const context = await browser.newContext(T.ctx);
+  // Record every audio engine the page creates, so the test can see whether sound started.
+  await context.addInitScript(() => {
+    window.__audio = [];
+    for (const name of ['AudioContext', 'webkitAudioContext']) {
+      const Real = window[name];
+      if (!Real) continue;
+      window[name] = function (...a) { const c = new Real(...a); window.__audio.push(c); return c; };
+      window[name].prototype = Real.prototype;
+    }
+  });
+  const page = await context.newPage();
+  page.on('pageerror', e => errors.push(String(e.message || e)));
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+
+  const press = sel => (T.touch ? page.locator(sel).tap() : page.locator(sel).click());
+  const tapAt = p => (T.touch ? page.touchscreen.tap(p.x, p.y) : page.mouse.click(p.x, p.y));
+  const shot = name => page.screenshot({ path: path.join(SHOTS, key + '-' + name + '.png') });
+  // Screen position of the middle of an edge, the same spot a player would tap.
+  const edgeMid = e => page.evaluate(i => {
+    const E = G.board.edges[i], A = G.board.verts[E.a], B = G.board.verts[E.b];
+    const svg = document.getElementById('board'), pt = svg.createSVGPoint();
+    pt.x = (A.x + B.x) / 2 * S; pt.y = (A.y + B.y) / 2 * S;
+    const p = pt.matrixTransform(svg.getScreenCTM());
+    return { x: p.x, y: p.y };
+  }, e);
+  const check = async (name, fn) => {
+    try { const note = await fn(); results.push(note && note.skip ? { name, ok: true, skip: true, note: note.skip } : { name, ok: true, note: note || '' }); }
+    catch (err) { results.push({ name, ok: false, note: String(err.message || err).split('\n')[0] }); }
+  };
+  const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
+  const SKIP = why => ({ skip: why });
+  const waitWin = () => page.waitForSelector('#winOv.open', { timeout: 15000 });
+
+  let solution = [];
+  await check('The game loads and shows the title screen', async () => {
+    await page.goto(URL, { waitUntil: 'load' });
+    await page.waitForSelector('#titleOv.open', { timeout: 10000 });
+    expect(errors.length === 0, 'script errors on load: ' + errors.join(' | '));
+  });
+  await check('Play starts the first level', async () => {
+    await press('#playGo');
+    await page.waitForFunction(() => !document.querySelector('.overlay.open') && !!G.level, null, { timeout: 5000 });
+    solution = await page.evaluate(() => Array.from(G.solSt).map((v, i) => (v === 1 ? i : -1)).filter(i => i >= 0));
+    expect(solution.length > 0, 'the level has no solution loaded');
+    return await page.evaluate(() => G.level.name);
+  });
+  await check('Tapping an edge draws a fence', async () => {
+    await tapAt(await edgeMid(solution[0]));
+    await page.waitForFunction(e => G.st[e] === 1, solution[0], { timeout: 3000 });
+  });
+  await check('Sound starts after the first tap', async () => {
+    // Playwright's WebKit build for Windows ships without Web Audio, so there is nothing to test there.
+    if (!(await page.evaluate(() => !!(window.AudioContext || window.webkitAudioContext)))) return SKIP('this test browser has no sound support; the game carried on without it');
+    const states = await page.evaluate(() => window.__audio.map(c => c.state));
+    expect(states.length > 0, 'the game never created its sound engine');
+    expect(states.every(s => s === 'running'), 'sound engine state: ' + states.join(', '));
+  });
+  await check('Undo removes that fence', async () => {
+    await press('#undoBtn');
+    await page.waitForFunction(e => G.st[e] === 0, solution[0], { timeout: 3000 });
+  });
+  await check('Everything fits on the screen', async () => {
+    const r = await page.evaluate(() => {
+      const w = window.innerWidth, h = window.innerHeight, out = [];
+      if (document.documentElement.scrollWidth > w + 1) out.push('page is wider than the screen');
+      for (const el of document.querySelectorAll('#toolbar button, header button, #board')) {
+        const b = el.getBoundingClientRect();
+        if (b.left < -1 || b.right > w + 1 || b.top < -1 || b.bottom > h + 1) out.push((el.id || el.tagName) + ' is partly off screen');
+      }
+      return { out, w, h };
+    });
+    expect(r.out.length === 0, r.out.join('; '));
+    return r.w + ' x ' + r.h;
+  });
+  await check('Drawing the whole fence wins the level', async () => {
+    for (const e of solution) {
+      await tapAt(await edgeMid(e));
+      await page.waitForFunction(i => G.st[i] === 1, e, { timeout: 3000 });
+    }
+    await shot('1-board');
+    await waitWin();
+    await page.waitForTimeout(400);
+    await shot('2-win-card');
+  });
+  await check('The win is saved and survives a reload', async () => {
+    const id = await page.evaluate(() => G.level.id);
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForSelector('#titleOv.open', { timeout: 10000 });
+    const done = await page.evaluate(k => { const p = JSON.parse(localStorage.getItem('stz:progress') || '{}'); return !!(p[k] && p[k].done); }, id);
+    expect(done, 'level ' + id + ' was not marked complete after reloading');
+  });
+  await check('The Hint button can solve the next level', async () => {
+    await press('#playGo');
+    await page.waitForFunction(() => !document.querySelector('.overlay.open') && !!G.level, null, { timeout: 5000 });
+    const name = await page.evaluate(() => G.level.name);
+    let taps = 0;
+    while (taps < 150 && !(await page.evaluate(() => G.solved))) { await press('#hintBtn'); taps++; await page.waitForTimeout(90); }
+    expect(await page.evaluate(() => G.solved), 'not solved after ' + taps + ' hints');
+    await waitWin();
+    return name + ', ' + taps + ' hints';
+  });
+  await check('Characters walk on a moving level', async () => {
+    const name = await page.evaluate(() => { const i = campaign().findIndex(l => l.moving && !l.bonus); closeOv(); loadLevel(i); return G.level.name; });
+    const walkers = () => page.evaluate(() => G.actors.filter(a => a.mode !== 'static').map(a => a.cell).join(','));
+    const before = await walkers();
+    expect(before.length > 0, 'no walkers on ' + name);
+    await page.waitForFunction(b => G.actors.filter(a => a.mode !== 'static').map(a => a.cell).join(',') !== b, before, { timeout: 8000 });
+    await page.waitForTimeout(300);
+    await shot('3-moving-level');
+    return name;
+  });
+  await check('No script errors during the whole run', async () => {
+    expect(errors.length === 0, errors.slice(0, 3).join(' | '));
+  });
+
+  await browser.close();
+  return { label: T.label, results };
+}
+
+(async () => {
+  const picked = process.argv.slice(2).filter(a => TARGETS[a]);
+  const keys = picked.length ? picked : Object.keys(TARGETS);
+  fs.mkdirSync(SHOTS, { recursive: true });
+  const server = await startServer();
+  let failed = 0;
+  try {
+    for (const key of keys) {
+      let run;
+      try { run = await runTarget(key); }
+      catch (err) {
+        const msg = String(err.message || err).split('\n')[0];
+        const missing = /Executable doesn't exist/.test(msg);
+        run = { label: TARGETS[key].label, results: [{ name: missing ? 'Test browser is not installed yet' : 'Browser could not start', ok: false,
+          note: missing ? 'run this once: node tools/browsertest.js --install' : msg }] };
+      }
+      console.log('\n' + run.label);
+      for (const r of run.results) {
+        if (!r.ok) failed++;
+        console.log('  ' + (r.skip ? 'SKIP' : r.ok ? 'PASS' : 'FAIL') + '  ' + r.name + (r.note ? '  (' + r.note + ')' : ''));
+      }
+    }
+  } finally { server.removeAllListeners('exit'); server.kill(); }
+  console.log('\n' + (failed ? failed + ' check(s) failed.' : 'All checks passed.') + ' Screenshots: browser-test-shots/');
+  process.exit(failed ? 1 : 0);
+})();

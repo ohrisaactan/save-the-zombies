@@ -2,3 +2,9 @@ node_modules/
 .claude/settings.local.json
 .DS_Store
 Thumbs.db
+
+# design notes, kept out of the public repository until the designer decides to share them
+IDEAS.md
+
+# screenshots written by tools/browsertest.js
+browser-test-shots/

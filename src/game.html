@@ -26,11 +26,14 @@ body{
   -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent; overflow:hidden;
 }
 button{font-family:inherit;color:inherit;touch-action:manipulation;cursor:pointer}
-#app{height:100vh;height:100dvh;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto auto;max-width:860px;margin:0 auto;
+#app{height:100vh;height:100dvh;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto auto;grid-template-areas:"header" "tip" "stage" "movebar" "toolbar";max-width:calc(860px * var(--ui,1));margin:0 auto;
   padding:max(6px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
 
 /* header */
-header{display:flex;align-items:center;gap:8px;min-height:58px;position:relative;min-width:0}
+header{grid-area:header;display:flex;align-items:center;gap:8px;min-height:58px;position:relative;min-width:0}
+/* interface chrome grows with big windows (itch.io fullscreen); --ui is set by fitUI(). The board fills its own area. */
+header,#tip,#movebar,#toolbar,#toast,.bubble,.card{zoom:var(--ui,1)}
+button:focus-visible,input:focus-visible{outline:3px solid #7a3fd0;outline-offset:3px}
 .villain-btn{width:58px;height:54px;border:0;background:none;padding:0;flex:none;position:relative}
 .villain-btn svg{width:100%;height:100%;overflow:visible;animation:hover 2.6s ease-in-out infinite}
 @keyframes hover{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
@@ -51,44 +54,45 @@ header{display:flex;align-items:center;gap:8px;min-height:58px;position:relative
 @keyframes nudgeBob{to{transform:translateY(-6px)}}
 @keyframes nudgePulse{50%{box-shadow:0 4px 0 var(--ink),0 0 0 7px rgba(255,210,63,.65)}}
 .hbtns{display:flex;gap:6px}
-.icon-btn{width:40px;height:40px;border-radius:14px;border:2.5px solid var(--ink);background:var(--btn);display:grid;place-items:center;box-shadow:0 3px 0 var(--ink);padding:0}
+.icon-btn{width:44px;height:44px;border-radius:14px;border:2.5px solid var(--ink);background:var(--btn);display:grid;place-items:center;box-shadow:0 3px 0 var(--ink);padding:0}
 .icon-btn:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}
 .icon-btn svg{width:22px;height:22px}
 .icon-btn.off{opacity:.55}
 .icon-btn.active{background:var(--lav-2)}
-.bubble{position:absolute;left:58px;top:2px;max-width:min(300px,62vw);background:#fff;border:2.5px solid var(--ink);border-radius:16px;padding:7px 11px;font-size:13.5px;font-weight:700;
-  box-shadow:0 3px 0 var(--ink);z-index:5;transform-origin:0 50%;transform:scale(0);opacity:0;transition:transform .25s cubic-bezier(.3,1.6,.5,1),opacity .2s;pointer-events:none}
+/* Dr. Brainstein's speech bubble floats over the top-left of the board, so it never hides the level name or buttons */
+.bubble{position:absolute;left:2px;top:6px;max-width:min(320px,86%);display:flex;align-items:center;gap:7px;background:#fff;border:2.5px solid var(--ink);border-radius:16px;padding:6px 12px 6px 6px;font-size:14px;font-weight:700;
+  box-shadow:0 3px 0 var(--ink);z-index:5;transform-origin:0 0;transform:scale(0);opacity:0;transition:transform .25s cubic-bezier(.3,1.6,.5,1),opacity .2s;pointer-events:none}
+.bubble svg{width:30px;height:30px;flex:none;overflow:visible}
 .bubble.show{transform:scale(1);opacity:1}
-.bubble::before{content:"";position:absolute;left:-10px;top:16px;border:8px solid transparent;border-right-color:var(--ink)}
 
 /* tip bar */
-#tip{display:flex;align-items:center;gap:8px;background:var(--cream);border:2.5px solid var(--ink);border-radius:16px;padding:7px 8px 7px 10px;margin:4px 0 2px;min-height:48px;box-shadow:0 3px 0 rgba(59,35,82,.25)}
+#tip{grid-area:tip;display:flex;align-items:center;gap:8px;background:var(--cream);border:2.5px solid var(--ink);border-radius:16px;padding:7px 8px 7px 10px;margin:4px 0 2px;min-height:48px;box-shadow:0 3px 0 rgba(59,35,82,.25)}
 #tip .ticon{width:24px;height:24px;flex:none}
 #tiptext{flex:1;font-size:14px;line-height:1.3}
 #tiptext b{color:#7a3fd0}
 #tip.hint{background:#fff6c8;border-color:#c08a00}
 #tip.mistake{background:#ffe3e3;border-color:#c04a5e}
 #tip.good{background:#dcffe9}
-#tipnext{border:2px solid var(--ink);background:#fff;border-radius:10px;min-width:34px;height:32px;font-weight:800;font-size:15px;flex:none}
+#tipnext{border:2px solid var(--ink);background:#fff;border-radius:12px;min-width:44px;height:40px;font-weight:800;font-size:20px;line-height:1;flex:none}
 
 /* stage */
-#stage{position:relative;min-height:0;display:flex;align-items:center;justify-content:center}
+#stage{grid-area:stage;position:relative;min-height:0;display:flex;align-items:center;justify-content:center}
 #board{width:100%;height:100%;touch-action:none;overflow:visible;display:block}
 #toast{position:absolute;left:50%;top:10px;transform:translate(-50%,-20px);background:var(--ink);color:#fff;padding:8px 14px;border-radius:99px;font-size:14px;font-weight:700;opacity:0;transition:.25s;pointer-events:none;white-space:nowrap;max-width:94%;overflow:hidden;text-overflow:ellipsis;z-index:4}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 
 /* move bar */
-#movebar{display:flex;align-items:center;gap:8px;justify-content:center;padding:4px 0;font-size:13px}
+#movebar{grid-area:movebar;flex-wrap:wrap;display:flex;align-items:center;gap:8px;justify-content:center;padding:4px 0;font-size:13px}
 #movebar[hidden]{display:none}
 #movebar .pill{display:flex;align-items:center;gap:6px;background:var(--cream);border:2px solid var(--ink);border-radius:99px;padding:3px 10px}
-#movebar input{width:110px;accent-color:#7a3fd0}
-.small-btn{height:34px;padding:0 12px;border-radius:12px;border:2.5px solid var(--ink);background:var(--btn);font-weight:800;font-size:13px;box-shadow:0 2px 0 var(--ink);display:inline-flex;align-items:center;gap:5px}
+#movebar input{width:110px;height:30px;margin:0;accent-color:#7a3fd0}
+.small-btn{height:40px;padding:0 12px;border-radius:12px;border:2.5px solid var(--ink);background:var(--btn);font-weight:800;font-size:13px;box-shadow:0 2px 0 var(--ink);display:inline-flex;align-items:center;gap:5px}
 .small-btn:active{transform:translateY(2px);box-shadow:none}
 .small-btn.armed{background:#ffd0d8;border-color:#a3284a;color:#a3284a;box-shadow:0 2px 0 #a3284a}
 .small-btn svg{width:16px;height:16px}
 
 /* toolbar */
-#toolbar{display:grid;grid-template-columns:minmax(0,1.6fr) repeat(3,minmax(0,1fr));gap:8px;padding:6px 0 2px}
+#toolbar{grid-area:toolbar;display:grid;grid-template-columns:minmax(0,1.6fr) repeat(3,minmax(0,1fr));gap:8px;padding:6px 0 2px}
 .tool{height:56px;border-radius:18px;border:3px solid var(--ink);background:var(--btn);box-shadow:0 4px 0 var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-weight:800;font-size:12px;padding:0}
 .tool:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
 .tool svg{width:24px;height:24px}
@@ -189,20 +193,24 @@ header{display:flex;align-items:center;gap:8px;min-height:58px;position:relative
 /* overlays */
 .overlay{position:fixed;inset:0;background:rgba(43,26,64,.45);display:grid;place-items:center;z-index:20;padding:16px;opacity:0;pointer-events:none;transition:opacity .2s}
 .overlay.open{opacity:1;pointer-events:auto}
-.card{background:var(--cream);border:3px solid var(--ink);border-radius:24px;box-shadow:0 6px 0 var(--ink);width:min(460px,100%);max-height:calc(100dvh - 40px);overflow:auto;padding:18px 18px 16px;transform:scale(.92);transition:transform .25s cubic-bezier(.3,1.5,.5,1)}
+.card{background:var(--cream);border:3px solid var(--ink);border-radius:24px;box-shadow:0 6px 0 var(--ink);width:min(460px,100%);max-height:calc((100dvh - 40px) / var(--ui,1));overflow:auto;padding:18px 18px 16px;transform:scale(.92);transition:transform .25s cubic-bezier(.3,1.5,.5,1)}
 .overlay.open .card{transform:scale(1)}
 .card h2{margin:0 0 6px;font-size:22px}
 .card p{margin:6px 0;line-height:1.4;font-size:14.5px}
 .card .row{display:flex;gap:10px;justify-content:center;margin-top:14px;flex-wrap:wrap}
+/* a card's bottom buttons stay in view while its text scrolls */
+.card>.row:last-child{position:sticky;bottom:-16px;margin:14px -18px -16px;padding:10px 18px 16px;background:var(--cream);border-radius:0 0 21px 21px}
 .big-btn{height:50px;padding:0 22px;border-radius:16px;border:3px solid var(--ink);background:var(--bolt);font-weight:900;font-size:17px;box-shadow:0 4px 0 var(--ink)}
 .big-btn.alt{background:#fff}
 .big-btn:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
 .title-card{text-align:center}
 .title-card h1{font-size:34px;margin:4px 0 2px;color:var(--ink);text-shadow:0 3px 0 #fff;letter-spacing:.5px}
-.title-art{width:100%;max-width:330px;height:auto;display:block;margin:0 auto}
+.title-art{width:100%;max-width:330px;height:auto;max-height:32vh;display:block;margin:0 auto}
+.proto{display:inline-block;font-size:12px;font-weight:900;letter-spacing:1px;text-transform:uppercase;background:#ffd9a8;color:var(--ink);padding:3px 10px;border-radius:99px}
+.win-of{font-size:13px;font-weight:800;color:var(--ink-soft);letter-spacing:.5px;text-transform:uppercase}
 .levels{display:grid;gap:8px;margin-top:10px}
 .lvl{display:flex;align-items:center;gap:12px;text-align:left;border:2.5px solid var(--ink);border-radius:16px;background:#fff;padding:10px 12px;box-shadow:0 3px 0 var(--ink);font-size:14px}
-.lvl:disabled{opacity:.45;cursor:not-allowed}
+.lvl:disabled{opacity:.55;cursor:not-allowed}
 .lvl .n{width:38px;height:38px;border-radius:12px;background:var(--lav-2);display:grid;place-items:center;font-weight:900;flex:none}
 .lvl.done .n{background:#9cf3cf}
 .lvl .meta{flex:1;min-width:0} .lvl .meta b{display:block;font-size:15px} .lvl .meta span{color:var(--ink-soft);font-size:12.5px}
@@ -215,6 +223,7 @@ header{display:flex;align-items:center;gap:8px;min-height:58px;position:relative
 .stats{display:flex;justify-content:center;gap:14px;font-size:13px;color:var(--ink-soft);margin-top:4px}
 .stats b{display:block;color:var(--ink);font-size:18px}
 .check{font-size:12px;color:var(--ink-soft)}
+body:not(.dev) .dev-only{display:none}
 
 /* developer panel */
 #dev{position:fixed;right:8px;bottom:8px;width:min(360px,calc(100vw - 16px));max-height:55vh;overflow:auto;background:#1f1630;color:#e9e2ff;border-radius:14px;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;padding:10px;z-index:15;box-shadow:0 6px 24px rgba(0,0,0,.35);-webkit-user-select:text;user-select:text}
@@ -226,8 +235,20 @@ header{display:flex;align-items:center;gap:8px;min-height:58px;position:relative
 #dev li{cursor:pointer} #dev li:hover{color:#ffd23f}
 #dev .ok{color:#7cf3b0} #dev .warn{color:#ffb36b}
 #dev label{display:block;margin:3px 0}
-@media (max-width:440px){ header{gap:5px} .icon-btn{width:36px;height:36px;border-radius:12px} .icon-btn svg{width:19px;height:19px} .hbtns{gap:5px} .villain-btn{width:46px;height:46px} .bubble{left:44px} #toolbar{gap:6px} .tool,.seg button{font-size:11px} #movebar{gap:5px;font-size:12px} #movebar input{width:80px} .small-btn{padding:0 9px} }
+@media (max-width:440px){ header{gap:5px} .icon-btn{width:42px;height:42px;border-radius:13px} .icon-btn svg{width:20px;height:20px} .hbtns{gap:5px} .villain-btn{width:44px;height:46px} .titles .sub{white-space:normal;line-height:1.25} #toolbar{gap:6px} .tool,.seg button{font-size:11px} #movebar{gap:5px;font-size:12px} #movebar input{width:80px} .small-btn{padding:0 9px} }
 @media (max-height:640px){ .tool,.seg{height:48px} #tip{min-height:40px;padding:4px 8px} #tiptext{font-size:13px} header{min-height:48px} }
+/* phone held sideways: board on the left, controls stacked in a column on the right */
+@media (orientation:landscape) and (max-height:500px){
+  #app{max-width:none;grid-template-columns:minmax(0,1fr) 290px;grid-template-rows:auto auto auto minmax(0,1fr) auto;column-gap:12px;
+    grid-template-areas:"stage header" "stage tip" "stage movebar" "stage ." "stage toolbar"}
+  header{min-height:46px;gap:5px} .titles h1{display:none} .titles .sub{white-space:normal;font-size:13px;line-height:1.25}
+  .villain-btn{width:42px;height:44px}
+  #tip{min-height:0;max-height:38vh;overflow:auto;padding:5px 6px 5px 8px} #tiptext{font-size:13px}
+  #movebar{justify-content:flex-start;gap:6px} #movebar input{width:70px}
+  #toolbar{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px} #toolbar .seg{grid-column:1 / -1}
+  .tool,.seg{height:46px}
+  .overlay{padding:8px} .card{max-height:calc(100dvh - 16px);padding:12px 16px 14px} .card>.row:last-child{bottom:-14px;margin:10px -16px -14px;padding:8px 16px 12px} .title-art{max-height:26vh}
+}
 @media (prefers-reduced-motion:reduce){ *{animation-duration:.01s!important;animation-iteration-count:1!important;transition:none!important} }
 </style>
 </head>
@@ -313,7 +334,6 @@ header{display:flex;align-items:center;gap:8px;min-height:58px;position:relative
 <div id="app">
   <header>
     <button class="villain-btn" id="villainBtn" aria-label="Dr. Brainstein"><svg viewBox="-56 -66 112 116"><use href="#sym-villain" x="-56" y="-66" width="112" height="116"/></svg></button>
-    <div class="bubble" id="bubble"></div>
     <div class="titles">
       <h1>Save the Zombies!</h1>
       <div class="sub" id="sub"></div>
@@ -329,6 +349,7 @@ header{display:flex;align-items:center;gap:8px;min-height:58px;position:relative
 
   <main id="stage">
     <svg id="board" role="img" aria-label="Puzzle board"></svg>
+    <div class="bubble" id="bubble" aria-live="polite"><svg viewBox="-56 -66 112 116" aria-hidden="true"><use href="#sym-villain" x="-56" y="-66" width="112" height="116"/></svg><span id="bubbleText"></span></div>
     <div id="toast"></div>
   </main>
 
@@ -345,7 +366,7 @@ header{display:flex;align-items:center;gap:8px;min-height:58px;position:relative
     </div>
     <button class="tool" id="undoBtn" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24" fill="none" stroke="#3b2352" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>Undo</button>
     <button class="tool" id="resetBtn" title="Reset level"><svg viewBox="0 0 24 24" fill="none" stroke="#3b2352" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg>Reset</button>
-    <button class="tool" id="hintBtn" title="Hint (H)"><svg viewBox="0 0 24 24" fill="none" stroke="#3b2352" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4" /><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z" fill="#ffd23f"/></svg>Hint<span class="nudge-tip" aria-hidden="true">Stuck? Tap here! &#128071;</span></button>
+    <button class="tool" id="hintBtn" title="Hint (H)"><svg viewBox="0 0 24 24" fill="none" stroke="#3b2352" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4" /><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z" fill="#ffd23f"/></svg>Hint<span class="nudge-tip" aria-hidden="true">Need a hint? &#128071;</span></button>
   </nav>
 </div>
 
@@ -363,6 +384,7 @@ header{display:flex;align-items:center;gap:8px;min-height:58px;position:relative
       <line x1="-100" y1="66" x2="100" y2="66" stroke="#25d5f0" stroke-width="4" stroke-linecap="round"/>
     </svg>
     <h1>Save the Zombies!</h1>
+    <span class="proto">Prototype &middot; <span id="protoCount"></span> levels</span>
     <p>The evil <b>Dr. Brainstein</b> and his robot army are after the baby zombies! Build one electric fence on the hex edges to keep every baby inside and every robot out.</p>
     <div class="row">
       <button class="big-btn" id="playGo">Play</button>
@@ -379,8 +401,8 @@ header{display:flex;align-items:center;gap:8px;min-height:58px;position:relative
     <div class="sect" style="margin-top:14px">Settings</div>
     <label class="toggle-row">Sound effects <input type="checkbox" id="optSound"></label>
     <label class="toggle-row">Show numbers (used / required) <input type="checkbox" id="optNums"></label>
-    <label class="toggle-row">Unlock all levels (playtest) <input type="checkbox" id="optUnlock"></label>
-    <label class="toggle-row">Developer mode <input type="checkbox" id="optDev"></label>
+    <label class="toggle-row dev-only">Unlock all levels (playtest) <input type="checkbox" id="optUnlock"></label>
+    <label class="toggle-row dev-only">Developer mode <input type="checkbox" id="optDev"></label>
     <div class="toggle-row"><span>Saved progress<br><span class="check">Completed levels and seen hint lessons</span></span><button class="small-btn" id="resetProgress">Reset progress</button></div>
     <div class="row"><button class="big-btn alt" id="helpFromMenu">How to play</button><button class="big-btn" id="closeMenu">Close</button></div>
   </div>
@@ -411,11 +433,10 @@ header{display:flex;align-items:center;gap:8px;min-height:58px;position:relative
   <div class="card title-card">
     <svg class="title-art" viewBox="-120 -45 240 100" style="max-width:260px">
       <ellipse cx="0" cy="44" rx="110" ry="10" fill="#9cf3cf"/>
-      <use href="#sym-baby" x="-80" y="-24" width="60" height="70"/>
-      <use href="#sym-baby" x="-28" y="-34" width="60" height="70"/>
-      <use href="#sym-baby" x="24" y="-24" width="60" height="70"/>
+      <g id="winBabies"></g>
       <g transform="translate(88 -20) rotate(14) scale(.45)"><use href="#sym-villain" x="-56" y="-66" width="112" height="116"/></g>
     </svg>
+    <div class="win-of" id="winOf"></div>
     <h2 id="winTitle">Babies rescued!</h2>
     <p id="winText"></p>
     <div class="stats" id="winStats"></div>
@@ -965,7 +986,7 @@ function onlyTimingLeft() {
 }
 function checkIdle() {
   if (!G.level || G.solved || overlayOpen() || hintQueue) { setNudge(false); return; }
-  const wait = G.level.bonus ? 15000 : 5000;
+  const wait = G.level.bonus ? 30000 : 15000;
   if (performance.now() - lastInputAt < wait || onlyTimingLeft()) return;
   setNudge(true);
 }
@@ -1174,6 +1195,9 @@ function win() {
     if (loadToken !== G.loadToken) return;
     const list = campaign(), last = G.idx >= list.length - 1;
     $('#winTitle').textContent = last ? 'You beat the prototype!' : 'Babies rescued!';
+    $('#winOf').textContent = G.level.bonus ? 'Bonus level' : 'Level ' + (G.idx + 1) + ' of ' + list.filter(l => !l.bonus).length;
+    const shown = Math.min(3, Math.max(1, babies)), xs = [[-28], [-54, -2], [-80, -28, 24]][shown - 1];
+    $('#winBabies').innerHTML = xs.map((x, k) => '<use href="#sym-baby" x="' + x + '" y="' + (shown === 3 && k !== 1 ? -24 : -34) + '" width="60" height="70"/>').join('');
     const bonusNew = !bonusWasOpen && bonusOpen();
     $('#winText').innerHTML = (babies === 1 ? 'The baby zombie is' : 'All ' + babies + ' baby zombies are') + ' safe from Dr. Brainstein.' + (last ? ' Thanks for playtesting!' : '') +
       (bonusNew ? '<br><b>Bonus level unlocked: Brainstein\u2019s Lair!</b> (Insane)' : '');
@@ -1317,12 +1341,27 @@ function toast(msg) {
 }
 let bubbleT = 0;
 function villainSay(text, ms, laugh) {
-  const b = $('#bubble'); b.textContent = text; b.classList.add('show');
+  if (overlayOpen()) return; // nobody would see it behind a window
+  const b = $('#bubble'); $('#bubbleText').textContent = text; b.classList.add('show');
   if (laugh) Sfx.laugh();
   clearTimeout(bubbleT); bubbleT = setTimeout(() => b.classList.remove('show'), ms || 2500);
 }
-function openOv(id) { document.querySelectorAll('.overlay').forEach(o => o.classList.toggle('open', o.id === id)); }
-function closeOv() { document.querySelectorAll('.overlay').forEach(o => o.classList.remove('open')); }
+let focusBeforeOv = null;
+function openOv(id) {
+  if (!overlayOpen()) focusBeforeOv = document.activeElement;
+  document.querySelectorAll('.overlay').forEach(o => o.classList.toggle('open', o.id === id));
+  // focus the main (yellow) button so Enter or Space picks it; Tab stays inside the window (see keydown)
+  const ov = document.getElementById(id), main = ov.querySelector('.card>.row:last-child .big-btn:not(.alt)') || ov.querySelector('button');
+  if (main) main.focus({ preventScroll: true });
+}
+function closeOv() {
+  document.querySelectorAll('.overlay').forEach(o => o.classList.remove('open'));
+  if (focusBeforeOv && focusBeforeOv.isConnected && focusBeforeOv.focus) focusBeforeOv.focus({ preventScroll: true });
+  // never leave focus on a button inside a window that just closed
+  const f = document.activeElement;
+  if (f && f.closest && f.closest('.overlay') && f.blur) f.blur();
+  focusBeforeOv = null;
+}
 const overlayOpen = () => !!document.querySelector('.overlay.open');
 
 function renderLevelList() {
@@ -1349,6 +1388,7 @@ function syncToggles() {
   $('#numBtn').classList.toggle('active', showNums);
   $('#board').classList.toggle('show-nums', showNums);
   $('#dev').hidden = !devMode;
+  document.body.classList.toggle('dev', devMode); // playtest switches only show in developer mode
 }
 
 /* ================= developer tools ================= */
@@ -1430,6 +1470,12 @@ function importSnapshot(o) {
 }
 
 /* ================= wiring ================= */
+// One interface scale: 1 up to about 960x660, then buttons, text and windows grow with the window
+// (up to 1.6x on a fullscreen monitor) so the board doesn't sit between tiny controls.
+function fitUI() {
+  const u = Math.max(1, Math.min(innerWidth / 960, innerHeight / 660, 1.6));
+  document.documentElement.style.setProperty('--ui', u.toFixed(3));
+}
 function firstOpenLevel() {
   const list = campaign();
   const i = list.findIndex((L, k) => !L.bonus && isUnlocked(k) && !(progress[L.id] && progress[L.id].done));
@@ -1497,8 +1543,19 @@ function wire() {
     if (e.target === o && o.id !== 'titleOv') { closeOv(); if (!G.level) loadLevel(firstOpenLevel()); }
   }));
   document.addEventListener('keydown', e => {
-    if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
+    if (e.target.tagName === 'TEXTAREA') return;
     const k = e.key.toLowerCase();
+    if (overlayOpen()) {
+      if (k === 'escape') { if (!$('#titleOv').classList.contains('open')) { closeOv(); if (!G.level) loadLevel(firstOpenLevel()); } }
+      else if (k === 'tab') {
+        const items = [...document.querySelectorAll('.overlay.open .card button:not(:disabled), .overlay.open .card input')].filter(b => b.offsetParent);
+        if (!items.length) return;
+        const i = items.indexOf(document.activeElement), n = items.length;
+        e.preventDefault(); items[(i < 0 ? 0 : i + (e.shiftKey ? n - 1 : 1)) % n].focus();
+      }
+      return;
+    }
+    if (e.target.tagName === 'INPUT') return;
     if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); undo(); }
     else if (k === 'z' || k === 'u') undo();
     else if (k === 'x') setMode(G.mode === 'x' ? 'fence' : 'x');
@@ -1506,9 +1563,10 @@ function wire() {
     else if (k === ' ' && G.level && G.level.moving) { e.preventDefault(); $('#playBtn').click(); }
     else if (k === '.' && G.level && G.level.moving) $('#stepBtn').click();
     else if (k === '`') { devMode = !devMode; store.set('dev', devMode); syncToggles(); renderDev(); }
-    else if (k === 'escape') closeOv();
   });
   syncToggles();
+  $('#protoCount').textContent = campaign().filter(l => !l.bonus).length;
+  fitUI(); window.addEventListener('resize', fitUI);
   requestAnimationFrame(tick);
   ['pointerdown', 'keydown'].forEach(t => window.addEventListener(t, () => { lastInputAt = performance.now(); setNudge(false); }, { capture: true, passive: true }));
   setInterval(checkIdle, 500);

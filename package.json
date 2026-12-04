@@ -1,0 +1,13 @@
+{
+  "name": "save-the-zombies",
+  "private": true,
+  "description": "Developer tools for Save the Zombies! The game itself has no dependencies; these are only for testing.",
+  "scripts": {
+    "build": "node tools/build.js",
+    "validate": "node tools/validate.js --md VALIDATION.md",
+    "test:browsers": "node tools/browsertest.js"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.2"
+  }
+}
