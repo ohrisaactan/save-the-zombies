@@ -1200,7 +1200,8 @@ function runAlong(seq, frac, dur, cls, onStep, onEnd) {
   const token = G.powerToken, start = performance.now(), runner = el('circle', { r: 6, class: 'runner ' + cls }, G.layers.gFx);
   (function run(now) {
     if (token !== G.powerToken || !runner.isConnected) { runner.remove(); return; }
-    const t = Math.min(1, (now - start) / dur), f = t * seq.length * frac;
+    // A frame's timestamp can be slightly earlier than `start` (seen in Firefox), so never let t go below 0.
+    const t = Math.max(0, Math.min(1, (now - start) / dur)), f = t * seq.length * frac;
     const i = Math.min(seq.length - 1, Math.floor(f)), u = f - i, s0 = seq[i], s1 = seq[(i + 1) % seq.length];
     const x = s0.x + (s1.x - s0.x) * u, y = s0.y + (s1.y - s0.y) * u;
     runner.setAttribute('cx', x.toFixed(1)); runner.setAttribute('cy', y.toFixed(1));
