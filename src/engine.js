@@ -435,26 +435,26 @@
     return { state: st, mem, steps, solved: unknown === 0, unknown, contradiction };
   }
 
-  /* ---------- movement ---------- */
-  // actor: {route:[cells], mode:'pingpong'|'loop', idx, dir}. Returns next {idx, dir, moved, bounced, blocked}
+  /* ---------- movement (turn-based) ---------- */
+  // Walkers take one turn each time the player places or removes a fence.
+  // actor: {route:[cells], mode:'pingpong'|'loop', idx, dir}. Returns what the walker does on its next turn:
+  // {idx, dir, moved:true} steps to the next tile of its route, or {moved:false, turned:true} spends the turn
+  // turning around on the spot (at the end of a back-and-forth route, or when a fence blocks the way).
   function moverNext(board, st, a) {
     const n = a.route.length;
     if (n < 2) return { idx: a.idx, dir: a.dir, moved: false };
-    const target = (idx, dir) => {
-      let j = idx + dir;
-      if (a.mode === 'loop') return (j + n) % n;
-      return (j < 0 || j >= n) ? null : j;
-    };
-    const cur = a.route[a.idx];
-    let dir = a.dir, j = target(a.idx, dir);
-    if (j === null) { dir = -dir; j = target(a.idx, dir); }
-    const blockedEdge = edgeBetween(board, cur, a.route[j]);
-    if (st[blockedEdge] !== ON) return { idx: j, dir, moved: true };
-    // blocked: reverse if the previous route edge is open, otherwise wait
-    const rdir = -dir, k = target(a.idx, rdir);
-    if (k !== null && k !== j && st[edgeBetween(board, cur, a.route[k])] !== ON) return { idx: k, dir: rdir, moved: true, bounced: true, blockedEdge };
-    return { idx: a.idx, dir, moved: false, blocked: true, blockedEdge };
+    let j = a.idx + a.dir;
+    if (a.mode === 'loop') j = (j + n) % n;
+    else if (j < 0 || j >= n) return { idx: a.idx, dir: -a.dir, moved: false, turned: true };
+    const e = edgeBetween(board, a.route[a.idx], a.route[j]);
+    if (st[e] === ON) return { idx: a.idx, dir: -a.dir, moved: false, turned: true, blockedEdge: e };
+    return { idx: j, dir: a.dir, moved: true };
+  }
+  // where a walker stands and which way it faces when a level starts (never facing off the end of its route)
+  function moverStart(a) {
+    const idx = Math.max(0, a.route.indexOf(a.startCell));
+    return { idx, dir: a.mode !== 'loop' && a.route.length > 1 && idx === a.route.length - 1 ? -1 : 1 };
   }
 
-  return { SQ3, DIRS, UNK, ON, OFF, RULES, cellCenter, cornerOf, buildBoard, edgeBetween, hexRadiusCells, analyze, solve, edgesFromInside, humanSolve, moverNext };
+  return { SQ3, DIRS, UNK, ON, OFF, RULES, cellCenter, cornerOf, buildBoard, edgeBetween, hexRadiusCells, analyze, solve, edgesFromInside, humanSolve, moverNext, moverStart };
 });

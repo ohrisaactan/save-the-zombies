@@ -79,8 +79,11 @@ async function runTarget(key) {
     await page.waitForSelector('#titleOv.open', { timeout: 10000 });
     expect(errors.length === 0, 'script errors on load: ' + errors.join(' | '));
   });
-  await check('Play starts the first level', async () => {
+  await check('First Play shows How to play (4 pages), then starts the first level', async () => {
     await press('#playGo');
+    await page.waitForSelector('#helpOv.open', { timeout: 5000 });
+    await shot('0-how-to-play');
+    for (let k = 0; k < 4; k++) { await press('#howNext'); await page.waitForTimeout(120); }
     await page.waitForFunction(() => !document.querySelector('.overlay.open') && !!G.level, null, { timeout: 5000 });
     solution = await page.evaluate(() => Array.from(G.solSt).map((v, i) => (v === 1 ? i : -1)).filter(i => i >= 0));
     expect(solution.length > 0, 'the level has no solution loaded');
@@ -101,11 +104,28 @@ async function runTarget(key) {
     await press('#undoBtn');
     await page.waitForFunction(e => G.st[e] === 0, solution[0], { timeout: 3000 });
   });
+  await check('An X mark is free: it is not a fence and nobody moves', async () => {
+    await press('#modeX');
+    await tapAt(await edgeMid(solution[0]));
+    await page.waitForFunction(e => G.st[e] === 2, solution[0], { timeout: 3000 });
+    expect(await page.evaluate(() => G.moves) === 2, 'an X mark was counted as a move'); // 1 fence + 1 undo so far
+    await press('#modeFence');
+    await tapAt(await edgeMid(solution[0])); // a tap in fence mode removes the X
+    await page.waitForFunction(e => G.st[e] === 0, solution[0], { timeout: 3000 });
+  });
+  await check('A closed but wrong fence says "Not quite" and stays', async () => {
+    const wrong = await page.evaluate(() => { const c = G.board.cells.find(x => G.actors.some(a => a.type === 'robot' && a.cell === x.i)); return c.edges.slice(); });
+    for (const e of wrong) { await tapAt(await edgeMid(e)); await page.waitForFunction(i => G.st[i] === 1, e, { timeout: 3000 }); }
+    await page.waitForFunction(() => document.querySelector('#tip.show.mistake'), null, { timeout: 5000 });
+    await shot('1-wrong-fence');
+    expect(await page.evaluate(w => w.every(e => G.st[e] === 1), wrong), 'the wrong fence was removed');
+    for (const e of wrong) { await tapAt(await edgeMid(e)); await page.waitForFunction(i => G.st[i] === 0, e, { timeout: 3000 }); }
+  });
   await check('Everything fits on the screen', async () => {
     const r = await page.evaluate(() => {
       const w = window.innerWidth, h = window.innerHeight, out = [];
       if (document.documentElement.scrollWidth > w + 1) out.push('page is wider than the screen');
-      for (const el of document.querySelectorAll('#toolbar button, header button, #board')) {
+      for (const el of document.querySelectorAll('#col button:not([hidden]), #board')) {
         const b = el.getBoundingClientRect();
         if (b.left < -1 || b.right > w + 1 || b.top < -1 || b.bottom > h + 1) out.push((el.id || el.tagName) + ' is partly off screen');
       }
@@ -119,10 +139,14 @@ async function runTarget(key) {
       await tapAt(await edgeMid(e));
       await page.waitForFunction(i => G.st[i] === 1, e, { timeout: 3000 });
     }
-    await shot('1-board');
+    await page.waitForTimeout(700);
+    await shot('2-solved-board');
     await waitWin();
-    await page.waitForTimeout(400);
-    await shot('2-win-card');
+    await page.waitForTimeout(2600);
+    await shot('3-between-levels');
+    const stars = await page.evaluate(() => document.querySelectorAll('#winStars .star.on').length);
+    expect(stars >= 1 && stars <= 3, 'star count ' + stars);
+    return stars + ' star(s)';
   });
   await check('The win is saved and survives a reload', async () => {
     const id = await page.evaluate(() => G.level.id);
@@ -141,15 +165,34 @@ async function runTarget(key) {
     await waitWin();
     return name + ', ' + taps + ' hints';
   });
-  await check('Characters walk on a moving level', async () => {
-    const name = await page.evaluate(() => { const i = campaign().findIndex(l => l.moving && !l.bonus); closeOv(); loadLevel(i); return G.level.name; });
-    const walkers = () => page.evaluate(() => G.actors.filter(a => a.mode !== 'static').map(a => a.cell).join(','));
+  await check('Walkers take one step for each fence placed, and stand still otherwise', async () => {
+    const name = await page.evaluate(() => { unlockAll = true; const i = campaign().findIndex(l => l.moving && !l.bonus); startLevel(i); return G.level.name; });
+    const walkers = () => page.evaluate(() => G.actors.filter(a => a.mode !== 'static').map(a => a.cell + (a.dir > 0 ? '+' : '-')).join(','));
     const before = await walkers();
     expect(before.length > 0, 'no walkers on ' + name);
-    await page.waitForFunction(b => G.actors.filter(a => a.mode !== 'static').map(a => a.cell).join(',') !== b, before, { timeout: 8000 });
-    await page.waitForTimeout(300);
-    await shot('3-moving-level');
-    return name;
+    await page.waitForTimeout(1500);
+    expect(await walkers() === before, 'a walker moved without the player making a move');
+    const spare = await page.evaluate(() => { const p = walkerPathEdges(); return [...Array(G.st.length).keys()].filter(e => !p.has(e)).slice(0, 3); });
+    const seen = [before];
+    for (const e of spare) { await tapAt(await edgeMid(e)); await page.waitForFunction(i => G.st[i] === 1, e, { timeout: 3000 }); seen.push(await walkers()); }
+    expect(seen[1] !== seen[0] && seen[2] !== seen[1] && seen[3] !== seen[2], 'walkers did not take a turn after each fence: ' + seen.join(' > '));
+    await press('#undoBtn');
+    expect(await walkers() === seen[2], 'Undo did not walk the walkers back');
+    await page.waitForTimeout(3500); // Dr. Brainstein has left
+    await shot('4-walker-level');
+    return name + ': ' + seen.join(' > ');
+  });
+  await check('The pause menu, Levels and Settings open and close', async () => {
+    await press('#menuBtn');
+    await page.waitForSelector('#pauseOv.open', { timeout: 3000 });
+    await page.waitForTimeout(300); await shot('5-pause');
+    await press('#pauseLevels');
+    await page.waitForSelector('#levelsOv.open', { timeout: 3000 });
+    await page.waitForTimeout(300); await shot('6-levels');
+    await press('#levelsOv [data-back]');
+    await page.waitForSelector('#pauseOv.open', { timeout: 3000 });
+    await press('#resumeBtn');
+    await page.waitForFunction(() => !document.querySelector('.overlay.open'), null, { timeout: 3000 });
   });
   await check('No script errors during the whole run', async () => {
     expect(errors.length === 0, errors.slice(0, 3).join(' | '));

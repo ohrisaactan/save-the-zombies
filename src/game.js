@@ -1,0 +1,1288 @@
+'use strict';
+/* Save the Zombies! game code. Look and layout follow design/DESIGN.md. */
+/* ================= helpers ================= */
+const S = 40, NS = 'http://www.w3.org/2000/svg';
+const $ = s => document.querySelector(s);
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  if (attrs) for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('stz:' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('stz:' + k, JSON.stringify(v)); } catch (e) { /* storage unavailable */ } },
+};
+const ART = window.ART;
+const BOLT = 'M2.5,-8 L-5,1.5 L-0.5,1.5 L-2.5,8 L5,-1.5 L0.5,-1.5 Z';
+// one bolt size for 1 and 2 (bolt height = 0.48 x tile size); 3 to 6 are a little smaller so they fit
+const PIP_LAYOUT = {
+  1: { s: 1.2, p: [[0, 0]] },
+  2: { s: 1.2, p: [[-7.5, -7], [7.5, 7]] },
+  3: { s: 1.0, p: [[-11, -9.5], [0, 0], [11, 9.5]] },
+  4: { s: 1.0, p: [[-8.5, -9.5], [8.5, -9.5], [-8.5, 9.5], [8.5, 9.5]] },
+  5: { s: .9, p: [[-10.5, -11], [10.5, -11], [0, 0], [-10.5, 11], [10.5, 11]] },
+  6: { s: .8, p: [[-8.5, -13.5], [8.5, -13.5], [-8.5, 0], [8.5, 0], [-8.5, 13.5], [8.5, 13.5]] },
+};
+// UI icons, drawn in the style of Tabler Icons (MIT licence, see src/assets/TABLER-LICENSE.txt)
+const ICONS = {
+  restart: '<path d="M19.95 11a8 8 0 1 0 -.5 4m.5 5v-5h-5"/>',
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  undo: '<path d="M9 14l-4 -4l4 -4"/><path d="M5 10h11a4 4 0 1 1 0 8h-1"/>',
+  bulb: '<path d="M9 16a5 5 0 1 1 6 0a3.5 3.5 0 0 0 -1 3a2 2 0 0 1 -4 0a3.5 3.5 0 0 0 -1 -3"/><path d="M9.7 17h4.6"/>',
+  x: '<path d="M18 6l-12 12M6 6l12 12"/>',
+  next: '<path d="M9 6l6 6l-6 6"/>',
+  fence: '<path d="M6 17l12 -10" stroke-width="3.2"/><circle cx="6" cy="17" r="2.6" fill="currentColor"/><circle cx="18" cy="7" r="2.6" fill="currentColor"/>',
+  grid: '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/>',
+  question: '<path d="M8 8a3.5 3 0 0 1 3.5 -3h1a3.5 3 0 0 1 3.5 3a3 3 0 0 1 -2 3a3 4 0 0 0 -2 4"/><path d="M12 19v.01"/>',
+  settings: '<path d="M10.325 4.317c.426 -1.756 2.924 -1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543 -.94 3.31 .826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756 .426 1.756 2.924 0 3.35a1.724 1.724 0 0 0 -1.066 2.573c.94 1.543 -.826 3.31 -2.37 2.37a1.724 1.724 0 0 0 -2.572 1.065c-.426 1.756 -2.924 1.756 -3.35 0a1.724 1.724 0 0 0 -2.573 -1.066c-1.543 .94 -3.31 -.826 -2.37 -2.37a1.724 1.724 0 0 0 -1.065 -2.572c-1.756 -.426 -1.756 -2.924 0 -3.35a1.724 1.724 0 0 0 1.066 -2.573c-.94 -1.543 .826 -3.31 2.37 -2.37c1 .608 2.296 .07 2.572 -1.065z"/><path d="M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"/>',
+  volume: '<path d="M15 8a5 5 0 0 1 0 8"/><path d="M17.7 5a9 9 0 0 1 0 14"/><path d="M6 15h-2a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1h2l3.5 -4.5a.8 .8 0 0 1 1.5 .5v14a.8 .8 0 0 1 -1.5 .5l-3.5 -4.5"/>',
+  music: '<path d="M3 17a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"/><path d="M13 17a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"/><path d="M9 17v-13h10v13"/><path d="M9 8h10"/>',
+  clock: '<path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0"/><path d="M12 7v5l3 3"/>',
+  hand: '<path d="M8 13v-8.5a1.5 1.5 0 0 1 3 0v7.5"/><path d="M11 11.5v-2a1.5 1.5 0 0 1 3 0v2.5"/><path d="M14 10.5a1.5 1.5 0 0 1 3 0v1.5"/><path d="M17 11.5a1.5 1.5 0 0 1 3 0v4.5a6 6 0 0 1 -6 6h-2h.208a6 6 0 0 1 -5.012 -2.7l-.196 -.3c-.312 -.479 -1.407 -2.388 -3.286 -5.728a1.5 1.5 0 0 1 .536 -2.022a1.867 1.867 0 0 1 2.28 .28l1.47 1.47"/><path d="M5 3l-1 -1"/><path d="M4 7h-1"/><path d="M14 3l1 -1"/><path d="M15 6h1"/>',
+  lock: '<path d="M5 13a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-6z"/><path d="M8 11v-4a4 4 0 1 1 8 0v4"/>',
+  alert: '<path d="M12 5.5v8"/><path d="M12 18v.01"/>',
+};
+const icon = (name, cls) => '<svg' + (cls ? ' class="' + cls + '"' : '') + ' viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[name] + '</svg>';
+const STAR = (() => { const p = []; for (let k = 0; k < 10; k++) { const r = k % 2 ? 4.9 : 10.6, a = Math.PI / 5 * k - Math.PI / 2; p.push((Math.cos(a) * r).toFixed(2) + ',' + (Math.sin(a) * r).toFixed(2)); } return 'M' + p.join('L') + 'Z'; })();
+const starSVG = on => '<svg class="star' + (on ? ' on' : '') + '" viewBox="-13 -13 26 26"><path d="' + STAR + '"/><path class="shine" d="M-5.2 -1.2 q.6 -3 3.4 -4.6"/></svg>';
+
+/* ================= audio (synthesised, offline) ================= */
+const Sfx = (() => {
+  let ctx = null, master = null, enabled = store.get('sound', true), gestured = false;
+  const mark = () => { gestured = true; };
+  ['pointerdown', 'keydown', 'touchstart'].forEach(t => window.addEventListener(t, mark, { capture: true, passive: true }));
+  function ensure() {
+    if (!enabled || !gestured) return null;
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      ctx = new AC(); master = ctx.createGain(); master.gain.value = 0.55; master.connect(ctx.destination);
+    }
+    if (ctx.state === 'suspended') ctx.resume();
+    return ctx;
+  }
+  function tone(freq, dur, o) {
+    o = o || {};
+    const c = ensure(); if (!c) return;
+    const t = c.currentTime + (o.at || 0);
+    const osc = c.createOscillator(), g = c.createGain();
+    osc.type = o.type || 'sine';
+    osc.frequency.setValueAtTime(freq, t);
+    if (o.slide) osc.frequency.exponentialRampToValueAtTime(Math.max(30, freq * o.slide), t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(o.vol || 0.2, t + (o.attack || 0.006));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(g); g.connect(master); osc.start(t); osc.stop(t + dur + 0.03);
+  }
+  function noise(dur, o) {
+    o = o || {};
+    const c = ensure(); if (!c) return;
+    const t = c.currentTime + (o.at || 0), len = Math.max(1, Math.floor(c.sampleRate * dur));
+    const buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2);
+    const s = c.createBufferSource(); s.buffer = buf;
+    const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = o.freq || 3000; f.Q.value = o.q || 1;
+    const g = c.createGain(); g.gain.value = o.vol || 0.1;
+    s.connect(f); f.connect(g); g.connect(master); s.start(t);
+  }
+  const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21];
+  return {
+    noteCount: SCALE.length,
+    get enabled() { return enabled; },
+    set enabled(v) { enabled = v; store.set('sound', v); if (v) ensure(); },
+    unlock: ensure,
+    fence(n) { const f = 392 * Math.pow(2, SCALE[Math.max(0, Math.min(n, SCALE.length - 1))] / 12); tone(f, .17, { type: 'triangle', vol: .2 }); tone(f * 2, .09, { vol: .05 }); noise(.07, { vol: .05, freq: 5200, q: 2 }); },
+    erase() { tone(330, .12, { type: 'triangle', vol: .13, slide: .6 }); },
+    x() { tone(210, .07, { vol: .16 }); noise(.03, { vol: .05, freq: 1500 }); },
+    powerUp() { tone(110, .7, { type: 'sawtooth', vol: .045, slide: 4, attack: .05 }); tone(220, .7, { type: 'triangle', vol: .08, slide: 4, attack: .05 }); noise(.5, { vol: .05, freq: 6000, q: .7, at: .35 }); },
+    charged() { tone(880, .25, { vol: .07 }); tone(1318.5, .45, { vol: .05, at: .06 }); },
+    powerDown() { tone(440, .35, { type: 'triangle', vol: .08, slide: .25 }); },
+    fizzle() { [0, .12, .26].forEach(t => noise(.07, { vol: .08, freq: 3500, at: t })); tone(260, .45, { type: 'square', vol: .03, slide: .4 }); },
+    chime() { tone(1318.5, .4, { vol: .11 }); tone(1975.5, .5, { vol: .07, at: .07 }); },
+    buzz() { tone(110, .2, { type: 'sawtooth', vol: .07 }); tone(117, .2, { type: 'square', vol: .035 }); },
+    step() { tone(620, .035, { vol: .025 }); },
+    giggle() { [0, .09, .18, .27, .36].forEach((t, i) => tone(950 + i * 110, .08, { vol: .07, at: t, slide: 1.35 })); },
+    laugh() { [0, .2, .4].forEach((t, i) => { tone(230 - i * 22, .17, { type: 'square', vol: .045, at: t, slide: .7 }); tone(345 - i * 30, .17, { type: 'triangle', vol: .05, at: t, slide: .75 }); }); },
+    win() { [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, .32, { type: 'triangle', vol: .15, at: i * .11 })); tone(1568, .6, { vol: .07, at: .5 }); tone(2093, .7, { vol: .05, at: .62 }); noise(.4, { vol: .035, freq: 7000, at: .45 }); },
+    hint() { tone(740, .12, { vol: .09 }); tone(988, .2, { vol: .07, at: .08 }); },
+    click() { tone(540, .04, { vol: .05 }); },
+    turn() { tone(480, .05, { vol: .03, slide: 1.4 }); },
+    // Dr. Brainstein: a whoosh as he zooms up, and a short high gibberish blip for every letter or two
+    whoosh() { noise(.2, { vol: .07, freq: 1100, q: .8 }); tone(170, .22, { type: 'triangle', vol: .05, slide: 3.2 }); },
+    blab() { tone(620 + Math.random() * 520, .05, { type: 'square', vol: .028, slide: .8 + Math.random() * .6 }); },
+    drop() { tone(150, .2, { vol: .16, slide: .45 }); noise(.12, { vol: .05, freq: 500, q: .7, at: .16 }); },
+    star(i) { tone([783.99, 987.77, 1318.5][i] || 1318.5, .3, { type: 'triangle', vol: .13 }); tone(([783.99, 987.77, 1318.5][i] || 1318.5) * 2, .2, { vol: .04 }); },
+  };
+})();
+/* ================= game state ================= */
+const LV = window.LEVELS;
+let devMode = store.get('dev', false) || location.hash === '#dev';
+let unlockAll = store.get('unlockAll', false);
+let showNums = store.get('nums', false);
+let musicOn = store.get('music', true); // there is no music yet: the button only remembers its setting
+const progress = store.get('progress', {});
+const G = { idx: 0, mode: 'fence', showSol: false, fxToken: 0, loadToken: 0 };
+
+// the bonus level appears once every regular level is complete (or with "Unlock all levels" / developer mode)
+const bonusOpen = () => unlockAll || devMode || LV.filter(l => !l.bonus).every(l => progress[l.id] && progress[l.id].done);
+const campaign = () => LV.filter(l => !l.bonus || bonusOpen());
+function isUnlocked(i) {
+  const list = campaign();
+  if (unlockAll || devMode || i === 0) return true;
+  if (list[i] && progress[list[i].id] && progress[list[i].id].done) return true; // finished levels stay open
+  const prev = list[i - 1];
+  return !!(prev && progress[prev.id] && progress[prev.id].done);
+}
+const staticOf = type => G.level.actors.filter(a => a.mode === 'static' && a.type === type).map(a => a.startCell);
+const cellXY = c => ({ x: G.board.cells[c].x * S, y: G.board.cells[c].y * S });
+const levelLabel = L => (L.bonus ? 'Bonus level' : 'Level ' + (campaign().indexOf(L) + 1));
+
+/* ================= level loading ================= */
+const TAUNTS = {
+  T1: 'One tiny baby, all alone! Mwahaha!',
+  T3: 'You’ll never master my lightning!',
+  T4: 'No power for you! Mwahaha!',
+  R1: 'Split them up, my robots!',
+  C1: 'My tricky corners will trip you up!',
+  L2: 'Zero chance you can stop me!',
+  L3: 'My power grid is foolproof!',
+  M1: 'That zombie won’t sit still! Mwahaha!',
+  L4: 'My patrol bot never stops. Mwahaha!',
+  M2: 'Behold, my glorious robot parade!',
+  M3: 'Rush hour! Total chaos! Mwahaha!',
+  X61: 'Welcome to my lair. NOBODY solves it!',
+};
+function loadLevel(i) {
+  const list = campaign();
+  i = Math.max(0, Math.min(i, list.length - 1));
+  const L = list[i];
+  G.idx = i; G.level = L;
+  G.board = Engine.buildBoard(L.cells);
+  G.st = new Int8Array(G.board.edges.length);
+  G.actors = L.actors.map(a => { const s = Engine.moverStart(a); return { ...a, idx: s.idx, dir: s.dir, cell: a.startCell, anim: null }; });
+  G.undo = []; G.moves = 0; G.hints = 0; G.solved = false; G.t0 = performance.now(); G.pausedAt = 0;
+  G.prevClue = null; G.wasClosedKey = ''; G.tipIdx = 0; G.tipsClosed = false; G.hintOn = false;
+  if (hintQueue) { clearTimeout(hintQueue.timer); hintQueue = null; }
+  G.fxToken++; G.loadToken++; // cancel effects and delayed win steps from a previous level
+  lastInputAt = performance.now(); setNudge(false);
+  const sol = Engine.solve(G.board, { zombies: staticOf('zombie'), robots: staticOf('robot'), limit: 2 });
+  G.solInfo = sol;
+  G.solSt = sol.count >= 1 ? Engine.edgesFromInside(G.board, sol.solutions[0].map(x => x === 1)) : null;
+  // targets for the third star
+  const fences = G.solSt ? G.solSt.reduce((n, v) => n + (v === 1 ? 1 : 0), 0) : 20;
+  G.par = { moves: Math.ceil(fences * 1.3) + (L.moving ? 6 : 2), secs: 20 + fences * 6 };
+  G.trace = null;
+  buildBoardSVG();
+  refresh(true);
+  $('#lvl').textContent = L.bonus ? 'Bonus' : 'Level ' + (i + 1);
+  hideTip(); hushVillain();
+  store.set('last', L.id);
+  const token = G.loadToken;
+  setTimeout(() => { if (token === G.loadToken) villainSay(TAUNTS[L.id] || 'You will never finish this one!', () => { if (!G.tipKind) restoreTip(); }); }, 450);
+  renderDev();
+}
+
+/* ================= drawing helpers (shared by the board and the How to play pictures) ================= */
+function hexPtsAt(cx, cy, scale, dy) {
+  const pts = [];
+  for (let k = 0; k < 6; k++) {
+    const [x, y] = Engine.cornerOf(0, 0, k);
+    pts.push(((cx + x * scale) * S).toFixed(1) + ',' + ((cy + y * scale) * S + (dy || 0)).toFixed(1));
+  }
+  return pts.join(' ');
+}
+const hexPts = (c, scale, dy) => hexPtsAt(c.x, c.y, scale, dy);
+const tileClass = c => 'tile t' + ((((c.q - c.r) % 3) + 3) % 3);
+function addDefs(svg, id, box) {
+  const d = el('defs', {}, svg);
+  const blur = el('filter', { id: id + 'blur', filterUnits: 'userSpaceOnUse', x: box[0] - 30, y: box[1] - 30, width: box[2] + 60, height: box[3] + 60 }, d);
+  el('feGaussianBlur', { stdDeviation: 3.2 }, blur);
+  const lit = el('radialGradient', { id: id + 'lit', cx: '50%', cy: '50%', r: '55%' }, d);
+  el('stop', { offset: '0', 'stop-color': '#6CC6D2' }, lit); el('stop', { offset: '1', 'stop-color': '#3C8FA3' }, lit);
+  const glow = el('radialGradient', { id: id + 'glow' }, d);
+  el('stop', { offset: '0', 'stop-color': '#2BA8FF', 'stop-opacity': '.95' }, glow);
+  el('stop', { offset: '.55', 'stop-color': '#2BA8FF', 'stop-opacity': '.45' }, glow);
+  el('stop', { offset: '1', 'stop-color': '#2BA8FF', 'stop-opacity': '0' }, glow);
+}
+function drawTuft(parent, c) {
+  const h = (c.q * 73856093 ^ c.r * 19349663) >>> 0;
+  const x = c.x * S + ((h % 17) - 8), y = c.y * S + 13 + ((h >> 5) % 7);
+  return el('path', { d: `M${x - 3.2} ${y + 2} q.8 -4 2.2 -5.4 M${x} ${y + 2} q0 -5.4 1 -7 M${x + 3.4} ${y + 2} q-.6 -3 -1.6 -4`, class: 'tuft' }, parent);
+}
+// the bolts (or the crossed-out bolt) of one energy tile; used = how many bolts are already spent
+function drawClue(parent, c, defsId) {
+  const g = el('g', { class: 'clue', transform: `translate(${(c.x * S).toFixed(1)} ${(c.y * S).toFixed(1)})` }, parent);
+  const inner = el('g', {}, g);
+  let pips = [];
+  if (c.clue === 0) {
+    el('path', { d: BOLT, class: 'zero-bolt', transform: 'scale(1.2)' }, inner);
+    el('circle', { r: 15, class: 'zero-out' }, inner); el('line', { x1: -10.6, y1: -10.6, x2: 10.6, y2: 10.6, class: 'zero-out' }, inner);
+    el('circle', { r: 15, class: 'zero-ring' }, inner); el('line', { x1: -10.6, y1: -10.6, x2: 10.6, y2: 10.6, class: 'zero-ring' }, inner);
+  } else {
+    const lay = PIP_LAYOUT[c.clue];
+    pips = lay.p.map(([px, py]) => {
+      const bg = el('g', { class: 'bolt', transform: `translate(${px} ${py}) scale(${lay.s})` }, inner);
+      el('circle', { r: 12.5, fill: 'url(#' + defsId + 'glow)', class: 'pglow' }, bg);
+      el('path', { d: BOLT, class: 'pip' }, bg);
+      el('path', { d: BOLT, class: 'pcore', transform: 'scale(.46)' }, bg);
+      return bg;
+    });
+  }
+  const num = el('text', { class: 'num', x: 0, y: 29, 'text-anchor': 'middle' }, inner);
+  return { cell: c.i, g, pips, num, clue: c.clue };
+}
+// a character's face on its tile: head only, with a soft shadow under it
+function drawFace(parent, type) {
+  const g = el('g', { class: 'actor ' + type }, parent);
+  el('ellipse', { class: 'shadow', cx: 0, cy: 18, rx: 17, ry: 4.6 }, g);
+  const bob = el('g', { class: 'bob' }, g);
+  const zombie = type === 'zombie', w = (zombie ? 1.28 : 1.26) * S, h = w * (zombie ? 738 / 765 : 636 / 682);
+  el('image', { href: zombie ? ART.zombieFace : ART.robotFace, x: (-w / 2).toFixed(1), y: (-h / 2 - 3).toFixed(1), width: w.toFixed(1), height: h.toFixed(1), class: 'face' }, bob);
+  return g;
+}
+// the four stacked lines of one fence piece, each in its own layer so outlines never cover a neighbour's core
+function fenceLines(A, B, layers) {
+  const at = { x1: (A.x * S).toFixed(1), y1: (A.y * S).toFixed(1), x2: (B.x * S).toFixed(1), y2: (B.y * S).toFixed(1) };
+  return ['fglow', 'fout', 'fcore', 'fmid'].map((cls, k) => el('line', { ...at, class: 'f ' + cls }, layers[k]));
+}
+function drawX(parent, mx, my) {
+  const g = el('g', { class: 'xmark' }, parent), r = 5.6;
+  for (const cls of ['xo', 'xi']) {
+    el('line', { x1: mx - r, y1: my - r, x2: mx + r, y2: my + r, class: cls }, g);
+    el('line', { x1: mx - r, y1: my + r, x2: mx + r, y2: my - r, class: cls }, g);
+  }
+  return g;
+}
+// cream arrow on the edge a walker will cross next, plus a dashed ring on the tile it steps onto
+function drawArrow(parent, A, B) {
+  const d = Math.hypot(B.x - A.x, B.y - A.y), ux = (B.x - A.x) / d, uy = (B.y - A.y) / d;
+  const mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2, ang = Math.atan2(uy, ux) * 180 / Math.PI;
+  const g = el('g', { class: 'warrow' }, parent);
+  for (const cls of ['ring-o', 'ring-i']) el('circle', { cx: (mx + ux * 19).toFixed(1), cy: (my + uy * 19).toFixed(1), r: 6.5, class: cls }, g);
+  el('path', { d: 'M-8,-3.6 L0,-3.6 L0,-8.4 L9.5,0 L0,8.4 L0,3.6 L-8,3.6 Z', class: 'ao', transform: `translate(${mx.toFixed(1)} ${my.toFixed(1)}) rotate(${ang.toFixed(1)})` }, g);
+  return g;
+}
+// "turning around" mark above a walker that will spend its next turn turning on the spot
+function drawTurn(parent, P) {
+  const g = el('g', { class: 'warrow', transform: `translate(${P.x.toFixed(1)} ${(P.y - 31).toFixed(1)})` }, parent);
+  for (const cls of ['turn-o', 'turn-i']) el('path', { d: 'M-2.5 3.5 l-4.5 -4.5 l4.5 -4.5 M-7 -1 h9.5 a4.5 4.5 0 1 1 0 9 h-2', class: cls }, g);
+  return g;
+}
+
+/* ================= board build ================= */
+function buildBoardSVG() {
+  const svg = $('#board');
+  svg.innerHTML = '';
+  svg.classList.remove('won', 'flicker', 'shake');
+  svg.classList.toggle('show-nums', showNums);
+  const b = G.board;
+  const xs = b.verts.map(v => v.x * S), ys = b.verts.map(v => v.y * S);
+  const minX = Math.min(...xs) - 12, maxX = Math.max(...xs) + 12, minY = Math.min(...ys) - 14, maxY = Math.max(...ys) + 20;
+  const w = maxX - minX, h = maxY - minY;
+  svg.setAttribute('viewBox', `${minX.toFixed(1)} ${minY.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}`);
+  // small boards don't blow up: a tile is never bigger than 50 design pixels (43 on the 390-wide phone layout is typical)
+  svg.style.maxWidth = (w / S * 5).toFixed(2) + 'rem'; svg.style.maxHeight = (h / S * 5).toFixed(2) + 'rem';
+  addDefs(svg, 'b', [minX, minY, w, h]);
+  const layer = n => el('g', { class: n }, svg);
+  const gBase = layer('basel'), gTiles = layer('tiles'), gLit = layer('lits'), gDeco = layer('deco'), gEdges = layer('edges'),
+    gGlow = layer('glows'), gOut = layer('outs'), gCore = layer('cores'), gMid = layer('mids'), gRuns = layer('runs'), gJoints = layer('joints'),
+    gPips = layer('pips'), gArrows = layer('arrows'), gHint = layer('hints'), gActors = layer('actors'), gFx = layer('fx');
+  gGlow.setAttribute('filter', 'url(#bblur)');
+  G.layers = { gHint, gFx, gActors, gJoints, gArrows, gRuns };
+  parts.length = 0;
+  b.cells.forEach(c => el('polygon', { points: hexPts(c, 1, 9), class: 'base' }, gBase));
+  G.tileEls = b.cells.map(c => el('polygon', { points: hexPts(c, 1), class: tileClass(c) }, gTiles));
+  G.litEls = b.cells.map(c => el('polygon', { points: hexPts(c, 1), class: 'lit', fill: 'url(#blit)' }, gLit));
+  // small grass tufts on plain tiles only (never on bolt tiles or where a character stands or walks)
+  const occupied = new Set(G.actors.flatMap(a => a.route));
+  G.tuftEls = b.cells.map(c => (c.clue != null || occupied.has(c.i)) ? null : drawTuft(gDeco, c));
+  // faint dots show the tiles a walker visits
+  G.actors.filter(a => a.mode !== 'static').forEach(a => a.route.forEach(c => { const p = cellXY(c); el('circle', { cx: p.x, cy: p.y + 3, r: 3.2, class: 'route-dot' }, gDeco); }));
+  G.edgeEls = b.edges.map(e => {
+    const A = b.verts[e.a], B = b.verts[e.b];
+    const g = el('g', { class: 'edge' }, gEdges);
+    el('line', { x1: A.x * S, y1: A.y * S, x2: B.x * S, y2: B.y * S, class: 'hl' }, g);
+    drawX(g, (A.x + B.x) / 2 * S, (A.y + B.y) / 2 * S);
+    return { g, f: fenceLines(A, B, [gGlow, gOut, gCore, gMid]) };
+  });
+  G.clueEls = b.cells.filter(c => c.clue != null).map(c => drawClue(gPips, c, 'b'));
+  // characters (always on top; never hit-tested)
+  G.actors.forEach(a => {
+    a.el = drawFace(gActors, a.type);
+    a.el.querySelector('.bob').style.animationDelay = (-Math.random() * 2).toFixed(2) + 's';
+    a.pos = cellXY(a.cell);
+    placeActor(a, a.pos);
+    updateFacing(a);
+  });
+}
+function placeActor(a, p) { a.el.setAttribute('transform', `translate(${p.x.toFixed(1)} ${(p.y - 2).toFixed(1)})`); }
+// The art faces left. A walker is mirrored when the way it is heading is to the right.
+function updateFacing(a) {
+  if (a.mode === 'static' || a.route.length < 2) return;
+  const n = a.route.length, here = cellXY(a.cell);
+  let j = a.idx + a.dir, dx;
+  if (a.mode === 'loop') j = (j + n) % n;
+  if (j >= 0 && j < n) dx = cellXY(a.route[j]).x - here.x;
+  else dx = here.x - cellXY(a.route[a.idx - a.dir]).x;
+  a.el.classList.toggle('flip', dx > 0);
+}
+
+/* ================= refresh / analysis ================= */
+function refresh(silent) {
+  const actors = G.actors.map(a => ({ type: a.type, cell: a.cell, ref: a }));
+  const an = Engine.analyze(G.board, G.st, actors);
+  G.an = an;
+  const badSet = new Set(an.badVerts);
+  G.edgeEls.forEach((E, i) => {
+    const s = G.st[i], e = G.board.edges[i];
+    E.g.classList.toggle('x', s === 2);
+    E.f.forEach(l => l.classList.toggle('on', s === 1));
+    E.f[2].classList.toggle('bad', s === 1 && (badSet.has(e.a) || badSet.has(e.b)));
+  });
+  // fence corners get a small joint; a loose end gets a spark star so the player sees where the fence is still open
+  const gJ = G.layers.gJoints; gJ.innerHTML = '';
+  for (let v = 0; v < an.deg.length; v++) {
+    if (!an.deg[v]) continue;
+    const V = G.board.verts[v], x = (V.x * S).toFixed(1), y = (V.y * S).toFixed(1);
+    if (an.deg[v] === 1) el('path', { d: 'M0 -8.5 L2.2 -2.2 L8.5 0 L2.2 2.2 L0 8.5 L-2.2 2.2 L-8.5 0 L-2.2 -2.2z' }, el('g', { class: 'loose', transform: `translate(${x} ${y})` }, gJ));
+    else el('circle', { cx: x, cy: y, r: 3.3, class: 'joint' }, gJ);
+  }
+  G.clueEls.forEach(ce => {
+    const used = an.clueCounts[ce.cell];
+    ce.pips.forEach((p, k) => p.classList.toggle('used', k < used));
+    ce.g.classList.toggle('over', an.clueState[ce.cell] === 'over');
+    ce.num.textContent = used + '/' + ce.clue;
+  });
+  if (!silent && G.prevClue) {
+    let chimed = false, buzzed = false;
+    G.clueEls.forEach(ce => {
+      const was = G.prevClue[ce.cell], now = an.clueState[ce.cell];
+      if (now === 'done' && was !== 'done' && ce.clue > 0 && !chimed) { chimed = true; const p = cellXY(ce.cell); burst(p.x, p.y, ['#BDEBFF', '#F2FBFF'], 7, 'star'); }
+      if (now === 'over' && was !== 'over') buzzed = true;
+    });
+    if (chimed && !an.solved) setTimeout(() => Sfx.chime(), 70);
+    if (buzzed) Sfx.buzz();
+  }
+  G.prevClue = an.clueState.slice();
+  updateArrows();
+  if (!G.solved && an.solved) win();
+  renderDevLive();
+}
+function updateArrows() {
+  const gA = G.layers.gArrows; gA.innerHTML = '';
+  if (G.solved) return;
+  for (const a of G.actors) {
+    if (a.mode === 'static') continue;
+    const r = Engine.moverNext(G.board, G.st, a);
+    if (r.moved) drawArrow(gA, cellXY(a.cell), cellXY(a.route[r.idx]));
+    else if (r.turned) drawTurn(gA, cellXY(a.cell));
+  }
+}
+
+// A closed fence that is not the answer: say so, but never show where it is wrong (the Hint button is for help).
+function checkClosure() {
+  const an = G.an;
+  if (G.solved || !an.closed || an.solved) { if (!an.closed) G.wasClosedKey = ''; return; }
+  const key = Array.from(G.st).join('') + '|' + G.actors.map(a => a.cell).join(',');
+  if (key === G.wasClosedKey) return;
+  G.wasClosedKey = key;
+  wrongFence(an.loops > 1 ? 'Not quite. It has to be <b>one</b> fence.' : 'Not quite. Try again!');
+}
+
+/* ================= input ================= */
+function svgPoint(ev) {
+  const svg = $('#board'), m = svg.getScreenCTM();
+  if (!m) return { x: 0, y: 0 };
+  const pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY;
+  const p = pt.matrixTransform(m.inverse());
+  return { x: p.x, y: p.y };
+}
+function nearestVertex(p, maxD) {
+  let best = -1, bd = maxD * maxD;
+  for (const v of G.board.verts) { const dx = v.x * S - p.x, dy = v.y * S - p.y, d = dx * dx + dy * dy; if (d < bd) { bd = d; best = v.i; } }
+  return best;
+}
+function segDist(p, x1, y1, x2, y2) {
+  const dx = x2 - x1, dy = y2 - y1, l2 = dx * dx + dy * dy;
+  let t = ((p.x - x1) * dx + (p.y - y1) * dy) / l2; t = Math.max(0, Math.min(1, t));
+  return Math.hypot(p.x - (x1 + t * dx), p.y - (y1 + t * dy));
+}
+function nearestEdge(p) {
+  if (nearestVertex(p, 0.13 * S) >= 0) return -1; // too close to a corner: ambiguous
+  let best = -1, bs = 1e9;
+  for (const e of G.board.edges) {
+    const A = G.board.verts[e.a], B = G.board.verts[e.b];
+    const d = segDist(p, A.x * S, A.y * S, B.x * S, B.y * S);
+    if (d > 0.42 * S) continue;
+    const dm = Math.hypot(p.x - (A.x + B.x) / 2 * S, p.y - (A.y + B.y) / 2 * S);
+    const sc = d + 0.35 * dm;
+    if (sc < bs) { bs = sc; best = e.i; }
+  }
+  return best;
+}
+function edgeBetweenVerts(a, b) {
+  for (const e of G.board.verts[a].edges) { const E = G.board.edges[e]; if ((E.a === a && E.b === b) || (E.a === b && E.b === a)) return e; }
+  return -1;
+}
+const P = { active: false };
+function snapshot() { return { st: G.st.slice(), actors: G.actors.map(a => ({ idx: a.idx, dir: a.dir, cell: a.cell })) }; }
+function restore(s) {
+  G.st.set(s.st);
+  G.actors.forEach((a, i) => { const x = s.actors[i]; a.idx = x.idx; a.dir = x.dir; a.cell = x.cell; a.anim = null; a.pos = cellXY(a.cell); placeActor(a, a.pos); updateFacing(a); });
+}
+// One change to an edge. Placing or removing a fence is a move: every walker then takes its turn.
+// X marks are only notes: they are free and nobody moves.
+function changeEdge(e, v) {
+  const was = G.st[e];
+  if (was === v) return false;
+  G.st[e] = v;
+  if (was === 1 || v === 1) { G.moves++; stepWalkers(); }
+  return true;
+}
+function feedback(e, v, n, fromV) {
+  const E = G.board.edges[e];
+  if (v === 1) {
+    Sfx.fence(n);
+    const cls = fromV === E.b ? 'popr' : 'pop', lines = [G.edgeEls[e].f[1], G.edgeEls[e].f[2]];
+    lines.forEach(l => { l.classList.remove('pop', 'popr'); void l.getBoundingClientRect(); l.classList.add(cls); });
+    setTimeout(() => lines.forEach(l => l.classList.remove(cls)), 260);
+    const A = G.board.verts[E.a], B = G.board.verts[E.b];
+    burst((A.x + B.x) / 2 * S, (A.y + B.y) / 2 * S, ['#BDEBFF', '#ffffff', '#5DBDF5'], 6, 'spark');
+  } else if (v === 2) Sfx.x();
+  else Sfx.erase();
+}
+// fence notes climb the scale, then alternate between the top two notes (..., 9, 10, 9, 10);
+// a pause of more than a second starts the climb again from the lowest note
+let noteN = 0, lastNoteAt = 0;
+function nextNote() {
+  const now = performance.now(), top = Sfx.noteCount - 1;
+  if (now - lastNoteAt > 1000) noteN = 0;
+  lastNoteAt = now;
+  const n = noteN++;
+  return n <= top ? n : ((n - top) % 2 === 1 ? top - 1 : top);
+}
+// Fence mode: a tap builds a fence, or removes the fence or X that is there.
+// X mode (also press-and-hold, or right-click): a tap marks an X, or removes the X that is there.
+function applyTap(e, xmode) {
+  const s = G.st[e];
+  const v = xmode ? (s === 2 ? 0 : 2) : (s === 0 ? 1 : 0);
+  if (changeEdge(e, v)) { P.changed = true; feedback(e, v, nextNote()); refresh(); }
+}
+function dragEdge(e, fromV) {
+  const s = G.st[e];
+  if (!P.op) P.op = P.xmode ? (s === 2 ? 'unx' : 'x') : (s === 1 ? 'erase' : 'draw');
+  let v;
+  if (P.op === 'draw') v = 1;
+  else if (P.op === 'erase') { if (s !== 1) return; v = 0; }
+  else if (P.op === 'x') { if (s === 1) return; v = 2; }
+  else { if (s !== 2) return; v = 0; }
+  if (s === v) return;
+  if (changeEdge(e, v)) { P.changed = true; feedback(e, v, nextNote(), fromV); refresh(); }
+}
+function finishGesture() {
+  if (P.changed) {
+    G.undo.push(P.snapshot);
+    if (G.undo.length > 400) G.undo.shift();
+    checkClosure();
+  }
+  P.changed = false;
+}
+
+function setupInput() {
+  const svg = $('#board');
+  svg.addEventListener('pointerdown', ev => {
+    if (G.solved || !G.level) return;
+    Sfx.unlock();
+    flushHintQueue();
+    ev.preventDefault();
+    try { svg.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+    const p = svgPoint(ev);
+    Object.assign(P, { active: true, id: ev.pointerId, start: p, last: p, sx: ev.clientX, sy: ev.clientY, drag: false, longFired: false,
+      xmode: ev.button === 2 || G.mode === 'x', snapshot: snapshot(), changed: false, op: null });
+    P.lastV = nearestVertex(p, 0.45 * S);
+    clearHint();
+    clearTimeout(P.timer);
+    if (ev.pointerType !== 'mouse') {
+      P.timer = setTimeout(() => {
+        if (P.active && !P.drag) {
+          P.longFired = true;
+          const e = nearestEdge(P.start);
+          if (e >= 0) { applyTap(e, true); if (navigator.vibrate) navigator.vibrate(12); }
+        }
+      }, 450);
+    }
+  });
+  svg.addEventListener('pointermove', ev => {
+    if (!P.active) { if (ev.pointerType === 'mouse' && G.level && !G.solved) hover(nearestEdge(svgPoint(ev))); return; }
+    if (ev.pointerId !== P.id) return;
+    const p = svgPoint(ev);
+    if (!P.drag) {
+      if (P.longFired || Math.hypot(ev.clientX - P.sx, ev.clientY - P.sy) < 9) return;
+      P.drag = true; clearTimeout(P.timer); hover(-1);
+    }
+    const dx = p.x - P.last.x, dy = p.y - P.last.y, n = Math.max(1, Math.ceil(Math.hypot(dx, dy) / (0.12 * S)));
+    for (let k = 1; k <= n; k++) {
+      const q = { x: P.last.x + dx * k / n, y: P.last.y + dy * k / n };
+      const v = nearestVertex(q, 0.3 * S);
+      if (v < 0 || v === P.lastV) continue;
+      if (P.lastV >= 0) { const e = edgeBetweenVerts(P.lastV, v); if (e >= 0) dragEdge(e, P.lastV); }
+      P.lastV = v; // non-adjacent jumps just re-anchor: no accidental edges
+    }
+    P.last = p;
+  });
+  const end = ev => {
+    if (!P.active || ev.pointerId !== P.id) return;
+    clearTimeout(P.timer);
+    if (!P.drag && !P.longFired && ev.type === 'pointerup') { const e = nearestEdge(P.start); if (e >= 0) applyTap(e, P.xmode); }
+    P.active = false;
+    finishGesture();
+  };
+  svg.addEventListener('pointerup', end);
+  svg.addEventListener('pointercancel', end);
+  svg.addEventListener('pointerleave', () => hover(-1));
+  svg.addEventListener('contextmenu', e => e.preventDefault());
+}
+let hovered = -1;
+function hover(e) {
+  if (e === hovered) return;
+  if (hovered >= 0 && G.edgeEls[hovered]) G.edgeEls[hovered].g.classList.remove('hover');
+  hovered = e;
+  if (e >= 0) G.edgeEls[e].g.classList.add('hover');
+}
+
+/* ================= actions ================= */
+function setMode(m) {
+  G.mode = m;
+  $('#modeFence').classList.toggle('sel', m === 'fence');
+  $('#modeX').classList.toggle('sel', m === 'x');
+  Sfx.click();
+}
+// Undo takes back the last gesture and walks the walkers back with it. It still counts as one move for the score.
+function undo() {
+  if (G.solved) return;
+  flushHintQueue();
+  if (!G.undo.length) { toast('Nothing to undo'); return; }
+  restore(G.undo.pop());
+  G.moves++;
+  clearHint();
+  Sfx.erase();
+  refresh(true);
+  G.wasClosedKey = '';
+}
+// Restart button: clears the board and puts the walkers back. Undo brings everything back.
+function resetLevel() {
+  if (G.solved) return;
+  flushHintQueue();
+  const dirty = G.st.some(v => v !== 0) || G.actors.some(a => { const s = Engine.moverStart(a); return a.cell !== a.startCell || a.idx !== s.idx || a.dir !== s.dir; });
+  if (!dirty) { toast('Already fresh!'); return; }
+  G.undo.push(snapshot());
+  G.st.fill(0);
+  G.actors.forEach(a => { const s = Engine.moverStart(a); a.idx = s.idx; a.dir = s.dir; a.cell = a.startCell; a.anim = null; a.pos = cellXY(a.cell); placeActor(a, a.pos); updateFacing(a); });
+  G.moves++;
+  clearHint(); refresh(true); Sfx.erase();
+  G.wasClosedKey = '';
+  toast('Board cleared. Undo brings it back.');
+}
+
+/* ================= hints ================= */
+function clearHint() {
+  if (G.layers) G.layers.gHint.innerHTML = '';
+  if (G.hintOn || G.tipKind === 'mistake') { G.hintOn = false; restoreTip(); }
+  if (G.showSol) drawSolution();
+}
+// Hint button: show the reason, then place (or fix) the edges itself, one edge at a time, as a single undo step.
+let hintQueue = null;
+function flushHintQueue() { // finish a running auto-fill instantly (before any other action)
+  if (!hintQueue) return;
+  const q = hintQueue; hintQueue = null; clearTimeout(q.timer);
+  q.items.forEach(it => changeEdge(it.e, it.v));
+  refresh(); checkClosure();
+}
+// Idle nudge: after a while with no input, the Hint button pulses with "Need a hint?".
+let lastInputAt = performance.now();
+function setNudge(on) { const b = document.getElementById('hintBtn'); if (b) b.classList.toggle('nudge', on); }
+// on walker levels, a finished fence with only walker gaps left means the player is working out the order, not stuck
+function onlyTimingLeft() {
+  const sol = G.solSt;
+  if (!sol || !G.level.moving) return false;
+  const paths = walkerPathEdges();
+  for (let e = 0; e < sol.length; e++) if (!paths.has(e) && (sol[e] === 1) !== (G.st[e] === 1)) return false;
+  return !G.an.closed;
+}
+function checkIdle() {
+  if (!G.level || G.solved || overlayOpen() || hintQueue) { setNudge(false); return; }
+  const wait = G.level.bonus ? 30000 : 15000;
+  if (performance.now() - lastInputAt < wait || onlyTimingLeft()) return;
+  setNudge(true);
+}
+function walkerPathEdges() {
+  const set = new Set();
+  G.actors.filter(a => a.mode !== 'static').forEach(a => a.route.forEach((c, i) => {
+    if (a.mode !== 'loop' && i === a.route.length - 1) return;
+    const e = Engine.edgeBetween(G.board, c, a.route[(i + 1) % a.route.length]);
+    if (e >= 0) set.add(e);
+  }));
+  return set;
+}
+function giveHint(h) {
+  let items = h.edges.map(({ e, v }) => ({ e, v: v === 'fence' ? 1 : v === 'x' ? 2 : 0 })).filter(it => G.st[it.e] !== it.v);
+  // a fence across a walker's path is the "order of moves" part of the puzzle: highlight it, never place it automatically
+  const paths = G.level.moving ? walkerPathEdges() : null;
+  const held = paths ? items.filter(it => it.v === 1 && paths.has(it.e)) : [];
+  if (held.length) {
+    items = items.filter(it => !held.includes(it));
+    h = { ...h, text: h.text + ' The highlighted gap is on a walker’s path, so close it yourself when the walker is on the right side.' };
+  }
+  showHint(h);
+  if (!items.length) return;
+  G.undo.push(snapshot());
+  const q = hintQueue = { items, timer: 0 }, token = G.hintToken;
+  const next = () => {
+    if (hintQueue !== q) return;
+    const it = q.items.shift();
+    if (it && changeEdge(it.e, it.v)) { feedback(it.e, it.v, nextNote()); refresh(); }
+    if (q.items.length && !G.solved) { q.timer = setTimeout(next, 110); return; }
+    hintQueue = null;
+    checkClosure();
+    // fade the highlight once the edges are in place (unless a gap is waiting for the player); the explanation stays
+    if (held.length) return;
+    setTimeout(() => { if (token === G.hintToken && G.layers) G.layers.gHint.querySelectorAll(':not(.sol-line)').forEach(n => n.remove()); }, 900);
+  };
+  q.timer = setTimeout(next, 260);
+}
+function showHint(h) {
+  clearHint();
+  G.hintOn = true;
+  G.hintToken = (G.hintToken || 0) + 1;
+  const gH = G.layers.gHint;
+  for (const { e, v } of h.edges) {
+    const E = G.board.edges[e], A = G.board.verts[E.a], B = G.board.verts[E.b];
+    const x1 = A.x * S, y1 = A.y * S, x2 = B.x * S, y2 = B.y * S;
+    el('line', { x1, y1, x2, y2, class: 'hint-line' + (v.startsWith('wrong') ? ' wrong' : '') }, gH);
+    if (v === 'fence') el('line', { x1, y1, x2, y2, class: 'hint-ghost' }, gH);
+    if (v === 'x') { const mx = (x1 + x2) / 2, my = (y1 + y2) / 2; el('path', { d: `M${mx - 5} ${my - 5}l10 10M${mx + 5} ${my - 5}l-10 10`, class: 'hint-x' }, gH); }
+  }
+  if (h.cell != null) el('polygon', { points: hexPts(G.board.cells[h.cell], .88), class: 'hint-ring' }, gH);
+  if (h.vert != null) { const V = G.board.verts[h.vert]; el('circle', { cx: V.x * S, cy: V.y * S, r: 11, class: 'hint-ring' }, gH); }
+  for (const a of h.actors || []) { const p = cellXY(a.cell); el('circle', { cx: p.x, cy: p.y, r: 30, class: 'hint-ring' }, gH); }
+  // faint X marks: edges that explain the hint but that the player has not marked (they never have to)
+  for (const e of h.support || []) {
+    const E = G.board.edges[e], A = G.board.verts[E.a], B = G.board.verts[E.b];
+    const mx = (A.x + B.x) / 2 * S, my = (A.y + B.y) / 2 * S;
+    el('path', { d: `M${mx - 4.5} ${my - 4.5}l9 9M${mx + 4.5} ${my - 4.5}l-9 9`, class: 'hint-x support' }, gH);
+  }
+  setTip('<b>' + h.title + ':</b> ' + h.text, h.kind || 'hint');
+  Sfx.hint();
+}
+function hint() {
+  if (G.solved || !G.level) return;
+  Sfx.unlock();
+  flushHintQueue();
+  const sol = G.solSt;
+  if (!sol) { toast('No unique solution: no hints available'); return; }
+  G.hints++;
+  for (let e = 0; e < G.st.length; e++) {
+    const s = G.st[e];
+    if ((s === 1 && sol[e] !== 1) || (s === 2 && sol[e] === 1)) {
+      giveHint({ edges: [{ e, v: s === 1 ? 'wrong-fence' : 'wrong-x' }], title: 'Something didn’t fit', kind: 'mistake',
+        text: s === 1 ? 'That fence wasn’t part of the answer, so it has been removed.' : 'That X was blocking an edge the fence needs, so it has been cleared.' });
+      return;
+    }
+  }
+  const missing = [];
+  for (let e = 0; e < sol.length; e++) if (sol[e] === 1 && G.st[e] !== 1) missing.push(e);
+  if (!missing.length) {
+    const wrong = G.an.wrongActors.map(w => w.ref);
+    if (wrong.length) {
+      const routeEdges = [];
+      wrong.forEach(a => a.route.forEach((c, i) => { const n = a.route[(i + 1) % a.route.length]; const e = Engine.edgeBetween(G.board, c, n); if (e >= 0 && G.st[e] === 1 && !routeEdges.includes(e)) routeEdges.push(e); }));
+      const robot = wrong.find(a => a.type === 'robot');
+      showHint({ edges: routeEdges.map(e => ({ e, v: 'fence' })), actors: wrong, title: 'Timing',
+        text: robot ? 'The fence shape is right, but a robot got shut in. Remove a highlighted fence, let the robot step outside, then close it behind it.'
+          : 'The fence shape is right, but a baby is shut out. Remove a highlighted fence, let the baby wander inside, then close it.' });
+    } else toast('Everything is in place!');
+    return;
+  }
+  // Run the deductions from the player's board. X-only deductions are taught once per rule (ever);
+  // after that they are applied silently and the hint points at the next fence to connect.
+  const hs = Engine.humanSolve(G.board, { zombies: staticOf('zombie'), robots: staticOf('robot'), initial: G.st.slice() });
+  const taught = store.get('taughtX', {});
+  const work = G.st.slice();
+  const paths = G.level.moving ? walkerPathEdges() : null;
+  let heldStep = null;
+  const fenceHint = (step, fences, w) => {
+    const around = step.vert != null ? G.board.verts[step.vert].edges : step.cell != null ? G.board.cells[step.cell].edges : [];
+    const support = around.filter(e => w[e] === 2 && G.st[e] === 0);
+    giveHint({ edges: fences.map(x => ({ e: x.e, v: 'fence' })), support, title: Engine.RULES[step.rule].name, cell: step.cell, vert: step.vert,
+      text: step.text + (support.length ? ' Faint X marks show edges that can\u2019t be fenced.' : '') });
+  };
+  for (const step of hs.steps) {
+    for (const { e, v } of step.edges) work[e] = v; // board as the solver sees it after this step
+    if (!step.edges.length) continue; // inside/outside bookkeeping, nothing to draw
+    const fences = step.edges.filter(x => x.v === 1);
+    if (!fences.length) {
+      if (taught[step.rule]) continue;
+      taught[step.rule] = true;
+      store.set('taughtX', taught);
+      giveHint({ edges: step.edges.map(x => ({ e: x.e, v: 'x' })), title: Engine.RULES[step.rule].name + ' (X marks)', cell: step.cell, vert: step.vert,
+        text: step.text + ' You only see this hint once, and you never have to mark every X yourself: they are just notes.' });
+      return;
+    }
+    if (paths && fences.every(x => paths.has(x.e))) { if (!heldStep) heldStep = { step, fences, w: work.slice() }; continue; }
+    fenceHint(step, fences, work);
+    return;
+  }
+  if (heldStep) { fenceHint(heldStep.step, heldStep.fences, heldStep.w); return; }
+  // no named rule applies: be honest that this is a solver reveal, not a deduction
+  const deg = new Int8Array(G.board.verts.length);
+  G.board.edges.forEach(E => { if (G.st[E.i] === 1) { deg[E.a]++; deg[E.b]++; } });
+  const pick = missing.find(e => { const E = G.board.edges[e]; return deg[E.a] === 1 || deg[E.b] === 1; }) ?? missing[0];
+  giveHint({ edges: [{ e: pick, v: 'fence' }], title: 'Solver reveal', text: 'No simple deduction from here, so this is a direct answer from the solver rather than a logical step.' });
+}
+/* ================= turn-based walking ================= */
+// Called once for every fence placed or removed. Each walker steps to the next tile of its route, or spends
+// the turn turning around when it is at the end of its route or a fence is in the way.
+function stepWalkers() {
+  let stepped = false, turned = false;
+  const now = performance.now();
+  for (const a of G.actors) {
+    if (a.mode === 'static') continue;
+    const r = Engine.moverNext(G.board, G.st, a);
+    a.dir = r.dir;
+    if (r.moved) {
+      const from = a.pos || cellXY(a.cell);
+      a.idx = r.idx; a.cell = a.route[r.idx];
+      a.anim = { fx: from.x, fy: from.y, t0: now, dur: 210 };
+      stepped = true;
+    } else if (r.turned) { a.anim = { turn: true, fx: cellXY(a.cell).x, fy: cellXY(a.cell).y, t0: now, dur: 190 }; turned = true; }
+    updateFacing(a);
+  }
+  if (stepped) Sfx.step(); else if (turned) Sfx.turn();
+}
+function tick(now) {
+  requestAnimationFrame(tick);
+  stepParticles(now);
+  if (!G.level) return;
+  for (const a of G.actors) {
+    if (!a.anim) continue;
+    // a frame's timestamp can be slightly earlier than the start time (seen in Firefox), so never let t go below 0
+    const t = Math.max(0, Math.min(1, (now - a.anim.t0) / a.anim.dur)), k = t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+    const B = cellXY(a.cell), hop = Math.sin(Math.PI * t) * (a.anim.turn ? 5 : 8);
+    a.pos = { x: a.anim.fx + (B.x - a.anim.fx) * k, y: a.anim.fy + (B.y - a.anim.fy) * k };
+    placeActor(a, { x: a.pos.x, y: a.pos.y - hop });
+    if (t >= 1) { a.anim = null; a.pos = B; placeActor(a, B); }
+  }
+}
+
+/* ================= win ================= */
+function loopOrder() {
+  const b = G.board, on = b.edges.filter(e => G.st[e.i] === 1);
+  if (!on.length) return [];
+  const order = [on[0].a]; let prev = -1, cur = on[0].a, guard = 0;
+  do {
+    const nxt = b.verts[cur].edges.find(e => G.st[e] === 1 && e !== prev);
+    if (nxt == null) break;
+    const E = b.edges[nxt]; prev = nxt; cur = E.a === cur ? E.b : E.a; order.push(cur);
+  } while (cur !== order[0] && guard++ < 1000);
+  return order;
+}
+// Stars: 1 for saving the zombies, 2 for doing it without hints, 3 for no hints and within the level's move and time targets.
+function calcStars(secs) {
+  if (G.hints > 0) return 1;
+  return G.moves <= G.par.moves && secs <= G.par.secs ? 3 : 2;
+}
+function win() {
+  G.solved = true;
+  hover(-1); clearHint(); hideTip(); hushVillain(); setNudge(false);
+  const L = G.level, secs = Math.round((performance.now() - G.t0) / 1000), bonusWasOpen = bonusOpen(), stars = calcStars(secs);
+  const old = progress[L.id] || {};
+  progress[L.id] = { done: true, best: Math.min(secs, old.best || 1e9), stars: Math.max(stars, old.stars || 0) };
+  store.set('progress', progress);
+  // the solved look: brighter, thicker fence, lit grass inside, four lights running around the wire
+  const svg = $('#board'), an = G.an;
+  svg.classList.add('won');
+  G.litEls.forEach((t, i) => t.classList.toggle('inside', !!an.inside[i]));
+  G.tuftEls.forEach((t, i) => { if (t && an.inside[i]) t.style.stroke = '#2F7C90'; });
+  G.layers.gArrows.innerHTML = '';
+  const order = loopOrder();
+  if (order.length > 2) {
+    const d = 'M' + order.slice(0, -1).map(v => (G.board.verts[v].x * S).toFixed(1) + ' ' + (G.board.verts[v].y * S).toFixed(1)).join('L') + 'Z';
+    for (const cls of ['tail', 'tail2', 'head', 'corel']) el('path', { d, pathLength: 100, class: 'run ' + cls }, G.layers.gRuns);
+  }
+  G.actors.forEach(a => a.el.classList.add(a.type === 'zombie' ? 'cheer' : 'dizzy'));
+  Sfx.powerUp(); setTimeout(() => Sfx.charged(), 380);
+  G.actors.filter(a => a.type === 'zombie').forEach((a, k) => setTimeout(() => { const p = cellXY(a.cell); burst(p.x, p.y - 20, ['#ff7fa6', '#ffb3c9', '#ffd23f'], 6, 'heart'); }, 250 + k * 140));
+  const loadToken = G.loadToken;
+  // the solved board stays for a moment, then the purple screen drops down
+  setTimeout(() => {
+    if (loadToken !== G.loadToken) return;
+    const list = campaign(), last = G.idx >= list.length - 1, bonusNew = !bonusWasOpen && bonusOpen();
+    $('#winTitle').textContent = 'Zombies saved!';
+    $('#winOf').textContent = levelLabel(L);
+    $('#winNote').textContent = bonusNew ? 'Bonus level unlocked: Brainstein’s Lair!' : last ? 'That was the last one. Thanks for playtesting!' : '';
+    $('#winStars').innerHTML = [0, 1, 2].map(k => starSVG(k < stars)).join('');
+    $('#winStats').innerHTML = `<div title="Time">${icon('clock')}${fmtTime(secs)}</div><div title="Moves">${icon('hand')}${G.moves}</div><div title="Hints used">${icon('bulb')}${G.hints}</div>`;
+    $('#nextBtn').textContent = bonusNew ? 'Bonus' : last ? 'Levels' : 'Next';
+    openOv('winOv');
+    Sfx.drop(); setTimeout(() => Sfx.win(), 420); setTimeout(() => Sfx.giggle(), 900);
+    for (let k = 0; k < stars; k++) setTimeout(() => Sfx.star(k), 720 + k * 130);
+    renderDev();
+  }, 1250);
+}
+const fmtTime = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+
+/* ================= power effects ================= */
+function loopSeq() {
+  const order = loopOrder(), seq = [];
+  for (let i = 0; i + 1 < order.length; i++) {
+    const u = order[i], e = edgeBetweenVerts(u, order[i + 1]);
+    if (e >= 0) seq.push({ e, x: G.board.verts[u].x * S, y: G.board.verts[u].y * S });
+  }
+  return seq;
+}
+// moves a glowing pulse along the loop; frac = share of the loop to travel
+function runAlong(seq, frac, dur, onStep, onEnd) {
+  const token = G.fxToken, start = performance.now(), runner = el('circle', { r: 6, class: 'runner' }, G.layers.gFx);
+  (function run(now) {
+    if (token !== G.fxToken || !runner.isConnected) { runner.remove(); return; }
+    // A frame's timestamp can be slightly earlier than `start` (seen in Firefox), so never let t go below 0.
+    const t = Math.max(0, Math.min(1, (now - start) / dur)), f = t * seq.length * frac;
+    const i = Math.min(seq.length - 1, Math.floor(f)), u = f - i, s0 = seq[i], s1 = seq[(i + 1) % seq.length];
+    const x = s0.x + (s1.x - s0.x) * u, y = s0.y + (s1.y - s0.y) * u;
+    runner.setAttribute('cx', x.toFixed(1)); runner.setAttribute('cy', y.toFixed(1));
+    onStep(t, x, y, runner);
+    if (t >= 1) { runner.remove(); onEnd(x, y); return; }
+    requestAnimationFrame(run);
+  })(start);
+}
+// Closed but wrong: power starts running around the fence, stalls about halfway, flickers, the board shakes a
+// little and grey smoke puffs rise. The fence stays so the player can fix it.
+function wrongFence(msg) {
+  const seq = loopSeq(), svg = $('#board');
+  if (!seq.length) return;
+  const token = ++G.fxToken;
+  Sfx.powerUp();
+  const stall = (x, y) => {
+    if (token !== G.fxToken || G.solved) return;
+    svg.classList.remove('flicker', 'shake'); void svg.getBoundingClientRect(); svg.classList.add('flicker', 'shake');
+    Sfx.fizzle(); Sfx.buzz();
+    burst(x, y, ['#AEB7BC', '#D3D9DC'], 4, 'smoke');
+    seq.filter((q, i) => i % Math.max(1, Math.round(seq.length / 5)) === 0).forEach((q, i) => setTimeout(() => { if (token === G.fxToken) burst(q.x, q.y, ['#AEB7BC', '#D3D9DC', '#8E989E'], 2, 'smoke'); }, 80 + i * 90));
+    setTimeout(() => svg.classList.remove('flicker', 'shake'), 1100);
+    setTip(msg, 'mistake');
+  };
+  // the pulse loses speed as it goes, so it visibly stalls
+  runAlong(seq, .5, 800, (t, x, y, r) => { r.setAttribute('r', (6.5 * (1 - t * .45)).toFixed(1)); if (Math.random() < .45) burst(x, y, ['#BDEBFF', '#ffffff'], 1, 'spark'); }, stall);
+  // a watchdog in case animation frames are not running (hidden tab): still tell the player
+  setTimeout(() => { if (token === G.fxToken && G.tipKind !== 'mistake' && !G.solved && G.an.closed) setTip(msg, 'mistake'); }, 1600);
+}
+
+/* ================= particles ================= */
+const parts = [];
+function burst(x, y, colors, n, kind) {
+  if (!G.layers) return;
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, sp = (kind === 'heart' ? 40 : kind === 'smoke' ? 10 : 70) + Math.random() * (kind === 'smoke' ? 14 : 80);
+    let node;
+    const c = colors[i % colors.length];
+    if (kind === 'heart') node = el('path', { d: 'M0 3 C-6 -2 -4 -7 0 -4 C4 -7 6 -2 0 3z', fill: c, stroke: '#4A1D3D', 'stroke-width': 1 }, G.layers.gFx);
+    else if (kind === 'star') node = el('path', { d: 'M0 -4 L1 -1 L4 0 L1 1 L0 4 L-1 1 L-4 0 L-1 -1z', fill: c }, G.layers.gFx);
+    else if (kind === 'smoke') node = el('circle', { r: 4 + Math.random() * 3, fill: c }, G.layers.gFx);
+    else node = el('circle', { r: 1.8 + Math.random() * 1.5, fill: c }, G.layers.gFx);
+    if (kind === 'smoke') parts.push({ node, x, y, vx: Math.cos(a) * sp, vy: -22 - Math.random() * 16, life: 0, max: 1.2 + Math.random() * .4, g: -8, s: .7, grow: 1.6, fade: .7 });
+    else parts.push({ node, x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - (kind === 'heart' ? 60 : 20), life: 0, max: kind === 'heart' ? 1.3 : .55, g: kind === 'heart' ? 20 : 160, s: kind === 'heart' ? 1.4 : 1 });
+  }
+}
+let lastP = 0;
+function stepParticles(now) {
+  const dt = Math.min(.05, Math.max(0, (now - (lastP || now)) / 1000)); lastP = now;
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i]; p.life += dt;
+    if (p.life >= p.max) { p.node.remove(); parts.splice(i, 1); continue; }
+    p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= .97;
+    const f = 1 - p.life / p.max, sc = p.grow ? p.s * (1 + (1 - f) * p.grow) : p.s * (.6 + f * .6);
+    p.node.setAttribute('transform', `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) scale(${sc.toFixed(2)})`);
+    p.node.setAttribute('opacity', (f * (p.fade || 1)).toFixed(2));
+  }
+}
+
+/* ================= tip card (hints, level tips, "not quite") ================= */
+// The card slides up at the bottom of the play screen. It is not Dr. Brainstein talking: he only taunts.
+function setTip(html, kind) {
+  G.tipKind = kind || 'tip';
+  if (kind) hushVillain(); // a hint or "not quite" matters more than his taunt
+  $('#tip').className = 'show ' + G.tipKind;
+  $('#tiptext').innerHTML = html;
+  $('#tipIcon').innerHTML = icon(kind === 'mistake' ? 'alert' : 'bulb');
+  $('#tipnext').hidden = !(G.tipKind === 'tip' && G.level.tips.length > 1);
+}
+function hideTip() { G.tipKind = ''; $('#tip').className = ''; }
+function showTip(i) {
+  const tips = G.level.tips;
+  G.tipIdx = ((i % tips.length) + tips.length) % tips.length;
+  setTip((tips.length > 1 ? '<b>Tip ' + (G.tipIdx + 1) + '/' + tips.length + ':</b> ' : '<b>Tip:</b> ') + tips[G.tipIdx]);
+}
+// back to the level's tip, unless the player closed it
+function restoreTip() { if (!G.level || G.solved || G.tipsClosed) hideTip(); else showTip(G.tipIdx); }
+let toastT = 0;
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 1800);
+}
+
+/* ================= Dr. Brainstein ================= */
+// He is normally off screen. To talk he zooms up from the bottom, the bubble snaps open from its tail, the text
+// types out with a gibberish voice, he waits, then the bubble shuts and he zooms back down.
+let sayToken = 0, sayTimers = [];
+function hushVillain() {
+  sayToken++; sayTimers.forEach(clearTimeout); sayTimers = [];
+  $('#bubble').classList.remove('show'); $('#doc').classList.remove('show'); $('#talk').classList.remove('talking');
+}
+function villainSay(text, done) {
+  hushVillain();
+  if (overlayOpen() || G.solved) { if (done) done(); return; }
+  const my = sayToken, later = (ms, fn) => sayTimers.push(setTimeout(() => { if (my === sayToken) fn(); }, ms));
+  const talk = $('#talk'), doc = $('#doc'), b = $('#bubble'), bt = $('#bubbleText');
+  // the bubble is as wide as the board
+  const tiles = document.querySelector('#board .tiles'), colW = $('#col').getBoundingClientRect().width, rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  if (tiles) b.style.width = Math.max(24 * rem, Math.min(colW - 2.4 * rem, tiles.getBoundingClientRect().width)) + 'px';
+  bt.innerHTML = '';
+  const letters = [...text].map(ch => { const s = document.createElement('span'); s.textContent = ch; s.style.visibility = 'hidden'; bt.appendChild(s); return s; });
+  talk.classList.add('talking'); doc.classList.add('show'); Sfx.whoosh();
+  const per = Math.max(14, Math.min(34, 520 / letters.length)), typeStart = 420;
+  later(260, () => b.classList.add('show'));
+  letters.forEach((s, i) => later(typeStart + i * per, () => { s.style.visibility = ''; if (i % 2 === 0 && s.textContent.trim()) Sfx.blab(); }));
+  const typed = typeStart + letters.length * per, hold = 1300 + Math.max(0, letters.length - 28) * 30;
+  later(typed + hold, () => b.classList.remove('show'));
+  later(typed + hold + 150, () => doc.classList.remove('show'));
+  later(typed + hold + 380, () => { talk.classList.remove('talking'); if (done) done(); });
+}
+
+/* ================= screens ================= */
+// The purple screens stack: closing Levels or How to play goes back to the screen it was opened from.
+const ovStack = ['titleOv'];
+function showOv(id) {
+  document.querySelectorAll('.overlay').forEach(o => o.classList.toggle('open', o.id === id));
+  const f = document.activeElement;
+  if (f && f.blur && f !== document.body) f.blur(); // no stale focus ring on a button of the screen behind
+}
+function openOv(id) {
+  hushVillain();
+  if (!ovStack.length && G.level && !G.solved && !G.pausedAt) G.pausedAt = performance.now(); // the level clock stops while a menu is open
+  if (ovStack[ovStack.length - 1] !== id) ovStack.push(id);
+  showOv(id);
+}
+function backOv() {
+  ovStack.pop();
+  if (ovStack.length) showOv(ovStack[ovStack.length - 1]); else closeOv();
+}
+function closeOv() {
+  ovStack.length = 0;
+  document.querySelectorAll('.overlay').forEach(o => o.classList.remove('open'));
+  const f = document.activeElement;
+  if (f && f.closest && f.closest('.overlay') && f.blur) f.blur(); // never leave focus on a button inside a closed screen
+  if (G.pausedAt) { G.t0 += performance.now() - G.pausedAt; G.pausedAt = 0; }
+  lastInputAt = performance.now();
+}
+const overlayOpen = () => !!document.querySelector('.overlay.open');
+function startLevel(i) { closeOv(); loadLevel(i); }
+
+function renderLevelList() {
+  const list = campaign(), box = $('#levelList');
+  box.innerHTML = '';
+  list.forEach((L, i) => {
+    const pr = progress[L.id], done = pr && pr.done, open = isUnlocked(i), stars = done ? (pr.stars || 1) : 0;
+    const b = document.createElement('button');
+    b.className = 'lvl' + (G.level === L ? ' cur' : '');
+    b.disabled = !open;
+    b.title = L.name; b.setAttribute('aria-label', levelLabel(L) + ': ' + L.name + (open ? '' : ' (locked)'));
+    b.innerHTML = open ? `<span>${L.bonus ? '★' : i + 1}</span><span class="ministars">${[0, 1, 2].map(k => starSVG(k < stars)).join('')}</span>` : icon('lock', 'lock');
+    b.onclick = () => { Sfx.click(); startLevel(i); };
+    box.appendChild(b);
+  });
+  $('#levelHint').textContent = bonusOpen() ? 'The star level is the bonus: Brainstein’s Lair.' : 'Finish a level to open the next one.';
+}
+function syncToggles() {
+  document.querySelectorAll('[data-toggle="sound"]').forEach(b => { b.classList.toggle('off', !Sfx.enabled); b.setAttribute('aria-pressed', Sfx.enabled); });
+  document.querySelectorAll('[data-toggle="music"]').forEach(b => { b.classList.toggle('off', !musicOn); b.setAttribute('aria-pressed', musicOn); });
+  $('#optNums').setAttribute('aria-checked', showNums); $('#optUnlock').setAttribute('aria-checked', unlockAll); $('#optDev').setAttribute('aria-checked', devMode);
+  $('#board').classList.toggle('show-nums', showNums);
+  $('#dev').hidden = !devMode;
+  document.body.classList.toggle('dev', devMode); // playtest switches only show in developer mode
+}
+
+/* ---------- How to play: 4 pages, one rule each, with a picture built from real board pieces ---------- */
+const HOW = [
+  { text: 'Draw one fence around all the zombies. Keep the robots outside.',
+    pic: { cells: [[0, 0], [1, 0], [2, 0], [-1, 1, 1], [0, 1], [1, 1], [2, 1, 0], [-1, 2], [0, 2], [1, 2]], inside: [1, 4, 5], actors: [['zombie', 5], ['zombie', 1], ['robot', 0]], solved: true } },
+  { text: 'A bolt tile shows how many fence sides must touch it.',
+    pic: { cells: [[0, 0, 2], [1, 0], [0, 1], [-1, 1]], fences: [[0, 1]], zoom: 1.35 } },
+  { text: 'No fence may touch a crossed-out bolt. Hold an edge, or use the X switch, to mark it with an X.',
+    pic: { cells: [[0, 0, 0], [1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]], xs: [[0, 0], [0, 1], [0, 2], [0, 3], [0, 4], [0, 5]], zoom: 1.5 } },
+  { text: 'Every time you place or remove a fence, walkers step one tile. Fences block their way.',
+    pic: { cells: [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1]], fences: [[2, 5], [2, 0], [2, 1], [2, 2]], actors: [['zombie', 2]], arrow: [2, 1], zoom: 1.3, focus: 2 } },
+];
+// spec: cells [[q, r, clue]], inside [cells] (fence = their outline), fences / xs [[cell, side]] with side 0 upper-right,
+// 1 right, 2 lower-right, 3 lower-left, 4 left, 5 upper-left
+function howPicture(spec) {
+  const b = Engine.buildBoard(spec.cells.map(([q, r, clue]) => ({ q, r, clue: clue == null ? null : clue })));
+  let st = new Int8Array(b.edges.length);
+  if (spec.inside) st = Int8Array.from(Engine.edgesFromInside(b, b.cells.map(c => spec.inside.includes(c.i))), v => (v === 1 ? 1 : 0));
+  (spec.fences || []).forEach(([c, k]) => { st[b.cells[c].edges[k]] = 1; });
+  (spec.xs || []).forEach(([c, k]) => { st[b.cells[c].edges[k]] = 2; });
+  const xs = b.verts.map(v => v.x * S), ys = b.verts.map(v => v.y * S);
+  let minX = Math.min(...xs) - 16, maxX = Math.max(...xs) + 16, minY = Math.min(...ys) - 16, maxY = Math.max(...ys) + 22;
+  if (spec.zoom) { // zoom in on the first tile
+    const cx = b.cells[spec.focus || 0].x * S + (spec.arrow ? -S * .8 : 0), cy = b.cells[spec.focus || 0].y * S, w = (maxX - minX) / spec.zoom, h = (maxY - minY) / spec.zoom;
+    minX = cx - w / 2; maxX = cx + w / 2; minY = cy - h / 2; maxY = cy + h / 2;
+  }
+  const svg = el('svg', { viewBox: `${minX.toFixed(1)} ${minY.toFixed(1)} ${(maxX - minX).toFixed(1)} ${(maxY - minY).toFixed(1)}`, preserveAspectRatio: 'xMidYMid slice', class: spec.solved ? 'won' : '' });
+  addDefs(svg, 'h', [minX, minY, maxX - minX, maxY - minY]);
+  const layer = n => el('g', { class: n }, svg);
+  const gBase = layer('basel'), gTiles = layer('tiles'), gLit = layer('lits'), gDeco = layer('deco'), gEdges = layer('edges'), gGlow = layer('glows'), gOut = layer('outs'), gCore = layer('cores'), gMid = layer('mids'),
+    gJoints = layer('joints'), gPips = layer('pips'), gArrows = layer('arrows'), gActors = layer('actors');
+  gGlow.setAttribute('filter', 'url(#hblur)');
+  const taken = new Set((spec.actors || []).map(a => a[1]));
+  b.cells.forEach(c => {
+    el('polygon', { points: hexPts(c, 1, 9), class: 'base' }, gBase);
+    el('polygon', { points: hexPts(c, 1), class: tileClass(c) }, gTiles);
+    if (spec.solved && spec.inside.includes(c.i)) el('polygon', { points: hexPts(c, 1), class: 'lit inside', fill: 'url(#hlit)' }, gLit);
+    if (c.clue == null && !taken.has(c.i)) drawTuft(gDeco, c);
+    if (c.clue != null) { const ce = drawClue(gPips, c, 'h'), used = c.edges.filter(e => st[e] === 1).length; ce.pips.forEach((p, k) => p.classList.toggle('used', k < used)); }
+  });
+  const deg = new Int8Array(b.verts.length);
+  b.edges.forEach(e => {
+    const A = b.verts[e.a], B = b.verts[e.b];
+    if (st[e.i] === 1) { fenceLines(A, B, [gGlow, gOut, gCore, gMid]).forEach(l => l.classList.add('on')); deg[e.a]++; deg[e.b]++; }
+    if (st[e.i] === 2) drawX(el('g', { class: 'edge x' }, gEdges), (A.x + B.x) / 2 * S, (A.y + B.y) / 2 * S);
+  });
+  b.verts.forEach(V => {
+    if (deg[V.i] === 1) el('path', { d: 'M0 -8.5 L2.2 -2.2 L8.5 0 L2.2 2.2 L0 8.5 L-2.2 2.2 L-8.5 0 L-2.2 -2.2z' }, el('g', { class: 'loose', transform: `translate(${(V.x * S).toFixed(1)} ${(V.y * S).toFixed(1)})` }, gJoints));
+    else if (deg[V.i] > 1) el('circle', { cx: V.x * S, cy: V.y * S, r: 3.3, class: 'joint' }, gJoints);
+  });
+  const xy = c => ({ x: b.cells[c].x * S, y: b.cells[c].y * S });
+  if (spec.arrow) drawArrow(gArrows, xy(spec.arrow[0]), xy(spec.arrow[1]));
+  (spec.actors || []).forEach(([type, c]) => { const p = xy(c); drawFace(gActors, type).setAttribute('transform', `translate(${p.x.toFixed(1)} ${(p.y - 2).toFixed(1)})`); });
+  return svg;
+}
+let howPage = 0, howThenPlay = false;
+function showHow(page) {
+  howPage = page;
+  const box = $('#howPic'); box.innerHTML = ''; box.appendChild(howPicture(HOW[page].pic));
+  $('#howText').textContent = HOW[page].text;
+  $('#howDots').innerHTML = HOW.map((h, k) => '<i' + (k === page ? ' class="on"' : '') + '></i>').join('');
+  $('#howNext').textContent = page === HOW.length - 1 ? 'Let’s play!' : 'Next';
+}
+function openHow(thenPlay) { howThenPlay = !!thenPlay; showHow(0); openOv('helpOv'); }
+function howDone() {
+  store.set('seenHow', true);
+  if (howThenPlay) { howThenPlay = false; startLevel(firstOpenLevel()); } else backOv();
+}
+
+/* ---------- lawn decoration: grass tufts and pebbles near the screen edges, never on the board ---------- */
+function drawLawn() {
+  const svg = $('#lawn'), W = innerWidth, H = innerHeight, rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 10;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = '';
+  const colW = Math.min(W, H * .72), left = (W - colW) / 2, right = left + colW, k = rem / 10;
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const cols = ['#1D5058', '#0F3139', '#1B4650'];
+  const n = Math.round(26 + (W - colW) / 30);
+  for (let i = 0; i < n; i++) {
+    let x = rnd() * W, y = rnd() * H;
+    // keep the middle of the play column (where the board sits) clear
+    if (x > left + colW * .1 && x < right - colW * .1 && y > H * .12 && y < H * .68) { if (rnd() < .5) x = x < W / 2 ? left + rnd() * colW * .08 : right - rnd() * colW * .08; else y = H * (.72 + rnd() * .26); }
+    const c = cols[i % 3], s = (1 + rnd() * .7) * k;
+    if (i % 5 === 4) el('ellipse', { cx: x.toFixed(0), cy: y.toFixed(0), rx: (5.5 * s).toFixed(1), ry: (3.2 * s).toFixed(1), fill: c }, svg);
+    else el('path', { d: 'M-5 3 q1 -7 3.4 -9.5 M0 3 q0 -9 1.6 -12 M5 3 q-1 -5 -2.6 -7', transform: `translate(${x.toFixed(0)} ${y.toFixed(0)}) scale(${s.toFixed(2)})`, fill: 'none', stroke: c, 'stroke-width': 2.2, 'stroke-linecap': 'round' }, svg);
+  }
+}
+
+/* ================= developer tools ================= */
+function computeTrace() {
+  if (G.trace) return G.trace;
+  const rules = G.level.rules ? new Set(G.level.rules) : null;
+  G.trace = Engine.humanSolve(G.board, { zombies: staticOf('zombie'), robots: staticOf('robot'), rules });
+  return G.trace;
+}
+function drawSolution() {
+  if (!G.solSt) return;
+  G.layers.gHint.querySelectorAll('.sol-line').forEach(n => n.remove());
+  if (!G.showSol) return;
+  G.board.edges.forEach(E => {
+    if (G.solSt[E.i] !== 1) return;
+    const A = G.board.verts[E.a], B = G.board.verts[E.b];
+    el('line', { x1: A.x * S, y1: A.y * S, x2: B.x * S, y2: B.y * S, class: 'sol-line' }, G.layers.gHint);
+  });
+}
+function renderDev() {
+  const d = $('#dev');
+  if (!devMode || !G.level) { d.hidden = true; return; }
+  d.hidden = false;
+  const L = G.level, si = G.solInfo, tr = computeTrace();
+  const rulesTxt = L.rules ? L.rules.map(r => Engine.RULES[r].name).join(', ') : 'all named rules';
+  d.innerHTML = `<h3><span>DEV · ${L.id} ${L.name}</span><button id="devHide">hide</button></h3>
+  <div>${G.board.cells.length} cells · ${G.board.edges.length} edges · ${L.cells.filter(c => c.clue != null).length} clues</div>
+  <div class="${si.count === 1 ? 'ok' : 'warn'}">Exhaustive solver: ${si.count} solution(s) (search capped at 2) · ${si.nodes} nodes · ${si.complete ? 'complete' : 'ABORTED'}</div>
+  <div class="${tr.solved ? 'ok' : 'warn'}">Human-logic trace (${rulesTxt}): ${tr.solved ? 'solved in ' + tr.steps.length + ' steps, no guessing' : 'stalls after ' + tr.steps.length + ' steps with ' + tr.unknown + ' unknown edges'}</div>
+  <ol id="devTrace">${tr.steps.map((s, i) => `<li data-i="${i}">${Engine.RULES[s.rule].name}${s.edges.length ? ' → ' + s.edges.map(x => 'e' + x.e + (x.v === 1 ? '+' : '×')).join(' ') : ' (side)'}</li>`).join('')}</ol>
+  <label><input type="checkbox" id="devSol" ${G.showSol ? 'checked' : ''}> Show solution overlay (debug only)</label>
+  <div id="devLive"></div>
+  <div><button id="devExport">Export snapshot</button><button id="devImport">Import snapshot</button><button id="devCopy">Copy</button></div>
+  <textarea id="devJson" spellcheck="false" placeholder="Snapshot JSON"></textarea>`;
+  $('#devHide').onclick = () => { devMode = false; store.set('dev', false); syncToggles(); renderDev(); };
+  $('#devSol').onchange = e => { G.showSol = e.target.checked; drawSolution(); };
+  $('#devExport').onclick = () => { $('#devJson').value = JSON.stringify(exportSnapshot()); };
+  $('#devCopy').onclick = () => { const t = $('#devJson'); t.select(); try { navigator.clipboard.writeText(t.value); } catch (e) { document.execCommand('copy'); } toast('Copied'); };
+  $('#devImport').onclick = () => { try { importSnapshot(JSON.parse($('#devJson').value)); toast('Snapshot loaded'); } catch (e) { toast('Import failed: ' + e.message); } };
+  $('#devTrace').onclick = e => {
+    const li = e.target.closest('li'); if (!li) return;
+    const s = tr.steps[+li.dataset.i];
+    showHint({ edges: s.edges.map(x => ({ e: x.e, v: x.v === 1 ? 'fence' : 'x' })), title: 'Trace ' + (+li.dataset.i + 1) + ' · ' + Engine.RULES[s.rule].name, text: s.text, cell: s.cell, vert: s.vert });
+  };
+  renderDevLive();
+}
+function renderDevLive() {
+  const box = document.getElementById('devLive');
+  if (!box || !devMode) return;
+  const an = G.an;
+  let html = `State: ${an.onCount} fences · ends ${an.ends} · branches ${an.branches} · loops ${an.loops} · ${an.solved ? '<span class="ok">SOLVED</span>' : 'unsolved'} · moves ${G.moves} (3-star target ${G.par.moves}, ${G.par.secs}s) · undo depth ${G.undo.length}`;
+  if (G.level.moving) html += '<br>Walkers: ' + G.actors.filter(a => a.mode !== 'static').map(a => `${a.id}@c${a.cell} idx${a.idx} dir${a.dir > 0 ? '+' : '-'}`).join(' · ');
+  box.innerHTML = html;
+}
+function exportSnapshot() {
+  return {
+    game: 'save-the-zombies', version: 2, level: G.level.id, edges: Array.from(G.st).join(''),
+    actors: G.actors.filter(a => a.mode !== 'static').map(a => ({ id: a.id, cell: a.cell, idx: a.idx, dir: a.dir })),
+    mode: G.mode, moves: G.moves, progress,
+  };
+}
+function importSnapshot(o) {
+  if (!o || o.game !== 'save-the-zombies') throw new Error('not a Save the Zombies snapshot');
+  const L = LV.find(l => l.id === o.level);
+  if (!L) throw new Error('unknown level ' + o.level);
+  if (L.bonus && !bonusOpen()) { unlockAll = true; store.set('unlockAll', true); }
+  startLevel(campaign().indexOf(L));
+  if (typeof o.edges !== 'string' || o.edges.length !== G.st.length) throw new Error('edge count mismatch');
+  for (let i = 0; i < G.st.length; i++) G.st[i] = +o.edges[i] || 0;
+  (o.actors || []).forEach(s => {
+    const a = G.actors.find(x => x.id === s.id);
+    if (a && a.route.includes(s.cell)) { a.cell = s.cell; a.idx = s.idx; a.dir = s.dir; a.pos = cellXY(a.cell); placeActor(a, a.pos); updateFacing(a); }
+  });
+  if (o.mode) setMode(o.mode);
+  G.moves = o.moves || 0;
+  refresh(true);
+}
+
+/* ================= wiring ================= */
+// One scale for everything: the play column is as wide as the window, or 72% of its height when the window is
+// wider than that (computer, phone held sideways). 1rem = 10 design pixels of the 390 x 844 phone layout.
+function fitUI() {
+  const colW = Math.min(innerWidth, innerHeight * .72);
+  const u = Math.min(colW / 390, innerHeight / 700);
+  document.documentElement.style.fontSize = (u * 10).toFixed(2) + 'px';
+  drawLawn();
+}
+function firstOpenLevel() {
+  const list = campaign();
+  const i = list.findIndex((L, k) => !L.bonus && isUnlocked(k) && !(progress[L.id] && progress[L.id].done));
+  return i < 0 ? 0 : i;
+}
+function wire() {
+  document.querySelectorAll('i[data-ico]').forEach(i => { i.outerHTML = icon(i.dataset.ico); });
+  document.querySelectorAll('img[data-art]').forEach(i => { i.src = ART[i.dataset.art]; });
+  setupInput();
+  const on = (sel, fn) => { $(sel).onclick = () => { Sfx.unlock(); fn(); }; };
+  on('#modeFence', () => setMode('fence'));
+  on('#modeX', () => setMode('x'));
+  on('#undoBtn', undo);
+  on('#resetBtn', resetLevel);
+  on('#hintBtn', hint);
+  on('#tipnext', () => { Sfx.click(); showTip(G.tipIdx + 1); });
+  on('#tipclose', () => { Sfx.click(); if (G.tipKind === 'tip') { G.tipsClosed = true; hideTip(); } else clearHint(); });
+  // play screen menu button opens the pause menu
+  on('#menuBtn', () => { Sfx.click(); $('#pauseLvl').textContent = levelLabel(G.level); syncToggles(); openOv('pauseOv'); });
+  on('#resumeBtn', () => { Sfx.click(); closeOv(); });
+  on('#pauseRestart', () => { Sfx.click(); startLevel(G.idx); });
+  on('#pauseLevels', () => { Sfx.click(); renderLevelList(); openOv('levelsOv'); });
+  on('#pauseHow', () => { Sfx.click(); openHow(false); });
+  // title screen
+  on('#playGo', () => { Sfx.click(); if (!store.get('seenHow', false)) openHow(true); else startLevel(firstOpenLevel()); });
+  on('#levelsGo', () => { Sfx.click(); renderLevelList(); openOv('levelsOv'); });
+  on('#howGo', () => { Sfx.click(); openHow(false); });
+  on('#settingsGo', () => { Sfx.click(); syncToggles(); openOv('settingsOv'); });
+  on('#howNext', () => { Sfx.click(); if (howPage < HOW.length - 1) showHow(howPage + 1); else howDone(); });
+  document.querySelectorAll('[data-back]').forEach(b => { b.onclick = () => { Sfx.click(); if (b.closest('#helpOv')) { store.set('seenHow', true); howThenPlay = false; } backOv(); }; });
+  // sound and music buttons (pause menu and settings). Music has nothing to play yet.
+  document.querySelectorAll('[data-toggle="sound"]').forEach(b => { b.onclick = () => { Sfx.enabled = !Sfx.enabled; syncToggles(); if (Sfx.enabled) Sfx.click(); }; });
+  document.querySelectorAll('[data-toggle="music"]').forEach(b => { b.onclick = () => { musicOn = !musicOn; store.set('music', musicOn); syncToggles(); Sfx.click(); }; });
+  on('#optNums', () => { showNums = !showNums; store.set('nums', showNums); syncToggles(); Sfx.click(); });
+  on('#optUnlock', () => {
+    unlockAll = !unlockAll; store.set('unlockAll', unlockAll); syncToggles(); Sfx.click();
+    if (G.level) { const k = campaign().indexOf(G.level); if (k < 0) loadLevel(0); else G.idx = k; }
+  });
+  on('#optDev', () => {
+    const cur = G.level; devMode = !devMode; store.set('dev', devMode); syncToggles(); Sfx.click();
+    if (cur) { const k = campaign().indexOf(cur); if (k < 0) loadLevel(0); else G.idx = k; renderDev(); }
+  });
+  // Reset progress: first tap arms the button, a second tap within 3 seconds confirms.
+  // Clears finished levels, stars, unlocks and the once-only lessons; sound and number settings stay.
+  let resetArmT = 0;
+  const resetBtn = $('#resetProgress');
+  const disarm = () => { clearTimeout(resetArmT); resetBtn.classList.remove('armed'); resetBtn.textContent = 'Reset'; };
+  resetBtn.onclick = () => {
+    Sfx.click();
+    if (!resetBtn.classList.contains('armed')) {
+      resetBtn.classList.add('armed'); resetBtn.textContent = 'Tap again';
+      resetArmT = setTimeout(disarm, 3000);
+      return;
+    }
+    disarm();
+    for (const k in progress) delete progress[k];
+    store.set('progress', progress);
+    store.set('taughtX', {}); store.set('seenHow', false);
+    unlockAll = false; store.set('unlockAll', false);
+    syncToggles();
+    loadLevel(0);
+    toast('Progress reset. Back to level 1!');
+  };
+  // between levels
+  on('#replayBtn', () => { Sfx.click(); startLevel(G.idx); });
+  on('#winMenuBtn', () => { Sfx.click(); closeOv(); openOv('titleOv'); });
+  on('#nextBtn', () => {
+    Sfx.click();
+    const list = campaign();
+    if (G.idx >= list.length - 1) { closeOv(); openOv('titleOv'); renderLevelList(); openOv('levelsOv'); return; }
+    startLevel(G.idx + 1);
+  });
+  document.addEventListener('keydown', e => {
+    if (e.target.tagName === 'TEXTAREA') return;
+    const k = e.key.toLowerCase();
+    if (overlayOpen()) {
+      const top = ovStack[ovStack.length - 1];
+      if (k === 'escape') { if (top === 'pauseOv') closeOv(); else if (ovStack.length > 1 && top !== 'winOv') { if (top === 'helpOv') howThenPlay = false; backOv(); } }
+      else if (k === 'tab') {
+        const items = [...document.querySelectorAll('.overlay.open button:not(:disabled)')].filter(b => b.offsetParent);
+        if (!items.length) return;
+        const i = items.indexOf(document.activeElement), n = items.length;
+        e.preventDefault(); items[(i < 0 ? 0 : i + (e.shiftKey ? n - 1 : 1)) % n].focus();
+      }
+      return;
+    }
+    if (e.target.tagName === 'INPUT') return;
+    if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); undo(); }
+    else if (k === 'z' || k === 'u') undo();
+    else if (k === 'x') setMode(G.mode === 'x' ? 'fence' : 'x');
+    else if (k === 'h') hint();
+    else if (k === 'escape') $('#menuBtn').click();
+    else if (k === '`') { devMode = !devMode; store.set('dev', devMode); syncToggles(); renderDev(); }
+  });
+  syncToggles();
+  fitUI(); window.addEventListener('resize', fitUI);
+  requestAnimationFrame(tick);
+  ['pointerdown', 'keydown'].forEach(t => window.addEventListener(t, () => { lastInputAt = performance.now(); setNudge(false); }, { capture: true, passive: true }));
+  setInterval(checkIdle, 500);
+  // a board is ready behind the title screen
+  loadLevel(firstOpenLevel());
+}
+wire();

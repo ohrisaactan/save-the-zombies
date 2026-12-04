@@ -5,6 +5,8 @@ Thumbs.db
 
 # design notes, kept out of the public repository until the designer decides to share them
 IDEAS.md
+# the design guide, reference pictures and full-size character art (16 MB); the game uses the shrunk copies in src/assets
+design/
 
 # screenshots written by tools/browsertest.js
 browser-test-shots/

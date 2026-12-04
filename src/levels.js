@@ -1,6 +1,7 @@
 /* Save the Zombies! — level data.
  * cells: [{q,r,clue|null}] in axial coordinates; actors reference cell indices.
  * actors: {id, type:'zombie'|'robot', startCell, route:[cells], mode:'static'|'pingpong'|'loop'}
+ * Walking is turn-based: walkers take one turn for every fence the player places or removes (see Engine.moverNext).
  * solution: inside cell indices (debug only, never shown in play). Verified by tools/validate.js.
  * rules: the human-logic rule set the level must be solvable with (null = all named rules).
  */
@@ -60,7 +61,7 @@
       teach: 'Zero clues, X marks and corners',
       tips: [
         'A crossed-out bolt means ZERO: none of its edges can carry a fence.',
-        'Switch to X mode (or right-click / long-press) to mark edges that can’t be fences. X marks are free.',
+        'Press and hold an edge (or use the X switch at the bottom) to mark edges that can\u2019t be fences. X marks are free.',
         'At every corner, either 0 or 2 fences meet. No dead ends, no branches.',
         'When a tile has all the fences it needs, the rest of its edges are X.',
       ],
@@ -87,9 +88,9 @@
       id: 'M1', name: 'Little Wanderer', difficulty: 'Easy', moving: true,
       teach: 'A wandering baby',
       tips: [
-        'This baby likes to wander along the dotted path. Nobody can walk through a fence.',
-        'Build the rest of the fence first and leave the gap on the path open.',
-        'When the baby wanders inside, close the gap behind it!',
+        'This baby likes to wander. Every time you place or remove a fence, it takes one step. The arrow shows where it goes next.',
+        'Nobody can walk through a fence. A walker that meets a fence, or the end of its path, spends one move turning around.',
+        'Build the rest of the fence first. Close the last gap when the baby is inside!',
       ],
       cells: brick([3, 4, 3, 4, 3], { 10: 0, 3: 2, 4: 2, 12: 1 }),
       actors: [still('z1', 'zombie', 6), still('r1', 'robot', 0), walk('zw', 'zombie', [8, 9], 8, 'pingpong')],
@@ -100,10 +101,10 @@
       id: 'L4', name: 'Patrol Panic', difficulty: 'Medium', moving: true,
       teach: 'Wanderers and patrols',
       tips: [
-        'Some characters walk along dotted paths. Nobody can cross a fence.',
-        'Their moving positions give no clues: solve the fence from the numbers and the sitting characters first.',
-        'Then time it: wait for the robot to step out, close the gap behind it, and guide the wandering baby in.',
-        'Trapped someone on the wrong side? Remove a fence (or Undo) and try again. Nothing is lost.',
+        'Walkers take one step for every fence you place or remove. The arrows show their next step.',
+        'Their moving positions give no clues: solve the fence from the bolts and the sitting characters first.',
+        'Then mind the order: close a gap when the robot is outside and the wandering baby is inside.',
+        'Shut someone on the wrong side? Remove a fence (or Undo) and try again. Nothing is lost.',
       ],
       cells: hex(2, { 0: 1, 3: 2, 6: 1, 5: 1, 13: 1, 17: 2 }),
       actors: [
@@ -133,7 +134,7 @@
       tips: [
         'Everyone is on the move: two babies wander and two robots patrol.',
         'Solve the fence shape from the bolts and the sitting characters first.',
-        'Then close each gap at the right moment. Pause and Step help you plan.',
+        'Then close each gap when its walker is on the right side. Need the walkers to take two more steps? Add any fence and take it off again.',
       ],
       cells: hex(3, { 20: 0, 16: 0, 30: 0, 31: 3, 8: 0, 33: 4, 10: 2, 11: 1, 1: 1 }),
       actors: [
@@ -157,7 +158,7 @@
     tips: [
       'Bonus board: 61 tiles, 22 energy tiles, 8 sitting characters, plus 2 wandering babies and 2 patrolling robots.',
       'Solve the fence from the bolts and the sitting characters first. It is brutal: you may need some trial and error.',
-      'Then close each walker\u2019s gap at the right moment. Hints still work, but here they sometimes reveal an answer instead of a deduction.',
+      'Then close each walker\u2019s gap when it is on the right side. Hints still work, but here they sometimes reveal an answer instead of a deduction.',
     ],
     cells: fixtureCells,
     actors: [11, 18, 22, 39].map((c, i) => still('z' + i, 'zombie', c)).concat([14, 32, 53, 56].map((c, i) => still('r' + i, 'robot', c))).concat([

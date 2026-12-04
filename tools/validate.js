@@ -18,6 +18,12 @@ function edgeName(board, e) {
 
 function staticActors(level) { return level.actors.filter(a => a.mode === 'static'); }
 
+// Turn-based movement: every fence the player places or removes is one move, and after each move every walker
+// takes one turn (a step, or a turn-around on the spot). X marks are free and move nobody.
+// The search plays the level the way a careful player would: first draw every fence that is not on a walker's
+// route (the walkers stroll freely meanwhile), then explore every order of route-fence moves and "spare" moves.
+// A spare move is placing or removing any other fence; spare moves must come in pairs so the board ends up right,
+// which the search tracks as odd/even.
 function validateMovement(level, board, solInside) {
   const solSt = E.edgesFromInside(board, solInside);
   const movers = level.actors.filter(a => a.mode !== 'static');
@@ -32,62 +38,50 @@ function validateMovement(level, board, solInside) {
     }
   }
   const goalMask = K.reduce((m, e, i) => m | (solSt[e] === E.ON ? 1 << i : 0), 0);
-  const startState = { movers: movers.map(a => ({ idx: a.route.indexOf(a.startCell), dir: 1 })), mask: 0 };
-  const key = s => s.mask + '|' + s.movers.map(m => m.idx + ':' + m.dir).join(',');
+  const offRoute = solSt.reduce((n, v, e) => n + (v === E.ON && !K.includes(e) ? 1 : 0), 0);
   const stOf = mask => { const st = new Int8Array(board.edges.length); K.forEach((e, i) => { if (mask & (1 << i)) st[e] = E.ON; }); return st; };
-  const isGoal = s => s.mask === goalMask && s.movers.every((m, i) => (movers[i].type === 'zombie') === !!solInside[movers[i].route[m.idx]]);
+  const turn = (ms, st) => ms.map((m, i) => { const r = E.moverNext(board, st, { ...movers[i], idx: m.idx, dir: m.dir }); return { idx: r.idx, dir: r.dir }; });
+  let first = movers.map(a => E.moverStart(a));
+  const empty = stOf(0);
+  for (let t = 0; t < offRoute; t++) first = turn(first, empty);
+  const startState = { movers: first, mask: 0, odd: 0 };
+  const key = s => s.mask + '|' + s.odd + '|' + s.movers.map(m => m.idx + ':' + m.dir).join(',');
+  const isGoal = s => s.mask === goalMask && !s.odd && s.movers.every((m, i) => (movers[i].type === 'zombie') === !!solInside[movers[i].route[m.idx]]);
   const seen = new Map([[key(startState), null]]);
   const states = new Map([[key(startState), startState]]);
   const edgesFwd = new Map();
   const queue = [startState];
-  let goalKey = null, crossViolations = 0;
-  while (queue.length) {
-    const s = queue.shift(), sk = key(s);
-    if (!goalKey && isGoal(s)) goalKey = sk;
+  let goalKey = null;
+  for (let qi = 0; qi < queue.length; qi++) {
+    const s = queue[qi], sk = key(s);
+    if (isGoal(s)) { if (!goalKey) goalKey = sk; edgesFwd.set(sk, []); continue; } // the level ends here
     const nexts = [];
-    for (let i = 0; i < K.length; i++) nexts.push([{ mask: s.mask ^ (1 << i), movers: s.movers }, 'toggle ' + edgeName(board, K[i]) + ((s.mask & (1 << i)) ? ' off' : ' on')]);
-    const st = stOf(s.mask);
-    const moved = s.movers.map((m, i) => {
-      const a = { ...movers[i], idx: m.idx, dir: m.dir };
-      const r = E.moverNext(board, st, a);
-      if (r.moved && st[E.edgeBetween(board, movers[i].route[m.idx], movers[i].route[r.idx])] === E.ON) crossViolations++;
-      return { idx: r.idx, dir: r.dir };
-    });
-    nexts.push([{ mask: s.mask, movers: moved }, 'step']);
+    for (let i = 0; i < K.length; i++) {
+      const mask = s.mask ^ (1 << i);
+      nexts.push([{ mask, odd: s.odd, movers: turn(s.movers, stOf(mask)) }, (s.mask & (1 << i) ? 'remove ' : 'place ') + edgeName(board, K[i])]);
+    }
+    nexts.push([{ mask: s.mask, odd: s.odd ^ 1, movers: turn(s.movers, stOf(s.mask)) }, 'spare move']);
     edgesFwd.set(sk, nexts.map(([n]) => key(n)));
     for (const [n, label] of nexts) {
       const nk = key(n);
       if (!seen.has(nk)) { seen.set(nk, { from: sk, label }); states.set(nk, n); queue.push(n); }
     }
   }
-  log('- Movement state space: ' + seen.size + ' reachable states over ' + K.length + ' route edges (' + K.map(e => edgeName(board, e)).join(', ') + ').');
-  if (crossViolations) fail(level.id + ': a mover crossed an active fence ' + crossViolations + ' times'); else log('- No transition moves a character across an active fence.');
-  if (!goalKey) { fail(level.id + ': rescue state unreachable'); return; }
-  // shortest playthrough
+  log('- Turn-based movement: ' + seen.size + ' reachable states over ' + K.length + ' route edges (' + K.map(e => edgeName(board, e)).join(', ') + '), after ' + offRoute + ' moves spent drawing the fences that are not on a route.');
+  if (!goalKey) { fail(level.id + ': rescue state unreachable with turn-based movement'); return; }
   const path = []; let k = goalKey;
   while (seen.get(k)) { path.push(seen.get(k).label); k = seen.get(k).from; }
   path.reverse();
-  log('- Rescue is reachable. Shortest verified playthrough (after drawing every non-route fence): ' + compress(path).join(', ') + '.');
+  log('- Rescue is reachable. Shortest verified finish (' + path.length + ' more moves): ' + compress(path).join(', ') + '.');
   // soft-lock check: every reachable state can still reach a goal state
   const rev = new Map();
-  for (const [a, ns] of edgesFwd) for (const b of ns) { if (!rev.has(b)) rev.set(b, []); rev.get(b).push(a); }
+  for (const [x, ns] of edgesFwd) for (const y of ns) { if (!rev.has(y)) rev.set(y, []); rev.get(y).push(x); }
   const canWin = new Set(), q = [];
-  for (const [k2, s] of states) if (isGoal(s)) { canWin.add(k2); q.push(k2); }
-  while (q.length) { const b = q.pop(); for (const a of rev.get(b) || []) if (!canWin.has(a)) { canWin.add(a); q.push(a); } }
+  for (const [k2, st] of states) if (isGoal(st)) { canWin.add(k2); q.push(k2); }
+  while (q.length) { const y = q.pop(); for (const x of rev.get(y) || []) if (!canWin.has(x)) { canWin.add(x); q.push(x); } }
   const stuck = [...states.keys()].filter(k2 => !canWin.has(k2)).length;
   if (stuck) fail(level.id + ': ' + stuck + ' reachable states cannot reach the rescue'); else log('- No soft-locks: all ' + states.size + ' reachable states can still reach the rescue.');
-  // goal stability: once rescued, further steps keep everyone on the correct side
-  let unstable = 0;
-  for (const [k2, s] of states) if (isGoal(s)) {
-    let cur = s;
-    for (let t = 0; t < 12; t++) {
-      const st = stOf(cur.mask);
-      cur = { mask: cur.mask, movers: cur.movers.map((m, i) => { const r = E.moverNext(board, st, { ...movers[i], idx: m.idx, dir: m.dir }); return { idx: r.idx, dir: r.dir }; }) };
-      if (!isGoal(cur)) { unstable++; break; }
-    }
-  }
-  if (unstable) fail(level.id + ': rescued state is not stable'); else log('- Once the loop is closed correctly, characters stay on their side for every later step.');
-  return { path };
+  return { path, moves: offRoute + path.length };
 }
 
 function compress(path) {
@@ -149,7 +143,7 @@ for (const level of LEVELS) {
     // movers must sit on clue-free, character-free cells and must cross the solution fence
     for (const a of level.actors.filter(x => x.mode !== 'static')) {
       const sides = new Set(a.route.map(c => inside[c]));
-      log('- Mover ' + a.id + ' (' + a.type + ', ' + a.mode + ' route ' + a.route.join('>') + ', starts ' + (inside[a.startCell] ? 'inside' : 'outside') + ' the target fence) ' + (sides.size === 2 ? 'crosses the fence, so timing matters.' : 'stays on one side.'));
+      log('- Mover ' + a.id + ' (' + a.type + ', ' + a.mode + ' route ' + a.route.join('>') + ', starts ' + (inside[a.startCell] ? 'inside' : 'outside') + ' the target fence) ' + (sides.size === 2 ? 'crosses the fence, so the order of moves matters.' : 'stays on one side.'));
       if (!a.route.some(c => inside[c] === (a.type === 'zombie'))) fail(level.id + ': ' + a.id + ' can never reach its required side');
     }
     validateMovement(level, board, inside);
