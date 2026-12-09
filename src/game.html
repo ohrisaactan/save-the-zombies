@@ -4,10 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0D252E">
-<title>Save the Zombies!</title>
+<title>Save the Baby Zombies!</title>
 <!--STYLE-->
 </head>
 <body>
+<div id="flashNote" role="status"></div>
 <!-- play screen (green night lawn). Icons are filled in by game.js from <i data-ico>. -->
 <div id="app">
   <svg id="lawn" aria-hidden="true"></svg>
@@ -41,24 +42,25 @@
       <button id="modeFence" class="sel" title="Tap to build fences" aria-label="Fence"><i data-ico="fence"></i></button>
       <button id="modeX" title="Tap to mark an X (or press and hold)" aria-label="X mark"><i data-ico="x"></i></button>
     </div>
-    <button class="rbtn lg" id="hintBtn" title="Hint (H)" aria-label="Hint"><i data-ico="bulb"></i><svg class="nudge-hand" viewBox="-30 -44 46 52" aria-hidden="true"><g transform="rotate(180)"><g class="hand-move"></g></g></svg></button>
+    <button class="rbtn lg" id="hintBtn" title="Hint (H)" aria-label="Hint"><i data-ico="bulb"></i><svg class="nudge-hand" viewBox="-25 -46 46 52" aria-hidden="true"><g transform="rotate(180)"><g class="hand-move"></g></g></svg></button>
   </div>
 </div>
 
 <!-- title screen (temporary design) -->
 <div class="overlay open" id="titleOv">
-  <div class="inner">
-    <div class="t1 cartoon">Save the</div>
-    <div class="t2 cartoon">Zombies!</div>
-    <div class="cast">
-      <span class="shadow" style="left:2rem;bottom:0;width:17rem;height:2.4rem"></span>
-      <span class="shadow" style="right:.8rem;bottom:.6rem;width:11rem;height:1.8rem"></span>
-      <img class="cd" data-art="doctor" alt="">
-      <img class="cr" data-art="robotFull" alt="">
-      <img class="cz" data-art="zombieFull" alt="">
-    </div>
+  <button class="rbtn corner" id="resetGo" title="Reset progress" aria-label="Reset progress"><i data-ico="history"></i></button>
+  <!-- home scene: one wide hill picture pinned to the bottom, characters standing on it (see style.css "home page") -->
+  <div class="home-bg"><img data-art="homeBg" alt=""><canvas id="homeHill"></canvas></div>
+  <h1 class="home-title"><img data-art="homeLogo" alt="Save the Baby Zombies"></h1>
+  <div class="home-cast" aria-hidden="true">
+    <span class="hs hs-z"></span><span class="hs hs-r1"></span><span class="hs hs-r2"></span><span class="hs hs-r3"></span>
+    <div class="hd"><svg class="trail" viewBox="0 0 100 100"><defs><linearGradient id="trailFade" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#B3A6FF" stop-opacity=".95"/><stop offset=".55" stop-color="#7B68E8" stop-opacity=".75"/><stop offset="1" stop-color="#5B47CF" stop-opacity="0"/></linearGradient></defs><path d="M2 6 Q72 -2 94 56 Q64 14 2 6Z"/><path d="M4 38 Q62 30 82 84 Q56 46 4 38Z"/><path d="M8 68 Q48 62 62 100 Q44 76 8 68Z"/></svg><img data-art="homeDoctor" alt=""></div>
+    <div class="hr r2"><img data-art="homeRobot" alt=""><img class="alarm" data-art="homeAlarm" alt=""></div><div class="hr r3"><img data-art="homeRobot" alt=""><img class="alarm" data-art="homeAlarm" alt=""></div><div class="hr r1"><img data-art="homeRobot" alt=""><img class="alarm" data-art="homeAlarm" alt=""></div>
+    <img class="hz" data-art="homeZombie" alt="">
+  </div>
+  <div class="home-menu">
     <button class="pill main big" id="playGo">Play</button>
-    <div class="rrow" style="margin-top:1rem">
+    <div class="rrow">
       <label class="rlab"><button class="rbtn" id="levelsGo" aria-label="Levels"><i data-ico="grid"></i></button>Levels</label>
       <label class="rlab"><button class="rbtn" id="howGo" aria-label="How to play"><i data-ico="question"></i></button>How to play</label>
       <label class="rlab"><button class="rbtn" id="settingsGo" aria-label="Settings"><i data-ico="settings"></i></button>Settings</label>
@@ -75,6 +77,7 @@
     <button class="pill" id="pauseRestart">Restart</button>
     <button class="pill" id="pauseLevels">Levels</button>
     <button class="pill" id="pauseHow">How to play</button>
+    <button class="pill" id="pauseHome">Home</button>
     <div class="rrow">
       <label class="rlab"><button class="rbtn" data-toggle="sound" aria-label="Sound"><i data-ico="volume"></i></button>Sound</label>
       <label class="rlab"><button class="rbtn" data-toggle="music" aria-label="Music"><i data-ico="music"></i></button>Music</label>
@@ -83,14 +86,23 @@
 </div>
 
 <!-- how to play -->
-<div class="overlay" id="helpOv">
-  <button class="rbtn xbtn" data-back aria-label="Close"><i data-ico="x"></i></button>
-  <div class="inner">
-    <h2 class="cartoon" style="font-size:3.6rem">How to play</h2>
+<div class="overlay popup" id="helpOv">
+  <div class="card">
+    <button class="rbtn xbtn" data-back aria-label="Close"><i data-ico="x"></i></button>
     <div class="how-pic" id="howPic"></div>
     <div class="how-text" id="howText"></div>
     <div class="dots" id="howDots"></div>
     <button class="pill main wide" id="howNext">Next</button>
+  </div>
+</div>
+
+<!-- reset progress: asks first -->
+<div class="overlay popup" id="resetOv">
+  <div class="card">
+    <div class="big-ico"><i data-ico="history"></i></div>
+    <div class="how-text ask">Start over from level 1? Your finished levels and stars will be cleared.</div>
+    <div class="how-text did">All clear. Back to level 1!</div>
+    <div class="rrow ask"><button class="pill" data-back>Keep</button><button class="pill main" id="resetYes">Start over</button></div>
   </div>
 </div>
 
@@ -139,7 +151,7 @@
     <div class="stats" id="winStats"></div>
     <div class="rrow">
       <button class="pill" id="replayBtn">Replay</button>
-      <button class="pill" id="winMenuBtn">Menu</button>
+      <button class="pill" id="winLevelsBtn">Levels</button>
       <button class="pill main" id="nextBtn">Next</button>
     </div>
   </div>

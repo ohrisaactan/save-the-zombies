@@ -1,4 +1,4 @@
-/* Save the Zombies! styles. Follows design/DESIGN.md.
+/* Save the Baby Zombies! styles. Follows design/DESIGN.md.
    1rem = 10 design pixels on the 390-wide phone layout; fitUI() in game.js scales it to the window. */
 :root{
   --plum:#4A1D3D; --ink:#241A45; --icon:#5B4A6B;
@@ -29,6 +29,7 @@ button:focus-visible,input:focus-visible{outline:.3rem solid #fff;outline-offset
 #topbtns{position:absolute;right:1.6rem;top:calc(2rem + env(safe-area-inset-top));display:flex;gap:.8rem}
 .rbtn{width:4rem;height:4rem;border-radius:50%;background:#fff;color:var(--icon);display:grid;place-items:center;box-shadow:0 .2rem 0 rgba(18,14,46,.35);flex:none;position:relative}
 .rbtn svg{width:58%;height:58%}
+#hintBtn > svg:first-child{width:66%;height:66%}
 .rbtn.lg{width:5rem;height:5rem}
 .rbtn:active{transform:translateY(.2rem);box-shadow:none}
 .rbtn.off{color:#B9B0C6}
@@ -44,15 +45,18 @@ button:focus-visible,input:focus-visible{outline:.3rem solid #fff;outline-offset
 #mode button svg{width:2.6rem;height:2.6rem}
 #mode button.sel{background:var(--icon);color:#fff;box-shadow:inset 0 0 0 .25rem var(--plum)}
 
-#stage{position:absolute;left:.8rem;right:.8rem;top:calc(8.5rem + env(safe-area-inset-top));bottom:calc(22.5rem + env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:center}
+/* the board area sits low enough to leave room for the tip card under the top buttons, and clear of Dr. Brainstein's speech bubble */
+#stage{position:absolute;left:.8rem;right:.8rem;top:calc(15.5rem + env(safe-area-inset-top));bottom:calc(21rem + env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:center}
 #board{width:100%;height:100%;touch-action:none;overflow:visible;display:block}
 #board.shake{animation:boardShake .45s}
 @keyframes boardShake{15%{transform:translate(-.5rem,.1rem)}30%{transform:translate(.5rem,-.1rem)}45%{transform:translate(-.35rem,0)}60%{transform:translate(.35rem,.1rem)}80%{transform:translate(-.15rem,0)}}
+#flashNote{position:fixed;left:50%;top:calc(2rem + env(safe-area-inset-top));transform:translate(-50%,-1rem);background:var(--ink);color:#fff;padding:.7rem 1.5rem;border-radius:9rem;font-size:1.5rem;opacity:0;transition:.25s;pointer-events:none;white-space:nowrap;z-index:50}
+#flashNote.show{opacity:1;transform:translate(-50%,0)}
 #toast{position:absolute;left:50%;top:calc(7.6rem + env(safe-area-inset-top));transform:translate(-50%,-1rem);background:var(--ink);color:#fff;padding:.7rem 1.5rem;border-radius:9rem;font-size:1.5rem;opacity:0;transition:.25s;pointer-events:none;white-space:nowrap;max-width:94%;overflow:hidden;text-overflow:ellipsis;z-index:8}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 
 /* stuck: the hand taps the Hint button */
-#hintBtn .nudge-hand{position:absolute;left:-1.3rem;top:-4.6rem;width:6.4rem;height:7.2rem;overflow:visible;pointer-events:none;opacity:0;transition:opacity .2s;z-index:3}
+#hintBtn .nudge-hand{position:absolute;left:-.98rem;top:-5.2rem;width:6.4rem;height:7.2rem;overflow:visible;pointer-events:none;opacity:0;transition:opacity .2s;z-index:3}
 #hintBtn.nudge{animation:nudgePulse 1.3s ease-in-out infinite}
 #hintBtn.nudge .nudge-hand{opacity:1}
 /* the pointing hand (board hints and the Hint button) */
@@ -61,14 +65,17 @@ button:focus-visible,input:focus-visible{outline:.3rem solid #fff;outline-offset
 .hand-cuff{fill:#BDEBFF}
 .hand-line{fill:none;stroke:#241A45;stroke-width:1.6;stroke-linecap:round}
 .hand-move{animation:handTap 1.3s ease-in-out infinite}
+#hintBtn .nudge-hand .hand-move{animation-name:handTapDown}
+@keyframes handTapDown{0%,100%{transform:translate(0,14px)}45%,62%{transform:translate(0,0)}}
 @keyframes handTap{0%,100%{transform:translate(9px,12px)}45%,62%{transform:translate(0,0)}}
 .hand-at{pointer-events:none;animation:handIn .3s ease-out}
 @keyframes handIn{from{opacity:0}}
 .tap-ring{fill:none;stroke:#fff;stroke-width:3;opacity:0;transform-box:fill-box;transform-origin:center;animation:tapRing 1.3s ease-out infinite}
 @keyframes tapRing{0%,44%{opacity:0;transform:scale(.3)}50%{opacity:.95;transform:scale(.5)}85%,100%{opacity:0;transform:scale(1.7)}}
-@keyframes nudgePulse{50%{box-shadow:0 .2rem 0 rgba(18,14,46,.35),0 0 0 .8rem rgba(255,210,63,.75);transform:scale(1.08)}}
+@keyframes nudgePulse{50%{box-shadow:0 .2rem 0 rgba(18,14,46,.35),0 0 0 .7rem rgba(127,219,255,.55),0 0 2.6rem .9rem rgba(127,219,255,.55);transform:scale(1.08)}}
 
-/* ---------- tip card (hints, tips, "not quite") ---------- */
+/* ---------- tip card (hints, tips, wrong fence) ---------- */
+/* the tip card sits in the space between the top buttons and the board (placeTip puts it in the middle) */
 #tip{position:absolute;left:1.8rem;right:1.8rem;top:calc(8.2rem + env(safe-area-inset-top));display:flex;align-items:center;gap:1rem;background:#fff;border:.26rem solid var(--plum);border-radius:2rem;padding:.9rem .9rem .9rem 1.4rem;
   box-shadow:0 .3rem 0 rgba(18,14,46,.35);z-index:5;transform:translateY(-2rem) scale(.9);opacity:0;pointer-events:none;transition:transform .22s cubic-bezier(.3,1.5,.5,1),opacity .15s}
 #tip.show{transform:none;opacity:1;pointer-events:auto}
@@ -89,6 +96,8 @@ button:focus-visible,input:focus-visible{outline:.3rem solid #fff;outline-offset
 #talk{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 #talk>*{pointer-events:none}
 #talk #tip.show{pointer-events:auto}
+/* a tip waits until Dr. Brainstein has gone, so they never cover each other */
+#talk.talking #tip.show{transform:translateY(-2rem) scale(.9);opacity:0;pointer-events:none}
 #doc{position:absolute;left:50%;bottom:-2.4rem;height:17.5rem;width:auto;margin-left:-7.2rem;transform:translateY(115%);transition:transform .2s ease-in;z-index:4}
 #doc.show{transform:none;transition:transform .25s cubic-bezier(.3,1.55,.5,1)}
 #bubble{position:absolute;left:50%;bottom:17rem;width:34rem;max-width:calc(100% - 2.4rem);transform:translateX(-50%) scale(0);transform-origin:50% calc(100% + 2rem);transition:transform .15s ease-in;
@@ -139,7 +148,15 @@ button:focus-visible,input:focus-visible{outline:.3rem solid #fff;outline-offset
 @keyframes flick{0%{opacity:1}25%{opacity:.25}50%{opacity:.9}75%{opacity:.2}100%{opacity:1}}
 .joint{fill:#CDEBFF;stroke:var(--ink);stroke-width:1.8}
 .won .joint{fill:#fff}
-.loose path{fill:#fff;stroke:var(--ink);stroke-width:1.6;stroke-linejoin:round;transform-box:fill-box;transform-origin:center;animation:twinkle 1.2s ease-in-out infinite alternate}
+/* a loose fence end crackles with an electric spark */
+.loose .glow{fill:#8FD8FF;opacity:.45;animation:sparkGlow .9s ease-in-out infinite alternate}
+.loose .rays path{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.loose .rays .under{stroke:#2E8FD6;stroke-width:2.6}
+.loose .rays .over{stroke:#fff;stroke-width:1.1}
+.loose .rays{animation:sparkFlick .48s steps(1) infinite}
+.loose .core{fill:#fff;stroke:#5DBDF5;stroke-width:1.2}
+@keyframes sparkGlow{from{opacity:.25;transform:scale(.8)}to{opacity:.55;transform:scale(1.1)}}
+@keyframes sparkFlick{0%{transform:rotate(0) scale(1)}25%{transform:rotate(38deg) scale(.82)}50%{transform:rotate(-22deg) scale(1.08)}75%{transform:rotate(64deg) scale(.9)}}
 @keyframes twinkle{from{transform:scale(.82) rotate(-8deg)}to{transform:scale(1.08) rotate(8deg)}}
 .ends,.joints{pointer-events:none}
 /* four soft lights run around the solved fence */
@@ -216,15 +233,62 @@ button:focus-visible,input:focus-visible{outline:.3rem solid #fff;outline-offset
 .rlab .rbtn{width:5rem;height:5rem}
 
 /* title */
-#titleOv .inner{gap:1.2rem}
 .t1{font-size:3.4rem}
 .t2{font-size:6.6rem;color:var(--yellow);-webkit-text-stroke-width:1rem;margin-top:-.6rem}
-.cast{position:relative;width:34rem;height:27rem;flex:none}
-.cast img{position:absolute;height:auto}
-.cast .shadow{position:absolute;border-radius:50%;background:#1B1740;opacity:.6}
-.cast .cz{left:.5rem;bottom:.8rem;width:19rem;z-index:2}
-.cast .cd{right:1.6rem;top:0;width:9.4rem;transform:scaleX(-1)}
-.cast .cr{right:.6rem;bottom:1.4rem;width:11.6rem}
+
+/* ---------- home page ----------
+   The hill picture (3:2) is pinned to the bottom and centred. --H is its height: tall enough to fill a wide
+   screen, and on a phone tall enough that the hill sits under the characters (a phone shows only its middle).
+   Above the picture the screen is filled with the picture's own top colour, so tall phones just get more sky.
+   --stand is where the characters' feet touch the grass: a quarter of the picture up, and always above the
+   Play button and the three round buttons. The cast box sits on that line and fits the space under the title. */
+#titleOv{background:#2F2070;--H:max(66.67vw, 80vh, 78rem);--stand:max(calc(var(--H) * .25), calc(18.4rem + env(safe-area-inset-bottom)))}
+.home-bg{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+/* On tall screens the picture is zoomed out (to 55%, back to 100% on wide screens) so a phone sees more of the hill's
+   sides; its horizon (a third of the way up the picture) stays where it was, and the soil colour fills in below it. */
+.home-bg{--z:calc(.55 + .45 * var(--t, 0))}
+.home-bg img{position:absolute;bottom:calc(var(--H) * (1 - var(--z)) * .33);left:50%;height:calc(var(--H) * var(--z));width:calc(var(--H) * var(--z) * 1.5);max-width:none;transform:translateX(-50%)}
+#homeHill{position:absolute;inset:0;width:100%;height:100%}
+.home-bg.bent img{visibility:hidden} /* the canvas shows the bent copy; the picture stays only to measure where it sits */
+.home-title{position:absolute;left:0;right:0;top:calc(3.8rem + env(safe-area-inset-top));margin:0;display:flex;justify-content:center;pointer-events:none}
+/* the logo picture (900 x 302): as wide as fits beside the corner button on a phone, a little bigger on wide screens */
+.home-title img{width:min(calc(30rem + 8rem * var(--t, 0)), calc(100vw - 10rem));height:auto;filter:drop-shadow(0 .3rem 0 rgba(18,14,46,.35))}
+.home-menu{position:absolute;left:0;right:0;bottom:calc(2.4rem + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:1.4rem}
+.home-menu .rlab{color:#fff;-webkit-text-stroke:.35rem var(--plum);paint-order:stroke fill}
+.home-cast{--r:calc(1.15 + .75 * var(--t, 0));position:absolute;left:50%;bottom:var(--stand);transform:translateX(-50%);pointer-events:none;
+  height:min(calc(100vh - var(--stand) - 16rem - env(safe-area-inset-top)), calc((100vw - 1.6rem) / var(--r)));aspect-ratio:var(--r)}
+.home-cast > *{position:absolute}
+.home-cast img{display:block}
+/* Positions glide between the narrow-phone layout and the wide-screen layout as --t goes from 0 to 1. game.js
+   sets --t from the screen shape (fitUI); it stops at 0 and 1, so the cast never squeezes or spreads past those. */
+.hz{left:calc((0 + 5 * var(--t, 0)) * 1%);bottom:0;height:74%;z-index:4;transform-origin:50% 100%;animation:waddle 1s ease-in-out infinite alternate}
+.hr{height:30%;aspect-ratio:429/520;filter:brightness(.82)}
+.hr img{position:absolute;inset:0;width:100%;height:100%}
+/* the three red alarm marks above each siren are a separate layer that flashes on and off, about once a second */
+.hr .alarm,.actor .alarm{animation:alarm 1s infinite}
+.hr.r2 .alarm{animation-delay:-.35s}
+.hr.r3 .alarm{animation-delay:-.7s}
+.hr.r1{left:calc((49.5 + 1.5 * var(--t, 0)) * 1%);bottom:calc((7 + 1 * var(--t, 0)) * 1%);height:calc((46 + -2 * var(--t, 0)) * 1%);filter:none;z-index:3;animation:hover 1.3s ease-in-out infinite alternate}
+.hr.r2{left:42%;bottom:calc((17 + 1 * var(--t, 0)) * 1%);z-index:1;animation:hover 1.3s ease-in-out -.5s infinite alternate}
+.hr.r3{left:calc((75 + -5 * var(--t, 0)) * 1%);bottom:16%;z-index:1;animation:hover 1.3s ease-in-out -.9s infinite alternate}
+/* --tilt (set by drawHomeHill) turns each shadow to lie along the curved ground under it */
+.hs{border-radius:50%;background:#14301E;opacity:.4;transform:translateX(-50%) rotate(var(--tilt, 0deg))}
+.hs-z{left:calc((23 + -4.5 * var(--t, 0)) * 1%);bottom:-2%;width:calc((34 + -12 * var(--t, 0)) * 1%);height:6%;opacity:.45;animation:zshade 1s ease-in-out infinite alternate}
+/* the zombie's shadow slides with its rocking (same timing as waddle): back when it leans back, forward when it leans forward */
+@keyframes zshade{from{transform:translateX(-54.9%) rotate(var(--tilt, 0deg))}to{transform:translateX(-45.1%) rotate(var(--tilt, 0deg)) scale(.972)}}
+.hs-r1{left:calc((66 + -5.4 * var(--t, 0)) * 1%);bottom:0;width:calc((20 + -7 * var(--t, 0)) * 1%);height:5%;animation:shade 1.3s ease-in-out infinite alternate}
+.hs-r2{left:calc((53 + -3 * var(--t, 0)) * 1%);bottom:calc((11 + 1 * var(--t, 0)) * 1%);width:calc((13 + -5 * var(--t, 0)) * 1%);height:3.5%;animation:shade 1.3s ease-in-out -.5s infinite alternate}
+.hs-r3{left:calc((86 + -8 * var(--t, 0)) * 1%);bottom:10%;width:calc((13 + -5 * var(--t, 0)) * 1%);height:3.5%;animation:shade 1.3s ease-in-out -.9s infinite alternate}
+.hd{right:calc((12 + -4 * var(--t, 0)) * 1%);top:0;height:calc((40 + 4 * var(--t, 0)) * 1%);aspect-ratio:458/560;z-index:2;animation:float 2.2s ease-in-out infinite alternate}
+.hd img{position:relative;width:100%;height:100%}
+.hd .trail{position:absolute;left:66%;top:30%;width:72%;height:72%;overflow:visible;animation:trail .6s ease-in-out infinite alternate}
+.hd .trail path{fill:url(#trailFade)}
+@keyframes waddle{from{transform:rotate(-3deg)}to{transform:rotate(3deg) translateY(-2%)}}
+@keyframes hover{from{transform:translateY(0)}to{transform:translateY(-9%)}}
+@keyframes shade{from{transform:translateX(-50%) rotate(var(--tilt, 0deg)) scale(1)}to{transform:translateX(-50%) rotate(var(--tilt, 0deg)) scale(.75);opacity:.25}}
+@keyframes float{from{transform:translateY(0) rotate(-2deg)}to{transform:translateY(-7%) rotate(2deg)}}
+@keyframes alarm{0%,45%{opacity:1}55%,100%{opacity:0}}
+@keyframes trail{from{transform:translate(0,0);opacity:.75}to{transform:translate(4%,3%);opacity:1}}
 
 /* pause */
 #pauseOv .inner{gap:1.5rem}
@@ -232,14 +296,55 @@ button:focus-visible,input:focus-visible{outline:.3rem solid #fff;outline-offset
 #pauseOv h2{margin-bottom:.4rem}
 #pauseOv .rrow{margin-top:2rem}
 
-/* how to play */
-#helpOv .inner{gap:2rem}
-.how-pic{width:31rem;height:26rem;border-radius:2.6rem;background:#1B4650;border:.3rem solid var(--ink);display:grid;place-items:center;overflow:hidden;flex:none}
+/* how to play: a pop-up card over the board (or over the menu it was opened from) */
+.overlay.popup{z-index:21;background:rgba(14,11,38,.6)}
+.popup .card{position:absolute;left:50%;top:50%;width:min(35rem,calc(var(--col) - 3rem));transform:translate(-50%,-50%) scale(.85);transition:transform .25s cubic-bezier(.3,1.5,.5,1);
+  background:#2D2861;border:.4rem solid var(--plum);border-radius:3.2rem;box-shadow:0 .7rem 0 rgba(18,14,46,.45);padding:2rem 1.8rem 2.4rem;display:flex;flex-direction:column;align-items:center;gap:1.6rem}
+.popup.open .card{transform:translate(-50%,-50%) scale(1)}
+.popup .xbtn{position:absolute;right:-1.4rem;top:-1.4rem;border:.3rem solid var(--plum)}
+.how-pic{width:100%;height:23rem;border-radius:2.2rem;background:#1B4650;border:.3rem solid var(--ink);display:grid;place-items:center;overflow:hidden;flex:none}
 .how-pic svg{width:100%;height:100%}
-.how-text{font-size:1.9rem;line-height:1.4;text-align:center;color:#EDE9FF;min-height:8rem;max-width:31rem}
-.dots{display:flex;gap:1.2rem;align-items:center;height:1.4rem}
-.dots i{width:.8rem;height:.8rem;border-radius:50%;background:#6E66B4}
-.dots i.on{width:1.2rem;height:1.2rem;background:#fff}
+.how-text{font-size:1.9rem;line-height:1.35;text-align:center;color:#EDE9FF;min-height:5.2rem;max-width:30rem}
+/* title screen corner button and the reset pop-up */
+.rbtn.corner{position:absolute;left:1.8rem;top:calc(2rem + env(safe-area-inset-top));z-index:2}
+.big-ico{width:6.4rem;height:6.4rem;border-radius:50%;background:#fff;color:var(--icon);display:grid;place-items:center;border:.3rem solid var(--plum)}
+.big-ico svg{width:62%;height:62%}
+#resetOv .rrow{gap:1.2rem}
+#resetOv .pill{min-width:12rem}
+#resetOv .did,#resetOv.done .ask{display:none}
+#resetOv.done .did{display:block}
+/* lesson animations */
+.lhand{transition:transform .45s ease-in-out,opacity .25s}
+.lpress{transform:translate(9px,12px)}
+.lpress.tap{animation:lpress .5s ease-in-out}
+.lpress.hold{animation:lhold 1.1s ease-in-out}
+@keyframes lpress{0%,100%{transform:translate(9px,12px)}40%,60%{transform:translate(0,0)}}
+@keyframes lhold{0%,100%{transform:translate(9px,12px)}18%,85%{transform:translate(0,0)}}
+.lring{fill:none;stroke:#fff;stroke-width:3;opacity:0;transform-box:fill-box;transform-origin:center}
+.lring.go{animation:lring .5s ease-out}
+.lring.grow{animation:lgrow 1.1s ease-in-out}
+@keyframes lring{from{opacity:.95;transform:scale(.5)}to{opacity:0;transform:scale(1.8)}}
+@keyframes lgrow{0%,15%{opacity:0;transform:scale(.4)}30%{opacity:.95}85%{opacity:.95;transform:scale(1.5)}100%{opacity:0;transform:scale(1.7)}}
+.lbadge{transform-box:fill-box;transform-origin:center;animation:lbadge .4s cubic-bezier(.3,1.7,.5,1) both}
+.lbadge circle{stroke:var(--ink);stroke-width:3}
+.lbadge.ok circle{fill:#5CCB6E}
+.lbadge.no circle{fill:#FF5F5F}
+.lbadge path{fill:none;stroke:#fff;stroke-linecap:round;stroke-linejoin:round}
+@keyframes lbadge{from{transform:scale(0) rotate(-25deg)}}
+.lwalk{transition:transform .35s cubic-bezier(.4,1.4,.6,1)}
+.lheart{opacity:0;animation:lheart 1.4s ease-out forwards}
+@keyframes lheart{0%{opacity:0;transform:translateY(4px) scale(.6)}20%{opacity:1}100%{opacity:0;transform:translateY(-26px) scale(1.5)}}
+.ltear{fill:#8FD3FF;stroke:var(--ink);stroke-width:1;opacity:0;animation:ltear .9s ease-in infinite}
+@keyframes ltear{0%{opacity:0;transform:translateY(0)}20%{opacity:1}100%{opacity:0;transform:translateY(16px)}}
+.actor.sad .face{filter:saturate(.55) brightness(.85)}
+.actor.sad .bob{animation:shake .5s infinite}
+.lzap{fill:#fff;stroke:#BDEBFF;stroke-width:3;transform-box:fill-box;transform-origin:center;animation:lzap .45s ease-out forwards}
+@keyframes lzap{from{transform:scale(.3);opacity:1}to{transform:scale(1.6) rotate(30deg);opacity:0}}
+.dots{display:flex;gap:.2rem;align-items:center;height:1.4rem}
+.dots button{width:3.2rem;height:3.2rem;display:grid;place-items:center;margin:-.9rem 0} /* big enough to tap */
+.dots i{width:.8rem;height:.8rem;border-radius:50%;background:#6E66B4;transition:background .15s}
+.dots button:hover i{background:#A9A2E8}
+.dots .on i{width:1.2rem;height:1.2rem;background:#fff}
 
 /* between levels: the purple screen drops down from the top */
 #winOv{opacity:1;transform:translateY(-104%);transition:transform .28s ease-in,visibility 0s .3s}
@@ -263,17 +368,17 @@ button:focus-visible,input:focus-visible{outline:.3rem solid #fff;outline-offset
 @keyframes slideUp{from{opacity:0;transform:translateY(2.4rem)}to{opacity:1;transform:none}}
 #winNote{font-size:1.5rem;color:var(--yellow);text-align:center;min-height:0}
 #winNote:empty{display:none}
-.stars{display:flex;gap:.8rem;align-items:flex-end}
-.stars svg{width:4.4rem;height:4.4rem}
-.stars svg:nth-child(2){width:5.4rem;height:5.4rem}
+.stars{display:flex;gap:2.6rem;align-items:center}
+.stars svg{width:7rem;height:7rem}
 .star path{fill:#3D3780;stroke:var(--plum);stroke-width:2.2;stroke-linejoin:round}
 .star.on path{fill:var(--yellow)}
-.star.on .shine{fill:var(--yellow-shine);stroke:none}
 .star .shine{fill:none;stroke:none}
+.star.on .shine{fill:none;stroke:var(--yellow-shine);stroke-width:1.5;stroke-linecap:round}
 .hero{position:relative;width:30rem;height:30rem;flex:none;display:grid;place-items:center}
 .hero::before{content:"";position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.2) 0 42%,rgba(255,255,255,.07) 42.5% 70%,transparent 70.5%)}
 .hero img{position:relative;width:17rem;height:auto;z-index:1}
-.hero .gshadow{position:absolute;left:50%;bottom:3.6rem;width:15rem;height:2.2rem;margin-left:-7.5rem;border-radius:50%;background:#1B1740;opacity:.7}
+/* under the zombie's feet (they sit left of the picture's middle, from 15% to 70% of its width) */
+.hero .gshadow{position:absolute;left:50%;bottom:2.3rem;width:11rem;height:2rem;margin-left:-6.7rem;border-radius:50%;background:#1B1740;opacity:.7}
 .hero .spark{position:absolute;width:2rem;height:2rem;fill:var(--yellow);animation:twinkle 1.1s ease-in-out infinite alternate}
 .stats{display:flex;justify-content:space-around;width:30rem;font-size:2rem;color:#E4DEFF}
 .stats div{display:flex;align-items:center;gap:.7rem}
@@ -291,6 +396,7 @@ button:focus-visible,input:focus-visible{outline:.3rem solid #fff;outline-offset
 .lvl .ministars svg{width:1.7rem;height:1.7rem}
 .lvl .ministars .star path{fill:#E4DFF4;stroke-width:2.6}
 .lvl .ministars .star.on path{fill:var(--yellow)}
+.lvl .ministars .star .shine{display:none} /* too small for a shine */
 .lvl.cur{outline:.3rem solid var(--yellow);outline-offset:.25rem}
 .lname{font-size:1.5rem;color:var(--soft);text-align:center;min-height:2rem}
 

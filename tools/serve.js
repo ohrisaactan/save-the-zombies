@@ -3,7 +3,7 @@ const http = require('http'), fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '..'), port = +process.argv[2] || 8765;
 http.createServer((req, res) => {
   const p = decodeURIComponent(req.url.split('?')[0]);
-  const f = path.join(root, p === '/' ? 'Save_the_Zombies.html' : p);
+  const f = path.join(root, p === '/' ? 'Save_the_Baby_Zombies.html' : p);
   if (!f.startsWith(root)) { res.writeHead(403); return res.end(); }
   fs.readFile(f, (err, data) => {
     if (err) { res.writeHead(404); return res.end('not found'); }

@@ -1,5 +1,5 @@
 'use strict';
-/* Save the Zombies! game code. Look and layout follow design/DESIGN.md. */
+/* Save the Baby Zombies! game code. Look and layout follow design/DESIGN.md. */
 /* ================= helpers ================= */
 const S = 40, NS = 'http://www.w3.org/2000/svg';
 const $ = s => document.querySelector(s);
@@ -29,10 +29,10 @@ const ICONS = {
   restart: '<path d="M19.95 11a8 8 0 1 0 -.5 4m.5 5v-5h-5"/>',
   menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
   undo: '<path d="M9 14l-4 -4l4 -4"/><path d="M5 10h11a4 4 0 1 1 0 8h-1"/>',
-  bulb: '<path d="M9 16a5 5 0 1 1 6 0a3.5 3.5 0 0 0 -1 3a2 2 0 0 1 -4 0a3.5 3.5 0 0 0 -1 -3"/><path d="M9.7 17h4.6"/>',
+  bulb: '<path d="M3 12h1m8 -9v1m8 8h1m-15.4 -6.4l.7 .7m12.1 -.7l-.7 .7"/><path class="glass" d="M9 16a5 5 0 1 1 6 0a3.5 3.5 0 0 0 -1 3a2 2 0 0 1 -4 0a3.5 3.5 0 0 0 -1 -3"/><path d="M9.7 17h4.6"/>',
   x: '<path d="M18 6l-12 12M6 6l12 12"/>',
   next: '<path d="M9 6l6 6l-6 6"/>',
-  fence: '<path d="M6 17l12 -10" stroke-width="3.2"/><circle cx="6" cy="17" r="2.6" fill="currentColor"/><circle cx="18" cy="7" r="2.6" fill="currentColor"/>',
+  fence: '<path d="M13.5 2.5l-8 11h6l-1.5 8l8 -11h-6z" fill="currentColor" stroke-width="1.6"/>', // the Fence switch: a lightning bolt (fences carry the power)
   grid: '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/>',
   question: '<path d="M8 8a3.5 3 0 0 1 3.5 -3h1a3.5 3 0 0 1 3.5 3a3 3 0 0 1 -2 3a3 4 0 0 0 -2 4"/><path d="M12 19v.01"/>',
   settings: '<path d="M10.325 4.317c.426 -1.756 2.924 -1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543 -.94 3.31 .826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756 .426 1.756 2.924 0 3.35a1.724 1.724 0 0 0 -1.066 2.573c.94 1.543 -.826 3.31 -2.37 2.37a1.724 1.724 0 0 0 -2.572 1.065c-.426 1.756 -2.924 1.756 -3.35 0a1.724 1.724 0 0 0 -2.573 -1.066c-1.543 .94 -3.31 -.826 -2.37 -2.37a1.724 1.724 0 0 0 -1.065 -2.572c-1.756 -.426 -1.756 -2.924 0 -3.35a1.724 1.724 0 0 0 1.066 -2.573c-.94 -1.543 .826 -3.31 2.37 -2.37c1 .608 2.296 .07 2.572 -1.065z"/><path d="M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"/>',
@@ -40,12 +40,14 @@ const ICONS = {
   music: '<path d="M3 17a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"/><path d="M13 17a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"/><path d="M9 17v-13h10v13"/><path d="M9 8h10"/>',
   clock: '<path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0"/><path d="M12 7v5l3 3"/>',
   hand: '<path d="M8 13v-8.5a1.5 1.5 0 0 1 3 0v7.5"/><path d="M11 11.5v-2a1.5 1.5 0 0 1 3 0v2.5"/><path d="M14 10.5a1.5 1.5 0 0 1 3 0v1.5"/><path d="M17 11.5a1.5 1.5 0 0 1 3 0v4.5a6 6 0 0 1 -6 6h-2h.208a6 6 0 0 1 -5.012 -2.7l-.196 -.3c-.312 -.479 -1.407 -2.388 -3.286 -5.728a1.5 1.5 0 0 1 .536 -2.022a1.867 1.867 0 0 1 2.28 .28l1.47 1.47"/><path d="M5 3l-1 -1"/><path d="M4 7h-1"/><path d="M14 3l1 -1"/><path d="M15 6h1"/>',
+  history: '<path d="M12 8l0 4l2 2"/><path d="M3.05 11a9 9 0 1 1 .5 4m-.5 5v-5h5"/>',
   lock: '<path d="M5 13a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-6z"/><path d="M8 11v-4a4 4 0 1 1 8 0v4"/>',
   alert: '<path d="M12 5.5v8"/><path d="M12 18v.01"/>',
 };
 const icon = (name, cls) => '<svg' + (cls ? ' class="' + cls + '"' : '') + ' viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[name] + '</svg>';
 const STAR = (() => { const p = []; for (let k = 0; k < 10; k++) { const r = k % 2 ? 4.9 : 10.6, a = Math.PI / 5 * k - Math.PI / 2; p.push((Math.cos(a) * r).toFixed(2) + ',' + (Math.sin(a) * r).toFixed(2)); } return 'M' + p.join('L') + 'Z'; })();
-const starSVG = on => '<svg class="star' + (on ? ' on' : '') + '" viewBox="-13 -13 26 26"><path d="' + STAR + '"/><path class="shine" d="M-5.2 -1.2 q.6 -3 3.4 -4.6"/></svg>';
+// a star, with a short shine mark that stays inside the yellow (it must never cross the outline)
+const starSVG = on => '<svg class="star' + (on ? ' on' : '') + '" viewBox="-13 -13 26 26"><path d="' + STAR + '"/><path class="shine" d="M-4 -.4 L-2.6 -2"/></svg>';
 
 /* ================= audio (synthesised, offline) ================= */
 const Sfx = (() => {
@@ -100,6 +102,7 @@ const Sfx = (() => {
     powerDown() { tone(440, .35, { type: 'triangle', vol: .08, slide: .25 }); },
     fizzle() { [0, .12, .26].forEach(t => noise(.07, { vol: .08, freq: 3500, at: t })); tone(260, .45, { type: 'square', vol: .03, slide: .4 }); },
     chime() { tone(1318.5, .4, { vol: .11 }); tone(1975.5, .5, { vol: .07, at: .07 }); },
+    wrong() { tone(233, .22, { type: 'square', vol: .06 }); tone(175, .5, { type: 'square', vol: .06, at: .26, slide: .85 }); tone(117, .5, { type: 'triangle', vol: .1, at: .26 }); },
     buzz() { tone(110, .2, { type: 'sawtooth', vol: .07 }); tone(117, .2, { type: 'square', vol: .035 }); },
     step() { tone(620, .035, { vol: .025 }); },
     giggle() { [0, .09, .18, .27, .36].forEach((t, i) => tone(950 + i * 110, .08, { vol: .07, at: t, slide: 1.35 })); },
@@ -139,19 +142,20 @@ const cellXY = c => ({ x: G.board.cells[c].x * S, y: G.board.cells[c].y * S });
 const levelLabel = L => (L.bonus ? 'Bonus level' : 'Level ' + (campaign().indexOf(L) + 1));
 
 /* ================= level loading ================= */
+// Dr. Brainstein's line at the start of each level, in campaign order: he is chasing the baby zombies with his robots.
 const TAUNTS = {
-  T1: 'One tiny baby, all alone! Mwahaha!',
-  T3: 'You’ll never master my lightning!',
-  T4: 'No power for you! Mwahaha!',
-  R1: 'Split them up, my robots!',
-  C1: 'My tricky corners will trip you up!',
-  L2: 'Zero chance you can stop me!',
-  L3: 'My power grid is foolproof!',
-  M1: 'That zombie won’t sit still! Mwahaha!',
-  L4: 'My patrol bot never stops. Mwahaha!',
-  M2: 'Behold, my glorious robot parade!',
-  M3: 'Rush hour! Total chaos! Mwahaha!',
-  X61: 'Welcome to my lair. NOBODY solves it!',
+  T1: 'Robot! Catch that baby zombie!',            // 1 Fence Them In
+  T3: 'Get back here, little zombie!',             // 2 Power Up
+  T4: 'Two of them now? Grab them both!',          // 3 No Power Here
+  R1: 'More robots! Surround those babies!',       // 4 First Rescue
+  C1: 'You can’t run from me this time!',          // 5 Mind the Corners
+  L2: 'No fence can save you now! Mwahaha!',       // 6 Zero Power
+  L3: 'This time I’ll catch you for sure!',        // 7 Power Grid
+  M1: 'A wandering one! What an easy catch!',      // 8 Little Wanderer
+  L4: 'My patrol bot never sleeps. Mwahaha!',      // 9 Patrol Panic
+  M2: 'Robots, march! Find those zombies!',        // 10 Robot Parade
+  M3: 'Everybody out! Catch them ALL!',            // 11 Rush Hour
+  X61: 'You found my lair? You’ll never escape!',  // bonus: Brainstein's Lair
 };
 function loadLevel(i) {
   const list = campaign();
@@ -177,11 +181,47 @@ function loadLevel(i) {
   $('#lvl').textContent = L.bonus ? 'Bonus' : 'Level ' + (i + 1);
   hideTip(); hushVillain();
   store.set('last', L.id);
-  const token = G.loadToken;
-  setTimeout(() => { if (token === G.loadToken) villainSay(TAUNTS[L.id] || 'You will never finish this one!'); }, 450);
-  // level 1: the hand shows the first fence straight away (free, not counted as a hint)
-  if (i === 0 && L.tutorial) setTimeout(() => { if (token === G.loadToken && !overlayOpen() && !G.hintTarget && !G.st.some(v => v === 1)) hint(true); }, 1400);
+  G.guide = null; G.guideStarted = false; G.guideEdges = null;
+  levelIntro(450);
   renderDev();
+}
+// Dr. Brainstein's taunt. On level 1, as soon as he has left, the hand guides the first two fences (see startGuide).
+// Neither happens while a pop-up is open; closing the How to play pop-up runs this again.
+function levelIntro(tauntMs) {
+  const token = G.loadToken, L = G.level;
+  setTimeout(() => {
+    if (token !== G.loadToken) return;
+    villainSay(TAUNTS[L.id] || 'You will never finish this one!', () => { if (token === G.loadToken) startGuide(); });
+  }, tauntMs);
+}
+// Level 1 only: the hand shows the fence between the zombie and the robot, and once that is built, the fence
+// between the zombie and the bolt. Then it stops and the player finds the rest (the Hint button still helps).
+// It does not start if the player has already built a fence by themselves.
+const isGuided = () => !!G.level && G.idx === 0 && !!G.level.tutorial;
+function startGuide() {
+  if (!isGuided() || G.guideStarted || G.solved || overlayOpen() || G.hintTarget) return;
+  G.guideStarted = true;
+  // already playing on their own (any fence, X, undo, or a flip of the switch): no guide, the Hint button nudge takes over
+  if (G.moves > 0 || G.st.some(v => v) || G.mode !== 'fence') return;
+  const z = G.actors.find(a => a.type === 'zombie'), r = G.actors.find(a => a.type === 'robot');
+  const bolt = G.board.cells.find(c => c.clue != null && Engine.edgeBetween(G.board, c.i, z.cell) >= 0);
+  G.guide = [Engine.edgeBetween(G.board, z.cell, r.cell), bolt ? Engine.edgeBetween(G.board, z.cell, bolt.i) : -1].filter(e => e >= 0);
+  G.guideEdges = G.guide.slice();
+  guideNext();
+}
+function guideNext() {
+  if (!G.guide || G.solved) return;
+  while (G.guide.length && G.st[G.guide[0]] === 1) G.guide.shift();
+  if (!G.guide.length) {
+    if (G.hintTarget && G.hintTarget.guide) return; // the hand is still on the last guided fence
+    G.guide = null;
+    // both guided fences are down: the tip card tells them how to finish on their own
+    if (G.guideEdges && G.guideEdges.every(e => G.st[e] === 1) && !G.an.solved) setTip('<b>Nice!</b> Now join the sparks to close the fence around the baby.');
+    return;
+  }
+  if (G.hintTarget) return;
+  if (G.mode !== 'fence') { G.guide = null; return; } // they flipped to X: playing on their own, so the guide stops
+  pointAt({ e: G.guide.shift(), v: 'fence', free: true, guide: true });
 }
 
 /* ================= drawing helpers (shared by the board and the How to play pictures) ================= */
@@ -236,10 +276,12 @@ function drawClue(parent, c, defsId) {
 // a character's face on its tile: head only, with a soft shadow under it
 function drawFace(parent, type) {
   const g = el('g', { class: 'actor ' + type }, parent);
-  el('ellipse', { class: 'shadow', cx: 0, cy: 18, rx: 17, ry: 4.6 }, g);
+  el('ellipse', { class: 'shadow', cx: 0, cy: 21, rx: 17, ry: 4.6 }, g);
   const bob = el('g', { class: 'bob' }, g);
-  const zombie = type === 'zombie', w = (zombie ? 1.28 : 1.26) * S, h = w * (zombie ? 738 / 765 : 636 / 682);
-  el('image', { href: zombie ? ART.zombieFace : ART.robotFace, x: (-w / 2).toFixed(1), y: (-h / 2 - 3).toFixed(1), width: w.toFixed(1), height: h.toFixed(1), class: 'face' }, bob);
+  const zombie = type === 'zombie', w = (zombie ? 1.28 : 1.26) * S, h = w * (zombie ? 399 / 400 : 379 / 400), x = -w / 2, y = -h / 2 - 3;
+  el('image', { href: zombie ? ART.zombieFace : ART.robotFace, x: x.toFixed(1), y: y.toFixed(1), width: w.toFixed(1), height: h.toFixed(1), class: 'face' }, bob);
+  // the robot's three red alarm marks sit above its siren as their own layer, so they can flash (each robot at its own moment)
+  if (!zombie && ART.robotAlarm) el('image', { href: ART.robotAlarm, x: (x + .1894 * w).toFixed(1), y: (y - .1636 * h).toFixed(1), width: (.2382 * w).toFixed(1), height: (.2924 * h).toFixed(1), class: 'alarm', style: 'animation-delay:-' + Math.random().toFixed(2) + 's' }, bob);
   return g;
 }
 // the four stacked lines of one fence piece, each in its own layer so outlines never cover a neighbour's core
@@ -346,7 +388,7 @@ function refresh(silent) {
   for (let v = 0; v < an.deg.length; v++) {
     if (!an.deg[v]) continue;
     const V = G.board.verts[v], x = (V.x * S).toFixed(1), y = (V.y * S).toFixed(1);
-    if (an.deg[v] === 1) el('path', { d: 'M0 -8.5 L2.2 -2.2 L8.5 0 L2.2 2.2 L0 8.5 L-2.2 2.2 L-8.5 0 L-2.2 -2.2z' }, el('g', { class: 'loose', transform: `translate(${x} ${y})` }, gJ));
+    if (an.deg[v] === 1) drawSpark(el('g', { class: 'loose', transform: `translate(${x} ${y})` }, gJ));
     else el('circle', { cx: x, cy: y, r: 3.3, class: 'joint' }, gJ);
   }
   G.clueEls.forEach(ce => {
@@ -369,7 +411,7 @@ function refresh(silent) {
   updateArrows();
   // the hand goes once its edge has been changed (a walker hint also after any other move: the walkers have moved)
   const t = G.hintTarget;
-  if (t && (G.st[t.e] === t.v || (t.timing && G.moves !== t.moves))) clearHint();
+  if (t && (G.st[t.e] === t.v || (t.timing && G.moves !== t.moves))) { clearHint(); if (t.guide) setTimeout(guideNext, 350); }
   if (!G.solved && an.solved) win();
   renderDevLive();
 }
@@ -391,7 +433,15 @@ function checkClosure() {
   const key = Array.from(G.st).join('') + '|' + G.actors.map(a => a.cell).join(',');
   if (key === G.wasClosedKey) return;
   G.wasClosedKey = key;
-  wrongFence(an.loops > 1 ? 'Not quite. It has to be <b>one</b> fence.' : 'Not quite. Try again!');
+  wrongFence(wrongWhy(an));
+}
+// What the card says about a closed fence that is not the answer: the kind of mistake, never where it is.
+function wrongWhy(an) {
+  if (an.loops > 1) return 'It has to be <b>one</b> fence!';
+  if (an.clueState.some(s => s === 'under')) return 'Not enough energy! Use up <b>all</b> the bolts.';
+  if (an.clueState.some(s => s === 'over')) return 'Too much energy! A bolt has too many fences.';
+  if (an.wrongActors.some(a => a.type === 'robot')) return 'Uh oh, a robot is inside the fence!';
+  return 'A baby zombie is left outside!';
 }
 
 /* ================= input ================= */
@@ -555,6 +605,12 @@ function hover(e) {
 }
 
 /* ================= actions ================= */
+// The player flips the switch. Flipping to X while the level 1 guide is showing means they are playing on their
+// own: the guide and its hand go away (the guide would otherwise flip the switch back to fence).
+function pickMode(m) {
+  if (m === 'x' && (G.guide || (G.hintTarget && G.hintTarget.guide))) { G.guide = null; if (G.hintTarget && G.hintTarget.guide) clearHint(); }
+  setMode(m);
+}
 function setMode(m) {
   G.mode = m;
   $('#modeFence').classList.toggle('sel', m === 'fence');
@@ -600,7 +656,10 @@ function stuckTip() { if (!G.tipShown && G.level.tips.length && !G.tipKind) { G.
 function checkIdle() {
   if (!G.level || G.solved || overlayOpen() || G.hintTarget) { setNudge(false); return; }
   const idle = performance.now() - lastInputAt;
-  if (G.level.tutorial) {
+  if (isGuided()) {
+    if (!G.guideStarted) { if (idle > 3000 && !document.getElementById('talk').classList.contains('talking')) startGuide(); return; }
+    if (G.guide) { guideNext(); return; } // still guiding (the hand comes back if something else hid it)
+  } else if (G.level.tutorial) {
     if (idle > 6000) { hint(true); stuckTip(); lastInputAt = performance.now(); }
     return;
   }
@@ -617,9 +676,21 @@ function walkerPathEdges() {
   }));
   return set;
 }
-// A cartoon pointing hand (placeholder art): white glove, dark outline, fingertip at (0, 0), leaning to the right.
-function drawHand(parent) {
-  const g = el('g', { class: 'hand', transform: 'rotate(-28)' }, parent);
+// An electric spark for a loose fence end: a glow, a white-hot core and little zigzag crackles that flicker.
+const SPARK_RAYS = [[-20, 9.5, 1], [48, 6, -1], [118, 8.5, 1], [196, 6.5, -1], [262, 9, -1]]; // [angle, length, which way it kinks]; uneven on purpose
+function drawSpark(g) {
+  g = el('g', { transform: 'scale(1.35)' }, g);
+  el('circle', { r: 7, class: 'glow' }, g);
+  const rays = el('g', { class: 'rays' }, g);
+  const d = SPARK_RAYS.map(([a, L, k]) => { const r = a * Math.PI / 180, c = Math.cos(r), s = Math.sin(r), p = (t, w) => (c * t - s * w).toFixed(1) + ' ' + (s * t + c * w).toFixed(1); return 'M' + p(2.6, 0) + 'L' + p(L * .55, 1.6 * k) + 'L' + p(L * .62, -.4 * k) + 'L' + p(L, .5 * k); }).join('');
+  el('path', { d, class: 'under' }, rays); el('path', { d, class: 'over' }, rays);
+  el('circle', { r: 3, class: 'core' }, g);
+}
+
+// A cartoon pointing hand (placeholder art): white glove, dark outline, fingertip at (0, 0), leaning to the right
+// by `tilt` degrees (0 = straight).
+function drawHand(parent, tilt = -28) {
+  const g = el('g', { class: 'hand', transform: 'rotate(' + tilt + ')' }, parent);
   const shapes = (cls, cuffCls) => {
     el('rect', { x: -4.6, y: 0, width: 9.2, height: 24, rx: 4.6, class: cls }, g);
     el('rect', { x: -7, y: 15, width: 24, height: 20, rx: 8, class: cls }, g);
@@ -639,7 +710,8 @@ function pointAt(p) {
   const E = G.board.edges[p.e], A = G.board.verts[E.a], B = G.board.verts[E.b];
   const x1 = A.x * S, y1 = A.y * S, x2 = B.x * S, y2 = B.y * S, mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
   const gH = G.layers.gHint;
-  if (p.cell != null) el('polygon', { points: hexPts(G.board.cells[p.cell], .88), class: 'hint-ring' }, gH);
+  // the dashed ring marks the bolt tile the hint counts from; never a zombie, robot or empty tile (a ring there reads as "fence this one tile in")
+  if (p.cell != null && G.board.cells[p.cell].clue != null) el('polygon', { points: hexPts(G.board.cells[p.cell], .88), class: 'hint-ring' }, gH);
   if (p.vert != null) { const V = G.board.verts[p.vert]; el('circle', { cx: V.x * S, cy: V.y * S, r: 11, class: 'hint-ring' }, gH); }
   el('line', { x1, y1, x2, y2, class: 'hint-line' + (p.v === 'remove' ? ' wrong' : '') }, gH);
   if (p.v === 'fence') el('line', { x1, y1, x2, y2, class: 'hint-ghost' }, gH);
@@ -648,7 +720,7 @@ function pointAt(p) {
   drawHand(el('g', { class: 'hand-move' }, el('g', { transform: 'scale(1.25)' }, g)));
   // the switch at the bottom follows, so one plain tap does it (a tap in fence mode also takes a fence or X away)
   if (G.mode !== 'fence') setMode('fence');
-  G.hintTarget = { e: p.e, v: HINT_V[p.v], timing: !!p.timing, moves: G.moves };
+  G.hintTarget = { e: p.e, v: HINT_V[p.v], timing: !!p.timing, moves: G.moves, guide: !!p.guide };
   if (!p.free) Sfx.hint();
 }
 // Developer trace view only: highlight every edge of a deduction step.
@@ -915,15 +987,24 @@ function stepParticles(now) {
   }
 }
 
-/* ================= tip card (level tip when stuck, "not quite") ================= */
+/* ================= tip card (level tip when stuck, wrong fence) ================= */
 // The card drops down at the top of the play screen, clear of the Hint button and the hand. It is not Dr. Brainstein talking.
 function setTip(html, kind) {
   G.tipKind = kind || 'tip';
-  if (kind) hushVillain(); // a hint or "not quite" matters more than his taunt
+  if (kind) hushVillain(); // a hint or a wrong-fence message matters more than his taunt
   $('#tip').className = 'show ' + G.tipKind;
   $('#tiptext').innerHTML = html;
   $('#tipIcon').innerHTML = icon(kind === 'mistake' ? 'alert' : 'bulb');
   $('#tipnext').hidden = !(G.tipKind === 'tip' && G.level.tips.length > 1);
+  placeTip();
+}
+// The tip card goes in the middle of the space between the top buttons and the board: as far from one as from the other.
+function placeTip() {
+  const t = $('#tip'), tiles = document.querySelector('#board .tiles');
+  if (!t.classList.contains('show') || !tiles) return;
+  const bar = $('#menuBtn').getBoundingClientRect().bottom, board = tiles.getBoundingClientRect().top, home = t.offsetParent.getBoundingClientRect().top;
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  t.style.top = (Math.max(bar + .6 * rem, bar + (board - bar - t.offsetHeight) / 2) - home).toFixed(1) + 'px';
 }
 function hideTip() { G.tipKind = ''; $('#tip').className = ''; }
 function showTip(i) {
@@ -932,6 +1013,12 @@ function showTip(i) {
   setTip((tips.length > 1 ? '<b>Tip ' + (G.tipIdx + 1) + '/' + tips.length + ':</b> ' : '<b>Tip:</b> ') + tips[G.tipIdx]);
 }
 let toastT = 0;
+// a short note above everything, menus included (the in-level toast hides behind menus)
+let flashT = 0;
+function flashNote(msg) {
+  const n = $('#flashNote'); n.textContent = msg; n.classList.add('show');
+  clearTimeout(flashT); flashT = setTimeout(() => n.classList.remove('show'), 1800);
+}
 function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
   clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 1800);
@@ -969,7 +1056,10 @@ function villainSay(text, done) {
 // The purple screens stack: closing Levels or How to play goes back to the screen it was opened from.
 const ovStack = ['titleOv'];
 function showOv(id) {
-  document.querySelectorAll('.overlay').forEach(o => o.classList.toggle('open', o.id === id));
+  if (id !== 'helpOv') lessonStop();
+  // a pop-up keeps the screen it was opened from visible behind it
+  const under = document.getElementById(id).classList.contains('popup') ? ovStack[ovStack.length - 2] : null;
+  document.querySelectorAll('.overlay').forEach(o => o.classList.toggle('open', o.id === id || o.id === under));
   const f = document.activeElement;
   if (f && f.blur && f !== document.body) f.blur(); // no stale focus ring on a button of the screen behind
 }
@@ -984,7 +1074,7 @@ function backOv() {
   if (ovStack.length) showOv(ovStack[ovStack.length - 1]); else closeOv();
 }
 function closeOv() {
-  ovStack.length = 0;
+  ovStack.length = 0; lessonStop();
   document.querySelectorAll('.overlay').forEach(o => o.classList.remove('open'));
   const f = document.activeElement;
   if (f && f.closest && f.closest('.overlay') && f.blur) f.blur(); // never leave focus on a button inside a closed screen
@@ -995,8 +1085,8 @@ const overlayOpen = () => !!document.querySelector('.overlay.open');
 function startLevel(i) {
   const list = campaign(), L = list[Math.max(0, Math.min(i, list.length - 1))];
   const seen = howSeen(), fresh = levelNeeds(L).filter(k => !seen.includes(k));
-  if (fresh.length) { openHow(fresh, i); return; } // something new in this level: show its page first
   closeOv(); loadLevel(i);
+  if (fresh.length) openHow(fresh, true); // something new in this level: its lesson pops up over the board
 }
 
 function renderLevelList() {
@@ -1023,78 +1113,266 @@ function syncToggles() {
   document.body.classList.toggle('dev', devMode); // playtest switches only show in developer mode
 }
 
-/* ---------- How to play: 4 pages, one rule each, with a picture built from real board pieces ---------- */
+/* ---------- How to play: a pop-up over the board. Each page shows its rule with a short looping animation ---------- */
+// Pages show the first time a level needs them (see levelNeeds). The walker page is still a still picture.
 const HOW = [
-  { key: 'goal', text: 'Draw one fence around all the zombies. Keep the robots outside.',
-    pic: { cells: [[0, 0], [1, 0], [2, 0], [-1, 1, 1], [0, 1], [1, 1], [2, 1, 0], [-1, 2], [0, 2], [1, 2]], inside: [1, 4, 5], actors: [['zombie', 5], ['zombie', 1], ['robot', 0]], solved: true } },
-  { key: 'bolt', text: 'A bolt tile shows how many fence sides must touch it.',
-    pic: { cells: [[0, 0, 2], [1, 0], [0, 1], [-1, 1]], fences: [[0, 1]], zoom: 1.35 } },
-  { key: 'zero', text: 'No fence may touch a crossed-out bolt. Hold an edge, or use the X switch, to mark it with an X.',
-    pic: { cells: [[0, 0, 0], [1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]], xs: [[0, 0], [0, 1], [0, 2], [0, 3], [0, 4], [0, 5]], zoom: 1.5 } },
+  { key: 'goal', text: 'Build a fence around the zombies. It keeps the robots out!', anim: animGoal },
+  { key: 'bolt', text: 'A bolt tile shows how many fences must touch it.', anim: animBolts },
+  { key: 'zero', text: 'A crossed-out bolt wants zero fences. No fence may touch it!', anim: animZero },
   { key: 'walk', text: 'Every time you place or remove a fence, walkers step one tile. Fences block their way.',
     pic: { cells: [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1]], fences: [[2, 5], [2, 0], [2, 1], [2, 2]], actors: [['zombie', 2]], arrow: [2, 1], zoom: 1.3, focus: 2 } },
 ];
-// spec: cells [[q, r, clue]], inside [cells] (fence = their outline), fences / xs [[cell, side]] with side 0 upper-right,
-// 1 right, 2 lower-right, 3 lower-left, 4 left, 5 upper-left
-function howPicture(spec) {
+// A small board for the How to play pages. spec: cells [[q, r, clue]], inside [cells] (fence = their outline),
+// fences / xs [[cell, side]] with side 0 upper-right, 1 right, 2 lower-right, 3 lower-left, 4 left, 5 upper-left.
+// The board can change while it is shown: set() a fence or X and the fences and bolts are drawn again.
+function miniBoard(spec) {
   const b = Engine.buildBoard(spec.cells.map(([q, r, clue]) => ({ q, r, clue: clue == null ? null : clue })));
-  let st = new Int8Array(b.edges.length);
-  if (spec.inside) st = Int8Array.from(Engine.edgesFromInside(b, b.cells.map(c => spec.inside.includes(c.i))), v => (v === 1 ? 1 : 0));
+  const st = new Int8Array(b.edges.length);
+  if (spec.inside) Engine.edgesFromInside(b, b.cells.map(c => spec.inside.includes(c.i))).forEach((v, e) => { if (v === 1) st[e] = 1; });
   (spec.fences || []).forEach(([c, k]) => { st[b.cells[c].edges[k]] = 1; });
   (spec.xs || []).forEach(([c, k]) => { st[b.cells[c].edges[k]] = 2; });
   const xs = b.verts.map(v => v.x * S), ys = b.verts.map(v => v.y * S);
-  let minX = Math.min(...xs) - 16, maxX = Math.max(...xs) + 16, minY = Math.min(...ys) - 16, maxY = Math.max(...ys) + 22;
-  if (spec.zoom) { // zoom in on the first tile
+  const pad = spec.pad || 0; // extra room on every side
+  let minX = Math.min(...xs) - 16 - pad, maxX = Math.max(...xs) + 16 + pad, minY = Math.min(...ys) - 16 - pad, maxY = Math.max(...ys) + 22 + pad + (spec.padBottom || 0);
+  if (spec.zoom) { // zoom in on one tile
     const cx = b.cells[spec.focus || 0].x * S + (spec.arrow ? -S * .8 : 0), cy = b.cells[spec.focus || 0].y * S, w = (maxX - minX) / spec.zoom, h = (maxY - minY) / spec.zoom;
     minX = cx - w / 2; maxX = cx + w / 2; minY = cy - h / 2; maxY = cy + h / 2;
   }
-  const svg = el('svg', { viewBox: `${minX.toFixed(1)} ${minY.toFixed(1)} ${(maxX - minX).toFixed(1)} ${(maxY - minY).toFixed(1)}`, preserveAspectRatio: 'xMidYMid slice', class: spec.solved ? 'won' : '' });
-  addDefs(svg, 'h', [minX, minY, maxX - minX, maxY - minY]);
-  const layer = n => el('g', { class: n }, svg);
-  const gBase = layer('basel'), gTiles = layer('tiles'), gLit = layer('lits'), gDeco = layer('deco'), gEdges = layer('edges'), gGlow = layer('glows'), gOut = layer('outs'), gCore = layer('cores'), gMid = layer('mids'),
-    gJoints = layer('joints'), gPips = layer('pips'), gArrows = layer('arrows'), gActors = layer('actors');
-  gGlow.setAttribute('filter', 'url(#hblur)');
+  const box = [minX, minY, maxX - minX, maxY - minY];
+  const svg = el('svg', { viewBox: box.map(v => v.toFixed(1)).join(' '), preserveAspectRatio: spec.fit || 'xMidYMid slice', class: spec.solved ? 'won' : '' });
+  addDefs(svg, 'h', box);
+  const L = {};
+  ['basel', 'tiles', 'lits', 'deco', 'edges', 'glows', 'outs', 'cores', 'mids', 'joints', 'pips', 'arrows', 'actors', 'fx', 'handl', 'badges'].forEach(n => { L[n] = el('g', { class: n }, svg); });
+  L.glows.setAttribute('filter', 'url(#hblur)');
   const taken = new Set((spec.actors || []).map(a => a[1]));
   b.cells.forEach(c => {
-    el('polygon', { points: hexPts(c, 1, 9), class: 'base' }, gBase);
-    el('polygon', { points: hexPts(c, 1), class: tileClass(c) }, gTiles);
-    if (spec.solved && spec.inside.includes(c.i)) el('polygon', { points: hexPts(c, 1), class: 'lit inside', fill: 'url(#hlit)' }, gLit);
-    if (c.clue == null && !taken.has(c.i)) drawTuft(gDeco, c);
-    if (c.clue != null) { const ce = drawClue(gPips, c, 'h'), used = c.edges.filter(e => st[e] === 1).length; ce.pips.forEach((p, k) => p.classList.toggle('used', k < used)); }
-  });
-  const deg = new Int8Array(b.verts.length);
-  b.edges.forEach(e => {
-    const A = b.verts[e.a], B = b.verts[e.b];
-    if (st[e.i] === 1) { fenceLines(A, B, [gGlow, gOut, gCore, gMid]).forEach(l => l.classList.add('on')); deg[e.a]++; deg[e.b]++; }
-    if (st[e.i] === 2) drawX(el('g', { class: 'edge x' }, gEdges), (A.x + B.x) / 2 * S, (A.y + B.y) / 2 * S);
-  });
-  b.verts.forEach(V => {
-    if (deg[V.i] === 1) el('path', { d: 'M0 -8.5 L2.2 -2.2 L8.5 0 L2.2 2.2 L0 8.5 L-2.2 2.2 L-8.5 0 L-2.2 -2.2z' }, el('g', { class: 'loose', transform: `translate(${(V.x * S).toFixed(1)} ${(V.y * S).toFixed(1)})` }, gJoints));
-    else if (deg[V.i] > 1) el('circle', { cx: V.x * S, cy: V.y * S, r: 3.3, class: 'joint' }, gJoints);
+    el('polygon', { points: hexPts(c, 1, 9), class: 'base' }, L.basel);
+    el('polygon', { points: hexPts(c, 1), class: tileClass(c) }, L.tiles);
+    if (spec.inside && spec.inside.includes(c.i)) el('polygon', { points: hexPts(c, 1), class: 'lit inside', fill: 'url(#hlit)' }, L.lits);
+    if (c.clue == null && !taken.has(c.i) && !spec.bare) drawTuft(L.deco, c);
   });
   const xy = c => ({ x: b.cells[c].x * S, y: b.cells[c].y * S });
-  if (spec.arrow) drawArrow(gArrows, xy(spec.arrow[0]), xy(spec.arrow[1]));
-  (spec.actors || []).forEach(([type, c]) => { const p = xy(c); drawFace(gActors, type).setAttribute('transform', `translate(${p.x.toFixed(1)} ${(p.y - 2).toFixed(1)})`); });
-  return svg;
+  const edgeOf = (c, k) => b.cells[c].edges[k];
+  const mid = (c, k) => { const E = b.edges[edgeOf(c, k)], A = b.verts[E.a], B = b.verts[E.b]; return { x: (A.x + B.x) / 2 * S, y: (A.y + B.y) / 2 * S }; };
+  let fresh = new Set();
+  const bad = new Set();
+  function redraw() {
+    ['edges', 'glows', 'outs', 'cores', 'mids', 'joints', 'pips'].forEach(n => { L[n].innerHTML = ''; });
+    const deg = new Int8Array(b.verts.length);
+    b.edges.forEach(e => {
+      const A = b.verts[e.a], B = b.verts[e.b];
+      if (st[e.i] === 1) {
+        const ls = fenceLines(A, B, [L.glows, L.outs, L.cores, L.mids]);
+        ls.forEach(l => l.classList.add('on'));
+        if (fresh.has(e.i)) { ls[1].classList.add('pop'); ls[2].classList.add('pop'); }
+        if (bad.has(e.i)) ls[2].classList.add('bad');
+        deg[e.a]++; deg[e.b]++;
+      }
+      if (st[e.i] === 2) drawX(el('g', { class: 'edge x' }, L.edges), (A.x + B.x) / 2 * S, (A.y + B.y) / 2 * S);
+    });
+    b.verts.forEach(V => {
+      if (deg[V.i] === 1) drawSpark(el('g', { class: 'loose', transform: `translate(${(V.x * S).toFixed(1)} ${(V.y * S).toFixed(1)})` }, L.joints));
+      else if (deg[V.i] > 1) el('circle', { cx: V.x * S, cy: V.y * S, r: 3.3, class: 'joint' }, L.joints);
+    });
+    b.cells.forEach(c => {
+      if (c.clue == null) return;
+      const ce = drawClue(L.pips, c, 'h'), used = c.edges.filter(e => st[e] === 1).length;
+      ce.pips.forEach((p, k) => p.classList.toggle('used', k < used));
+      if (used > c.clue) ce.g.classList.add('over');
+    });
+    fresh = new Set();
+  }
+  function set(c, k, v, opts) {
+    const e = edgeOf(c, k);
+    st[e] = v;
+    if (v === 1) fresh.add(e);
+    if (opts && opts.bad) bad.add(e); else bad.delete(e);
+    redraw();
+  }
+  const M = { svg, b, st, L, xy, mid, set, redraw };
+  M.actor = (type, c) => {
+    const g = drawFace(L.actors, type), p = xy(c);
+    g.style.transform = `translate(${p.x.toFixed(1)}px, ${(p.y - 2).toFixed(1)}px)`;
+    return g;
+  };
+  if (spec.arrow) drawArrow(L.arrows, xy(spec.arrow[0]), xy(spec.arrow[1]));
+  (spec.actors || []).forEach(([type, c]) => M.actor(type, c));
+  M.view = { x: minX + box[2] / 2, y: minY + box[3] / 2, w: box[2], h: box[3] };
+  redraw();
+  return M;
 }
-// A page shows the first time a level needs it: the goal and bolts before level 1, the crossed-out bolt
-// before its first level, walkers before the first walker level. The menu's How to play shows the pages seen so far.
+const howPicture = spec => miniBoard(spec).svg;
+
+// The lesson's pointing hand: it glides to a spot and taps (or holds) there by itself.
+function lessonHand(M) {
+  const at = el('g', { class: 'lhand' }, M.L.handl), ring = el('circle', { class: 'lring', r: 9 }, at);
+  const press = el('g', { class: 'lpress' }, at);
+  drawHand(el('g', { transform: 'scale(1.25)' }, press));
+  at.style.opacity = '0';
+  const restart = (n, cls) => { n.classList.remove(cls); n.getBoundingClientRect(); n.classList.add(cls); };
+  return {
+    to(p, now) {
+      at.style.transition = now ? 'none' : '';
+      at.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px)`;
+      at.style.opacity = '1';
+    },
+    tap() { restart(press, 'tap'); setTimeout(() => restart(ring, 'go'), 180); },
+    hold() { restart(press, 'hold'); restart(ring, 'grow'); },
+    hide() { at.style.opacity = '0'; },
+  };
+}
+// A big round tick or cross that pops up over the board
+function lessonBadge(M, ok, p) {
+  const v = M.view, r = Math.min(v.w, v.h) * .17;
+  const at = p || { x: v.x - v.w * .3, y: v.y - v.h * .2 };
+  const g = el('g', { transform: `translate(${at.x.toFixed(1)} ${at.y.toFixed(1)})` }, M.L.badges);
+  const inner = el('g', { class: 'lbadge ' + (ok ? 'ok' : 'no') }, g);
+  el('circle', { r }, inner);
+  const k = r * .42;
+  el('path', { d: ok ? `M${-k} ${k * .05} L${-k * .25} ${k * .75} L${k * 1.05} ${-k * .7}` : `M${-k} ${-k} L${k} ${k} M${k} ${-k} L${-k} ${k}`, 'stroke-width': r * .3 }, inner);
+  return g;
+}
+// floating hearts over a happy zombie, falling tears on a sad one, a zap where a robot hits the fence
+function lessonHearts(M, p) {
+  [[-10, 0, '#ff7fa6'], [8, 240, '#ffd23f'], [0, 480, '#ffb3c9']].forEach(([dx, delay, fill]) => {
+    const g = el('g', { transform: `translate(${(p.x + dx).toFixed(1)} ${(p.y - 22).toFixed(1)})` }, M.L.fx);
+    el('path', { d: 'M0 3 C-6 -2 -4 -7 0 -4 C4 -7 6 -2 0 3z', class: 'lheart', style: `animation-delay:${delay}ms`, fill }, g);
+  });
+}
+function lessonTears(actor) {
+  const bob = actor.querySelector('.bob');
+  [[-12, 0], [12, 300]].forEach(([dx, delay]) => el('path', { d: `M${dx} -6 q-3 5 0 7 q3 -2 0 -7z`, class: 'ltear', style: `animation-delay:${delay}ms` }, bob));
+}
+function lessonZap(M, p) {
+  const g = el('g', { transform: `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})` }, M.L.fx);
+  el('path', { d: 'M0 -14 L3.5 -3.5 L14 0 L3.5 3.5 L0 14 L-3.5 3.5 L-14 0 L-3.5 -3.5z', class: 'lzap' }, g);
+}
+// A face for each mood. zombie_face_happy and zombie_face_sad are used once those pictures are in src/assets.
+function setMood(actor, mood) {
+  const zombie = actor.classList.contains('zombie'), base = zombie ? 'zombieFace' : 'robotFace';
+  const img = actor.querySelector('image');
+  if (img) img.setAttribute('href', (mood && ART[base + mood[0].toUpperCase() + mood.slice(1)]) || ART[base]);
+  actor.classList.remove('happy', 'sad');
+  if (mood) actor.classList.add(mood);
+}
+
+// A page plays as a list of timed steps, then starts again from the top. Sounds play on the first round only.
+const lesson = { run: 0, timers: [] };
+function lessonStop() { lesson.run++; lesson.timers.forEach(clearTimeout); lesson.timers = []; }
+function lessonPlay(page, box) {
+  lessonStop();
+  const run = lesson.run;
+  let round = 0;
+  const go = () => {
+    if (run !== lesson.run) return;
+    const t0 = performance.now(); // step times count from the start of the round, even when a step is added from inside another
+    const at = (ms, fn) => lesson.timers.push(setTimeout(() => { if (run === lesson.run) fn(); }, Math.max(0, t0 + ms - performance.now())));
+    const first = round === 0;
+    const sfx = (name, arg) => { if (first) Sfx[name](arg); };
+    const show = M => { box.innerHTML = ''; box.appendChild(M.svg); return M; };
+    const total = page.anim({ at, sfx, show });
+    round++;
+    lesson.timers.push(setTimeout(go, Math.max(0, t0 + total - performance.now())));
+  };
+  go();
+}
+// "Dun dun!": the wrong-move sound in the lessons
+function sfxWrong(sfx) { sfx('wrong'); }
+
+// Page 1: a robot stands next to a zombie. Without a fence the robot reaches the zombie and the zombie is sad;
+// then with a fence round the zombie the robot gets zapped and the zombie is happy. A cross or tick pops up under them.
+function animGoal({ at, sfx, show }) {
+  const scene = (t0, fenced) => {
+    at(t0, () => {
+      const M = show(miniBoard({ cells: [[0, 0], [1, 0]], inside: fenced ? [1] : null, solved: fenced, bare: true, fit: 'xMidYMid meet', pad: 16, padBottom: 4 }));
+      const robot = M.actor('robot', 0), zombie = M.actor('zombie', 1);
+      robot.classList.add('lwalk');
+      const put = (g, p) => { g.style.transform = `translate(${p.x.toFixed(1)}px, ${(p.y - 2).toFixed(1)}px)`; };
+      const A = M.xy(0), B = M.xy(1), part = f => ({ x: A.x + (B.x - A.x) * f, y: A.y + (B.y - A.y) * f });
+      const under = { x: (A.x + B.x) / 2, y: B.y + 47 }; // under the robot and the zombie, clear of their faces
+      if (fenced) {
+        at(t0 + 400, () => { put(robot, part(.3)); sfx('step'); });
+        at(t0 + 620, () => { lessonZap(M, M.mid(0, 1)); sfx('buzz'); robot.classList.add('dizzy'); put(robot, part(-.08)); });
+        at(t0 + 820, () => { setMood(zombie, 'happy'); zombie.classList.add('cheer'); lessonHearts(M, B); sfx('giggle'); });
+        at(t0 + 1150, () => { lessonBadge(M, true, under); sfx('chime'); });
+      } else {
+        at(t0 + 400, () => { put(robot, part(.55)); sfx('step'); });
+        at(t0 + 650, () => { setMood(zombie, 'sad'); lessonTears(zombie); });
+        at(t0 + 850, () => { lessonBadge(M, false, under); sfxWrong(sfx); });
+      }
+    });
+  };
+  scene(0, false); // first what goes wrong without a fence
+  scene(1800, true); // then how the fence saves the zombie
+  return 3900;
+}
+// Page 2: on one board the hand taps two fences next to a 2 bolt (tick), then a third (one too many: cross).
+const RING = [[1, -1], [1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1]];
+function animBolts({ at, sfx, show }) {
+  at(0, () => {
+    const M = show(miniBoard({ cells: [[0, 0, 2], ...RING], zoom: 1.4, bare: true }));
+    const hand = lessonHand(M);
+    const tap = (t, k, n) => {
+      at(t, () => hand.tap());
+      at(t + 200, () => { M.set(0, k, 1, { bad: n >= 2 }); sfx('fence', n); }); // one fence too many turns pink
+    };
+    at(300, () => hand.to(M.mid(0, 0), true));
+    tap(700, 0, 0);
+    at(1150, () => hand.to(M.mid(0, 1)));
+    tap(1550, 1, 1);
+    at(2050, () => { lessonBadge(M, true); sfx('chime'); });
+    at(3100, () => { M.L.badges.innerHTML = ''; hand.to(M.mid(0, 2)); });
+    tap(3500, 2, 2);
+    at(3900, () => { hand.hide(); lessonBadge(M, false); sfxWrong(sfx); });
+  });
+  return 6000;
+}
+// Page 3: like the bolt page: the hand puts one fence next to a crossed-out bolt, it turns pink and it is wrong.
+function animZero({ at, sfx, show }) {
+  at(0, () => {
+    const M = show(miniBoard({ cells: [[0, 0, 0], ...RING], zoom: 1.4, bare: true }));
+    const hand = lessonHand(M);
+    at(300, () => hand.to(M.mid(0, 1), true));
+    at(700, () => hand.tap());
+    at(900, () => { M.set(0, 1, 1, { bad: true }); sfx('fence', 0); });
+    at(1150, () => { M.L.pips.querySelector('.clue').classList.add('over'); hand.hide(); });
+    at(1300, () => { lessonBadge(M, false); sfxWrong(sfx); });
+  });
+  return 3600;
+}
+
 const levelNeeds = L => ['goal', 'bolt'].concat(L.cells.some(c => c.clue === 0) ? ['zero'] : [], L.moving ? ['walk'] : []);
 const howSeen = () => store.get('howSeen', store.get('seenHow', false) ? HOW.map(h => h.key) : []);
 const howKnown = () => ['goal', 'bolt'].concat(howSeen());
-let howPage = 0, howPages = HOW, howThen = null;
+let howPage = 0, howPages = HOW, howThen = false;
 function showHow(page) {
   howPage = page;
-  const box = $('#howPic'); box.innerHTML = ''; box.appendChild(howPicture(howPages[page].pic));
-  $('#howText').textContent = howPages[page].text;
-  $('#howDots').innerHTML = howPages.length > 1 ? howPages.map((h, k) => '<i' + (k === page ? ' class="on"' : '') + '></i>').join('') : '';
-  $('#howNext').textContent = page < howPages.length - 1 ? 'Next' : howThen != null ? 'Let’s play!' : 'Got it';
+  const P = howPages[page], box = $('#howPic');
+  lessonStop(); box.innerHTML = '';
+  if (P.anim) lessonPlay(P, box); else box.appendChild(howPicture(P.pic));
+  $('#howText').textContent = P.text;
+  // one dot per page; tapping a dot goes to that page
+  $('#howDots').innerHTML = howPages.length > 1 ? howPages.map((h, k) => '<button data-k="' + k + '" aria-label="Page ' + (k + 1) + '"' + (k === page ? ' class="on" aria-current="step"' : '') + '><i></i></button>').join('') : '';
+  $('#howNext').textContent = page < howPages.length - 1 ? 'Next' : howThen ? 'Let’s play!' : 'Got it';
 }
-function openHow(keys, then) { howPages = HOW.filter(h => keys.includes(h.key)); howThen = then == null ? null : then; showHow(0); openOv('helpOv'); }
+// then = true when the pop-up opens at the start of a level: closing it starts that level's intro
+function openHow(keys, then) { howPages = HOW.filter(h => keys.includes(h.key)); howThen = !!then; showHow(0); openOv('helpOv'); }
 function markHowSeen() { const s = new Set(howSeen()); howPages.forEach(h => s.add(h.key)); store.set('howSeen', [...s]); }
 function howDone() {
-  markHowSeen();
-  if (howThen != null) { const i = howThen; howThen = null; closeOv(); loadLevel(i); } else backOv();
+  markHowSeen(); lessonStop();
+  const intro = howThen; howThen = false;
+  backOv();
+  if (intro && !overlayOpen()) levelIntro(300);
+}
+
+// Clear finished levels, stars, unlocks and the once-only lessons, and go back to level 1.
+function resetProgress() {
+  for (const k in progress) delete progress[k];
+  store.set('progress', progress);
+  store.set('taughtX', {}); store.set('seenHow', false); store.set('howSeen', []);
+  unlockAll = false; store.set('unlockAll', false);
+  syncToggles();
+  loadLevel(0);
 }
 
 /* ---------- lawn decoration: grass tufts and pebbles near the screen edges, never on the board ---------- */
@@ -1175,7 +1453,7 @@ function exportSnapshot() {
   };
 }
 function importSnapshot(o) {
-  if (!o || o.game !== 'save-the-zombies') throw new Error('not a Save the Zombies snapshot');
+  if (!o || o.game !== 'save-the-zombies') throw new Error('not a Save the Baby Zombies snapshot');
   const L = LV.find(l => l.id === o.level);
   if (!L) throw new Error('unknown level ' + o.level);
   if (L.bonus && !bonusOpen()) { unlockAll = true; store.set('unlockAll', true); }
@@ -1194,11 +1472,43 @@ function importSnapshot(o) {
 /* ================= wiring ================= */
 // One scale for everything: the play column is as wide as the window, or 72% of its height when the window is
 // wider than that (computer, phone held sideways). 1rem = 10 design pixels of the 390 x 844 phone layout.
+// Home page: the hill picture is redrawn with its sides pushed down, so the ground looks like the top of a small
+// round world. It is one fixed curve tied to the picture (like a planet): a wide screen sees more of it, so its
+// edges drop further; a tall phone sees only the gentle middle. Each character (not the flying doctor) moves down
+// with the ground under it.
+const HILL_ROUND = 0.22; // how round the world is (0 = flat, as drawn); the drop at a distance d from the middle is HILL_ROUND * d² / picture height
+function drawHomeHill() {
+  const cv = $('#homeHill'), img = document.querySelector('.home-bg img');
+  if (!cv || !img || !img.complete || !img.naturalWidth) return;
+  const W = cv.clientWidth, Hs = cv.clientHeight, dpr = Math.min(devicePixelRatio || 1, 3);
+  if (!W || !Hs) return;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(Hs * dpr);
+  const o = cv.getBoundingClientRect(), r = img.getBoundingClientRect(), x = cv.getContext('2d');
+  const k = HILL_ROUND / r.height, drop = px => k * (px - W / 2) ** 2;
+  x.setTransform(dpr, 0, 0, dpr, 0, 0);
+  x.fillStyle = '#2F2070'; x.fillRect(0, 0, W, Hs); // the picture's own top colour fills the sky above it
+  const step = 1 / dpr, kx = img.naturalWidth / r.width, left = r.left - o.left, top = r.top - o.top;
+  x.fillStyle = '#723354'; x.fillRect(0, top + r.height - 2, W, Hs); // and its soil colour fills any gap below it
+  for (let px = 0; px < W; px += step) // one thin column at a time, each pushed down by the bend at that spot
+    x.drawImage(img, (px - left) * kx, 0, step * kx, img.naturalHeight, px, top + drop(px + step / 2), step + .6, r.height);
+  cv.parentNode.classList.add('bent');
+  document.querySelectorAll('.home-cast > :not(.hd)').forEach(el => {
+    const b = el.getBoundingClientRect();
+    const cx = b.left + b.width / 2 - o.left;
+    el.style.translate = '0 ' + drop(cx).toFixed(1) + 'px';
+    // a shadow also turns to follow the slope of the ground there
+    if (el.classList.contains('hs')) el.style.setProperty('--tilt', (Math.atan(2 * k * (cx - W / 2)) * 180 / Math.PI).toFixed(2) + 'deg');
+  });
+}
 function fitUI() {
   const colW = Math.min(innerWidth, innerHeight * .72);
   const u = Math.min(colW / 390, innerHeight / 700);
   document.documentElement.style.fontSize = (u * 10).toFixed(2) + 'px';
+  const spread = Math.min(1, Math.max(0, (innerWidth / innerHeight - .6) / .8));
+  $('#titleOv').style.setProperty('--t', spread.toFixed(3));
   drawLawn();
+  drawHomeHill();
+  placeTip();
 }
 function firstOpenLevel() {
   const list = campaign();
@@ -1208,10 +1518,12 @@ function firstOpenLevel() {
 function wire() {
   document.querySelectorAll('i[data-ico]').forEach(i => { i.outerHTML = icon(i.dataset.ico); });
   document.querySelectorAll('img[data-art]').forEach(i => { i.src = ART[i.dataset.art]; });
+  const hillPic = document.querySelector('.home-bg img');
+  if (hillPic) hillPic.decode().then(drawHomeHill, () => {});
   setupInput();
   const on = (sel, fn) => { $(sel).onclick = () => { Sfx.unlock(); fn(); }; };
-  on('#modeFence', () => setMode('fence'));
-  on('#modeX', () => setMode('x'));
+  on('#modeFence', () => pickMode('fence'));
+  on('#modeX', () => pickMode('x'));
   on('#undoBtn', undo);
   on('#resetBtn', resetLevel);
   on('#hintBtn', hint);
@@ -1223,21 +1535,38 @@ function wire() {
   on('#pauseRestart', () => { Sfx.click(); startLevel(G.idx); });
   on('#pauseLevels', () => { Sfx.click(); renderLevelList(); openOv('levelsOv'); });
   on('#pauseHow', () => { Sfx.click(); openHow(howKnown()); });
+  on('#pauseHome', () => { Sfx.click(); closeOv(); openOv('titleOv'); }); // back to the home page; Play picks up from the first unfinished level
   // title screen
   on('#playGo', () => { Sfx.click(); startLevel(firstOpenLevel()); });
   on('#levelsGo', () => { Sfx.click(); renderLevelList(); openOv('levelsOv'); });
   on('#howGo', () => { Sfx.click(); openHow(howKnown()); });
   on('#settingsGo', () => { Sfx.click(); syncToggles(); openOv('settingsOv'); });
+  $('#howDots').onclick = e => { const d = e.target.closest('button[data-k]'); if (d && +d.dataset.k !== howPage) { Sfx.click(); showHow(+d.dataset.k); } };
   on('#howNext', () => { Sfx.click(); if (howPage < howPages.length - 1) showHow(howPage + 1); else howDone(); });
-  document.querySelectorAll('[data-back]').forEach(b => { b.onclick = () => { Sfx.click(); if (b.closest('#helpOv')) { markHowSeen(); howThen = null; } backOv(); }; });
+  document.querySelectorAll('[data-back]').forEach(b => { b.onclick = () => { Sfx.click(); if (b.closest('#helpOv')) howDone(); else backOv(); }; });
   // sound and music buttons (pause menu and settings). Music has nothing to play yet.
   document.querySelectorAll('[data-toggle="sound"]').forEach(b => { b.onclick = () => { Sfx.enabled = !Sfx.enabled; syncToggles(); if (Sfx.enabled) Sfx.click(); }; });
   document.querySelectorAll('[data-toggle="music"]').forEach(b => { b.onclick = () => { musicOn = !musicOn; store.set('music', musicOn); syncToggles(); Sfx.click(); }; });
   on('#optNums', () => { showNums = !showNums; store.set('nums', showNums); syncToggles(); Sfx.click(); });
-  on('#optUnlock', () => {
-    unlockAll = !unlockAll; store.set('unlockAll', unlockAll); syncToggles(); Sfx.click();
+  const setUnlockAll = on => {
+    unlockAll = on; store.set('unlockAll', unlockAll); syncToggles(); Sfx.click();
     if (G.level) { const k = campaign().indexOf(G.level); if (k < 0) loadLevel(0); else G.idx = k; }
-  });
+    if ($('#levelsOv').classList.contains('open')) renderLevelList();
+  };
+  on('#optUnlock', () => setUnlockAll(!unlockAll));
+  // Designer shortcut: hold I and Z together to unlock every level; do it again to lock them back.
+  const held = new Set();
+  document.addEventListener('keydown', e => {
+    const k = e.key.toLowerCase(); held.add(k);
+    if ((k === 'i' || k === 'z') && held.has('i') && held.has('z')) {
+      e.stopImmediatePropagation(); // not an undo
+      if (e.repeat) return;
+      setUnlockAll(!unlockAll);
+      flashNote(unlockAll ? 'All levels unlocked' : 'Levels locked again');
+    }
+  }, true);
+  document.addEventListener('keyup', e => held.delete(e.key.toLowerCase()), true);
+  window.addEventListener('blur', () => held.clear());
   on('#optDev', () => {
     const cur = G.level; devMode = !devMode; store.set('dev', devMode); syncToggles(); Sfx.click();
     if (cur) { const k = campaign().indexOf(cur); if (k < 0) loadLevel(0); else G.idx = k; renderDev(); }
@@ -1255,17 +1584,20 @@ function wire() {
       return;
     }
     disarm();
-    for (const k in progress) delete progress[k];
-    store.set('progress', progress);
-    store.set('taughtX', {}); store.set('seenHow', false); store.set('howSeen', []);
-    unlockAll = false; store.set('unlockAll', false);
-    syncToggles();
-    loadLevel(0);
+    resetProgress();
     toast('Progress reset. Back to level 1!');
   };
+  // title screen: the small clock-and-arrow button asks first in a pop-up
+  on('#resetGo', () => { Sfx.click(); $('#resetOv').classList.remove('done'); openOv('resetOv'); });
+  on('#resetYes', () => {
+    Sfx.click(); resetProgress();
+    $('#resetOv').classList.add('done');
+    setTimeout(() => { if (ovStack[ovStack.length - 1] === 'resetOv') backOv(); }, 1300);
+  });
   // between levels
   on('#replayBtn', () => { Sfx.click(); startLevel(G.idx); });
-  on('#winMenuBtn', () => { Sfx.click(); closeOv(); openOv('titleOv'); });
+  // Levels on the win screen: pick any level; closing the list goes to the home page
+  on('#winLevelsBtn', () => { Sfx.click(); closeOv(); openOv('titleOv'); renderLevelList(); openOv('levelsOv'); });
   on('#nextBtn', () => {
     Sfx.click();
     const list = campaign();
@@ -1277,7 +1609,7 @@ function wire() {
     const k = e.key.toLowerCase();
     if (overlayOpen()) {
       const top = ovStack[ovStack.length - 1];
-      if (k === 'escape') { if (top === 'pauseOv') closeOv(); else if (ovStack.length > 1 && top !== 'winOv') { if (top === 'helpOv') { markHowSeen(); howThen = null; } backOv(); } }
+      if (k === 'escape') { if (top === 'pauseOv') closeOv(); else if (ovStack.length > 1 && top !== 'winOv') { if (top === 'helpOv') howDone(); else backOv(); } }
       else if (k === 'tab') {
         const items = [...document.querySelectorAll('.overlay.open button:not(:disabled)')].filter(b => b.offsetParent);
         if (!items.length) return;
@@ -1289,12 +1621,12 @@ function wire() {
     if (e.target.tagName === 'INPUT') return;
     if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); undo(); }
     else if (k === 'z' || k === 'u') undo();
-    else if (k === 'x') setMode(G.mode === 'x' ? 'fence' : 'x');
+    else if (k === 'x') pickMode(G.mode === 'x' ? 'fence' : 'x');
     else if (k === 'h') hint();
     else if (k === 'escape') $('#menuBtn').click();
     else if (k === '`') { devMode = !devMode; store.set('dev', devMode); syncToggles(); renderDev(); }
   });
-  drawHand(document.querySelector('.nudge-hand .hand-move'));
+  drawHand(document.querySelector('.nudge-hand .hand-move'), 0);
   syncToggles();
   fitUI(); window.addEventListener('resize', fitUI);
   requestAnimationFrame(tick);

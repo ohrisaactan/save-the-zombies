@@ -1,7 +1,7 @@
 {
-  "name": "save-the-zombies",
+  "name": "save-the-baby-zombies",
   "private": true,
-  "description": "Developer tools for Save the Zombies! The game itself has no dependencies; these are only for testing.",
+  "description": "Developer tools for Save the Baby Zombies! The game itself has no dependencies; these are only for testing.",
   "scripts": {
     "build": "node tools/build.js",
     "validate": "node tools/validate.js --md VALIDATION.md",

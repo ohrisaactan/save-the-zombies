@@ -1,4 +1,4 @@
-/* Save the Zombies! — core engine.
+/* Save the Baby Zombies! — core engine.
  * Pure logic, no DOM. Shared by the game page and the Node validation tools.
  * Pointy-top hexes, axial coordinates (q, r).
  * Edge numbering per GDD: 0 upper-right, 1 right, 2 lower-right, 3 lower-left, 4 left, 5 upper-left.

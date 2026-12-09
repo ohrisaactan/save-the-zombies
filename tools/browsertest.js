@@ -1,5 +1,5 @@
 // Cross-browser play test: node tools/browsertest.js [firefox] [webkit] [iphone]
-// Plays the built game (Save_the_Zombies.html) in Firefox and in WebKit, the engine Safari is built on,
+// Plays the built game (Save_the_Baby_Zombies.html) in Firefox and in WebKit, the engine Safari is built on,
 // once at desktop size and once pretending to be an iPhone with a touch screen.
 // One-time setup:  npm install   then   node tools/browsertest.js --install
 // Screenshots land in browser-test-shots/. Exit code is 1 if any check fails.
@@ -109,13 +109,15 @@ async function runTarget(key) {
   await check('An X mark is free: it is not a fence and nobody moves', async () => {
     await press('#modeX');
     await tapAt(await edgeMid(solution[0]));
-    await page.waitForFunction(e => G.st[e] === 2, solution[0], { timeout: 3000 });
+    // this step has failed now and then (2026-12-09) without a known cause: on failure, print what the game was doing
+    try { await page.waitForFunction(e => G.st[e] === 2, solution[0], { timeout: 3000 }); }
+    catch (err) { throw new Error(err.message.split('\n')[0] + ' STATE ' + JSON.stringify(await page.evaluate(e => ({ edge: G.st[e], mode: G.mode, moves: G.moves, talking: document.getElementById('talk').classList.contains('talking'), guide: G.guide, hint: G.hintTarget, overlays: [...document.querySelectorAll('.overlay.open')].map(o => o.id) }), solution[0]))); }
     expect(await page.evaluate(() => G.moves) === 2, 'an X mark was counted as a move'); // 1 fence + 1 undo so far
     await press('#modeFence');
     await tapAt(await edgeMid(solution[0])); // a tap in fence mode removes the X
     await page.waitForFunction(e => G.st[e] === 0, solution[0], { timeout: 3000 });
   });
-  await check('A closed but wrong fence says "Not quite" and stays', async () => {
+  await check('A closed but wrong fence shows what is wrong and stays', async () => {
     const wrong = await page.evaluate(() => { const c = G.board.cells.find(x => G.actors.some(a => a.type === 'robot' && a.cell === x.i)); return c.edges.slice(); });
     for (const e of wrong) { await tapAt(await edgeMid(e)); await page.waitForFunction(i => G.st[i] === 1, e, { timeout: 3000 }); }
     await page.waitForFunction(() => document.querySelector('#tip.show.mistake'), null, { timeout: 5000 });

@@ -1,4 +1,4 @@
-/* Save the Zombies! — level data.
+/* Save the Baby Zombies! — level data.
  * cells: [{q,r,clue|null}] in axial coordinates; actors reference cell indices.
  * actors: {id, type:'zombie'|'robot', startCell, route:[cells], mode:'static'|'pingpong'|'loop'}
  * Walking is turn-based: walkers take one turn for every fence the player places or removes (see Engine.moverNext).
@@ -42,7 +42,7 @@
     {
       id: 'T3', name: 'Power Up', difficulty: 'Tutorial', tutorial: true,
       teach: 'Energy tiles inside the fence',
-      tips: ['Every bolt needs one fence. Use them all!'],
+      tips: ['The number of bolts shows how many fences a tile needs. Use them all!'],
       cells: custom([[-1, 0, 1], [0, 0], [1, 0, 5], [0, 1]]),
       actors: [still('z1', 'zombie', 1), still('r1', 'robot', 3)],
       rules: TUTORIAL_RULES,
