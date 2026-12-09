@@ -10,6 +10,9 @@
   --xmark:#FFC2B6; --no:#FF8A7A; --cream:#FFF6E3;
   --font:'Fredoka', ui-rounded, "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif;
   --col:min(100vw, 72vh);
+  /* the edge of the round buttons and the Fence / X switch: one solid lavender side under the face, nothing else */
+  --btn-edge:0 .35rem 0 #A89ED6;
+  --btn-edge-down:0 .09rem 0 #A89ED6;
 }
 @supports (height:100dvh){ :root{--col:min(100vw, 72dvh)} }
 *{box-sizing:border-box}
@@ -27,17 +30,17 @@ button:focus-visible,input:focus-visible{outline:.3rem solid #fff;outline-offset
 .cartoon{color:#fff;font-weight:700;-webkit-text-stroke:.75rem var(--plum);paint-order:stroke fill;text-shadow:0 .35rem 0 var(--plum);letter-spacing:.02em;line-height:1.1}
 #lvl{position:absolute;left:2.2rem;top:calc(2.8rem + env(safe-area-inset-top));font-size:2.8rem;-webkit-text-stroke-width:.6rem;white-space:nowrap}
 #topbtns{position:absolute;right:1.6rem;top:calc(2rem + env(safe-area-inset-top));display:flex;gap:.8rem}
-.rbtn{width:4rem;height:4rem;border-radius:50%;background:#fff;color:var(--icon);display:grid;place-items:center;box-shadow:0 .2rem 0 rgba(18,14,46,.35);flex:none;position:relative}
+.rbtn{width:4rem;height:4rem;border-radius:50%;background:#fff;color:var(--icon);display:grid;place-items:center;box-shadow:var(--btn-edge);flex:none;position:relative}
 .rbtn svg{width:58%;height:58%}
 #hintBtn > svg:first-child{width:66%;height:66%}
 .rbtn.lg{width:5rem;height:5rem}
-.rbtn:active{transform:translateY(.2rem);box-shadow:none}
+.rbtn:active{transform:translateY(.26rem);box-shadow:var(--btn-edge-down)}
 .rbtn.off{color:#B9B0C6}
 .rbtn.off::after{content:"";position:absolute;left:18%;right:18%;top:50%;height:.32rem;margin-top:-.16rem;border-radius:1rem;background:var(--icon);transform:rotate(-45deg);box-shadow:0 0 0 .18rem #fff}
 #undoBtn{position:absolute;left:2.3rem;bottom:calc(2.9rem + env(safe-area-inset-bottom))}
 #hintBtn{position:absolute;right:2.3rem;bottom:calc(2.9rem + env(safe-area-inset-bottom))}
 /* fence / X switch */
-#mode{position:absolute;left:50%;bottom:calc(2.9rem + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:.4rem;padding:.4rem;border-radius:3rem;background:#fff;box-shadow:0 .2rem 0 rgba(18,14,46,.35);z-index:6}
+#mode{position:absolute;left:50%;bottom:calc(2.9rem + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:.4rem;padding:.4rem;border-radius:3rem;background:#fff;box-shadow:var(--btn-edge);z-index:6}
 #mode{transition:opacity .15s}
 /* the switch steps aside while Dr. Brainstein is up, so it never covers his face */
 #talk.talking~#mode{opacity:0;pointer-events:none}
@@ -72,7 +75,8 @@ button:focus-visible,input:focus-visible{outline:.3rem solid #fff;outline-offset
 @keyframes handIn{from{opacity:0}}
 .tap-ring{fill:none;stroke:#fff;stroke-width:3;opacity:0;transform-box:fill-box;transform-origin:center;animation:tapRing 1.3s ease-out infinite}
 @keyframes tapRing{0%,44%{opacity:0;transform:scale(.3)}50%{opacity:.95;transform:scale(.5)}85%,100%{opacity:0;transform:scale(1.7)}}
-@keyframes nudgePulse{50%{box-shadow:0 .2rem 0 rgba(18,14,46,.35),0 0 0 .7rem rgba(127,219,255,.55),0 0 2.6rem .9rem rgba(127,219,255,.55);transform:scale(1.08)}}
+/* the glow is moved down by half the edge and grown by the same, so it wraps the face and its lavender side together */
+@keyframes nudgePulse{50%{box-shadow:var(--btn-edge),0 .175rem 0 .875rem rgba(127,219,255,.55),0 .175rem 2.6rem 1.075rem rgba(127,219,255,.55);transform:scale(1.08)}}
 
 /* ---------- tip card (hints, tips, wrong fence) ---------- */
 /* the tip card sits in the space between the top buttons and the board (placeTip puts it in the middle) */
@@ -84,7 +88,8 @@ button:focus-visible,input:focus-visible{outline:.3rem solid #fff;outline-offset
 #tip .ticon{width:3rem;height:3rem;flex:none;border-radius:50%;display:grid;place-items:center;background:#EDE9FB;color:var(--icon)}
 #tip .ticon svg{width:68%;height:68%}
 #tip.hint .ticon{background:var(--yellow);color:var(--plum)}
-#tip.mistake{border-style:dashed}
+/* a mistake card has a solid red outline, the same red as its ! icon */
+#tip.mistake{border-color:var(--no)}
 #tip.mistake .ticon{background:var(--no);color:var(--plum)}
 #tiptext{flex:1;font-size:1.45rem;line-height:1.3;font-weight:500;min-width:0}
 #tiptext b{font-weight:700}
@@ -116,7 +121,11 @@ button:focus-visible,input:focus-visible{outline:.3rem solid #fff;outline-offset
 .lit{opacity:0;transition:opacity .5s;pointer-events:none}
 .won .lit.inside{opacity:.9}
 .tuft{fill:none;stroke:var(--tuft);stroke-width:1.5;stroke-linecap:round;transition:stroke .5s}
-.route-dot{fill:var(--cream);opacity:.22}
+/* the gray track a walker follows, painted on the ground */
+.track{opacity:.75}
+.track-o{fill:none;stroke:#0B3841;stroke-width:8.5;stroke-linecap:round;stroke-linejoin:round;opacity:.55}
+.track-i{fill:none;stroke:#A7B6B8;stroke-width:4.5;stroke-linecap:round;stroke-linejoin:round}
+.track-stop{fill:#A7B6B8;stroke:#0B3841;stroke-width:1.6;stroke-opacity:.55}
 .edge .hit{stroke:transparent;stroke-width:1}
 .edge .xmark{opacity:0;transition:opacity .12s}
 .edge .xmark .xo{stroke:var(--ink);stroke-width:6;stroke-linecap:round}
@@ -183,7 +192,7 @@ button:focus-visible,input:focus-visible{outline:.3rem solid #fff;outline-offset
 .num{font-size:10px;font-weight:700;fill:#fff;stroke:var(--ink);stroke-width:2.4;paint-order:stroke fill;opacity:0;font-family:var(--font)}
 .show-nums .num{opacity:1}
 /* characters */
-.actor .shadow{fill:var(--plum);opacity:.25}
+.actor .shadow,.shadows .shadow{fill:var(--plum);opacity:.25}
 .actor .bob{animation:bob 2.2s ease-in-out infinite;transform-box:fill-box;transform-origin:50% 100%}
 .actor.robot .bob{animation:robo 1.6s steps(2) infinite}
 @keyframes bob{0%,100%{transform:translateY(0) scale(1,1)}50%{transform:translateY(-2px) scale(.98,1.02)}}
@@ -194,13 +203,19 @@ button:focus-visible,input:focus-visible{outline:.3rem solid #fff;outline-offset
 @keyframes dizzy{from{transform:rotate(-10deg)}to{transform:rotate(10deg)}}
 .actor .face{transition:transform .18s;transform-box:fill-box;transform-origin:center}
 .actor.flip .face{transform:scaleX(-1)}
+/* the robot's alarm marks mirror with its face (the origin is the middle of the face, 130% across the marks) */
+.actor.flip .alarm{transform:scaleX(-1);transform-box:fill-box;transform-origin:130.4% 50%}
+/* win scene: a robot touching the fence shakes with the shock, then stays burnt gray with its alarm dead */
+.actor.shocked .bob{animation:zapShake .09s linear infinite}
+@keyframes zapShake{0%{transform:translate(-1.5px,.5px)}50%{transform:translate(1.5px,-.5px)}100%{transform:translate(-1.5px,.5px)}}
+.actor.burnt .alarm{display:none}
 /* walker arrows */
 .warrow .ao{fill:var(--cream);stroke:var(--ink);stroke-width:2.2;stroke-linejoin:round;paint-order:stroke fill}
-.warrow .ring-o{fill:none;stroke:var(--ink);stroke-width:4.4;stroke-dasharray:4.2 3.6;stroke-linecap:round}
-.warrow .ring-i{fill:none;stroke:var(--cream);stroke-width:2;stroke-dasharray:4.2 3.6;stroke-linecap:round}
 .warrow .turn-o{fill:none;stroke:var(--ink);stroke-width:6.4;stroke-linecap:round;stroke-linejoin:round}
 .warrow .turn-i{fill:none;stroke:var(--cream);stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round}
 .won .warrow{opacity:0}
+.warrow.appear{animation:arrowIn .18s ease-out}
+@keyframes arrowIn{from{opacity:0}to{opacity:1}}
 /* hints */
 .hint-line{stroke:var(--yellow);stroke-width:17;stroke-linecap:round;opacity:.6;animation:pulse .6s ease-in-out infinite alternate}
 .hint-line.wrong{stroke:var(--no);stroke-dasharray:1 22}
@@ -210,7 +225,7 @@ button:focus-visible,input:focus-visible{outline:.3rem solid #fff;outline-offset
 .hint-x.support{stroke-width:2.2;opacity:.6;stroke-dasharray:2 2.5}
 .hint-ring{fill:none;stroke:var(--yellow);stroke-width:3;stroke-dasharray:5 5}
 .sol-line{stroke:#ff3fd2;stroke-width:3;stroke-dasharray:3 4;opacity:.75;stroke-linecap:round}
-.fx,.actors,.hints,.pips,.deco,.arrows,.glows,.outs,.cores,.runs{pointer-events:none}
+.fx,.actors,.shadows,.hints,.pips,.deco,.arrows,.glows,.outs,.cores,.runs{pointer-events:none}
 
 /* ---------- menus and in-between screens: purple ---------- */
 .overlay{visibility:hidden;position:fixed;inset:0;z-index:20;background:radial-gradient(ellipse 85% 62% at 50% 45%, #3A3478 0%, #2D2861 50%, #211D4A 100%);opacity:0;pointer-events:none;transition:opacity .2s,visibility 0s .3s;overflow:hidden}
@@ -336,10 +351,13 @@ button:focus-visible,input:focus-visible{outline:.3rem solid #fff;outline-offset
 @keyframes lheart{0%{opacity:0;transform:translateY(4px) scale(.6)}20%{opacity:1}100%{opacity:0;transform:translateY(-26px) scale(1.5)}}
 .ltear{fill:#8FD3FF;stroke:var(--ink);stroke-width:1;opacity:0;animation:ltear .9s ease-in infinite}
 @keyframes ltear{0%{opacity:0;transform:translateY(0)}20%{opacity:1}100%{opacity:0;transform:translateY(16px)}}
-.actor.sad .face{filter:saturate(.55) brightness(.85)}
+/* the zombie has its own crying picture, so only a robot is dimmed when sad */
+.actor.robot.sad .face{filter:saturate(.55) brightness(.85)}
 .actor.sad .bob{animation:shake .5s infinite}
 .lzap{fill:#fff;stroke:#BDEBFF;stroke-width:3;transform-box:fill-box;transform-origin:center;animation:lzap .45s ease-out forwards}
 @keyframes lzap{from{transform:scale(.3);opacity:1}to{transform:scale(1.6) rotate(30deg);opacity:0}}
+.lsmoke{fill:#8B8B95;opacity:0;transform-box:fill-box;transform-origin:center;animation:lsmoke 1.1s ease-out forwards}
+@keyframes lsmoke{0%{opacity:.75;transform:translateY(0) scale(.6)}100%{opacity:0;transform:translateY(-22px) scale(1.7)}}
 .dots{display:flex;gap:.2rem;align-items:center;height:1.4rem}
 .dots button{width:3.2rem;height:3.2rem;display:grid;place-items:center;margin:-.9rem 0} /* big enough to tap */
 .dots i{width:.8rem;height:.8rem;border-radius:50%;background:#6E66B4;transition:background .15s}
@@ -352,10 +370,45 @@ button:focus-visible,input:focus-visible{outline:.3rem solid #fff;outline-offset
 #winOv .inner{gap:1.4rem}
 #winOv .inner>*{opacity:0}
 #winOv.open .inner>*{animation:popIn .4s cubic-bezier(.3,1.6,.5,1) both}
-#winOv.open #winTitle{animation-delay:.45s}
+/* the title hops in letter by letter */
+#winOv.open #winTitle{animation:none;opacity:1}
+#winTitle span{display:inline-block}
+#winOv.open #winTitle span{animation:letterHop .5s cubic-bezier(.3,1.7,.5,1) both}
+@keyframes letterHop{from{opacity:0;transform:translateY(-2.4rem) scale(.3)}to{opacity:1;transform:none}}
 #winOv.open #winOf{animation-delay:.55s}
 #winOv.open #winNote{animation-delay:.6s}
-#winOv.open .stars{animation-delay:.7s}
+/* stars land one at a time: earned ones slam in big and spinning, missed ones just fade in */
+#winOv.open .stars{animation:none;opacity:1}
+#winOv.open .stars svg{animation:starFade .4s ease-out both}
+#winOv.open .stars svg.on{animation:starSlam .5s cubic-bezier(.3,1.5,.5,1) both}
+#winOv.open .stars svg:nth-child(1){animation-delay:.95s}
+#winOv.open .stars svg:nth-child(2){animation-delay:1.3s}
+#winOv.open .stars svg:nth-child(3){animation-delay:1.65s}
+@keyframes starSlam{0%{opacity:0;transform:scale(2) rotate(-90deg)}60%{opacity:1}100%{opacity:1;transform:none}}
+@keyframes starFade{from{opacity:0;transform:scale(.5)}to{opacity:1;transform:none}}
+.stars.thud{animation:thud .25s ease-out!important}
+@keyframes thud{30%{transform:translateY(.5rem) scale(1.04)}}
+/* confetti, sparkles and hearts on the win screen */
+.winfx{position:absolute;inset:0;pointer-events:none;z-index:0;overflow:hidden}
+.winfx.front{z-index:3}
+/* nothing on the win screen may spill past the sides (that makes a scroll bar appear) */
+#winOv .inner{z-index:1;overflow-x:hidden}
+.winfx i{position:absolute;display:block}
+.winfx .confetti{width:.9rem;height:1.4rem;border-radius:.2rem}
+.winfx .confetti.shot{animation:confShot 2.2s cubic-bezier(.15,.7,.4,1) both}
+@keyframes confShot{0%{transform:translate(0,0) rotate(0)}45%{transform:translate(var(--dx),var(--dy)) rotate(calc(var(--rot) * .5));opacity:1}100%{transform:translate(calc(var(--dx) * 1.15),calc(var(--dy) + var(--fall))) rotate(var(--rot));opacity:0}}
+.winfx .confetti.rain{animation:confRain 3.4s linear both}
+@keyframes confRain{0%{transform:translate(0,0) rotate(0);opacity:1}25%{transform:translate(calc(var(--dx) * .5),calc(var(--fall) * .25)) rotate(calc(var(--rot) * .25))}50%{transform:translate(calc(var(--dx) * -.3),calc(var(--fall) * .5)) rotate(calc(var(--rot) * .5))}85%{opacity:1}100%{transform:translate(var(--dx),var(--fall)) rotate(var(--rot));opacity:0}}
+.winfx .wspark{width:1rem;height:1rem;margin:-.5rem 0 0 -.5rem;border-radius:50%;box-shadow:0 0 .8rem currentColor;animation:wspark .6s ease-out both}
+@keyframes wspark{from{transform:translate(0,0) scale(1.3);opacity:1}to{transform:translate(var(--dx),var(--dy)) scale(.2);opacity:0}}
+.winfx .wheart{width:2.2rem;height:2rem;margin-left:-1.1rem;animation:wheart 1.8s ease-out both}
+.winfx .wheart::before{content:"\2665";position:absolute;inset:0;font-size:2.4rem;line-height:2rem;text-align:center;color:inherit;-webkit-text-stroke:.15rem var(--plum);paint-order:stroke fill}
+@keyframes wheart{0%{transform:translate(0,0) scale(.3);opacity:0}15%{opacity:1;transform:translate(calc(var(--dx) * .2),-2rem) scale(1)}100%{transform:translate(var(--dx),-14rem) scale(.8);opacity:0}}
+/* the board on a win: a bright flash and a shock ring rolling out */
+#board.flash .tiles{animation:boardFlash .6s ease-out}
+@keyframes boardFlash{15%{filter:brightness(1.9) saturate(1.3)}}
+#board .shock{fill:none;stroke:#C9F4FF;vector-effect:non-scaling-stroke;transform-box:fill-box;transform-origin:center;animation:shock .8s ease-out forwards}
+@keyframes shock{from{transform:scale(.3);opacity:.95}to{transform:scale(16);opacity:0}}
 #winOv.open .hero{animation:zoomIn .55s cubic-bezier(.3,1.7,.5,1) .85s both}
 #winOv.open .stats{animation:slideUp .4s ease-out 1.35s both}
 #winOv.open .rrow{animation:none;opacity:1}
@@ -379,7 +432,18 @@ button:focus-visible,input:focus-visible{outline:.3rem solid #fff;outline-offset
 .hero img{position:relative;width:17rem;height:auto;z-index:1}
 /* under the zombie's feet (they sit left of the picture's middle, from 15% to 70% of its width) */
 .hero .gshadow{position:absolute;left:50%;bottom:2.3rem;width:11rem;height:2rem;margin-left:-6.7rem;border-radius:50%;background:#1B1740;opacity:.7}
-.hero .spark{position:absolute;width:2rem;height:2rem;fill:var(--yellow);animation:twinkle 1.1s ease-in-out infinite alternate}
+/* white sparkles around the zombie (the stars above are yellow), twinkling big and small */
+.hero .spark{position:absolute;width:2.6rem;height:2.6rem;fill:#fff;z-index:2;filter:drop-shadow(0 0 .5rem rgba(255,255,255,.85));animation:sparkTwinkle 1.2s ease-in-out infinite alternate}
+@keyframes sparkTwinkle{from{transform:scale(.35) rotate(-20deg);opacity:.45}to{transform:scale(1.2) rotate(20deg);opacity:1}}
+/* slowly turning light rays behind the zombie */
+.hero .rays{position:absolute;inset:-12%;border-radius:50%;background:repeating-conic-gradient(rgba(255,255,255,.13) 0 9deg,transparent 9deg 22.5deg);-webkit-mask:radial-gradient(circle,#000 25%,transparent 68%);mask:radial-gradient(circle,#000 25%,transparent 68%);animation:spin 14s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+/* the zombie bounces with a squash and stretch, and its shadow shrinks as it goes up */
+.hero img{transform-origin:50% 100%}
+#winOv.open .hero img{animation:squash .62s ease-in-out 1.3s infinite alternate}
+@keyframes squash{from{transform:translateY(0) scale(1.045,.955)}to{transform:translateY(-4%) scale(.975,1.03)}}
+#winOv.open .hero .gshadow{animation:squashShade .62s ease-in-out 1.3s infinite alternate}
+@keyframes squashShade{from{transform:scale(1.03)}to{transform:scale(.88);opacity:.55}}
 .stats{display:flex;justify-content:space-around;width:30rem;font-size:2rem;color:#E4DEFF}
 .stats div{display:flex;align-items:center;gap:.7rem}
 .stats svg{width:2.6rem;height:2.6rem;color:#9F96D2}

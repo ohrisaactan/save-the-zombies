@@ -1,6 +1,6 @@
 // Minimal static server for local playtesting: node tools/serve.js [port]
 const http = require('http'), fs = require('fs'), path = require('path');
-const root = path.join(__dirname, '..'), port = +process.argv[2] || 8765;
+const root = path.join(__dirname, '..'), port = +process.env.PORT || +process.argv[2] || 8765; // the preview tool may pick a free port through PORT
 http.createServer((req, res) => {
   const p = decodeURIComponent(req.url.split('?')[0]);
   const f = path.join(root, p === '/' ? 'Save_the_Baby_Zombies.html' : p);

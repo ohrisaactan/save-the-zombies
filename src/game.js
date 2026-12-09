@@ -107,7 +107,20 @@ const Sfx = (() => {
     step() { tone(620, .035, { vol: .025 }); },
     giggle() { [0, .09, .18, .27, .36].forEach((t, i) => tone(950 + i * 110, .08, { vol: .07, at: t, slide: 1.35 })); },
     laugh() { [0, .2, .4].forEach((t, i) => { tone(230 - i * 22, .17, { type: 'square', vol: .045, at: t, slide: .7 }); tone(345 - i * 30, .17, { type: 'triangle', vol: .05, at: t, slide: .75 }); }); },
-    win() { [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, .32, { type: 'triangle', vol: .15, at: i * .11 })); tone(1568, .6, { vol: .07, at: .5 }); tone(2093, .7, { vol: .05, at: .62 }); noise(.4, { vol: .035, freq: 7000, at: .45 }); },
+    // the victory fanfare: a quick run up, then a big held chord with a cymbal
+    win() {
+      [[392, 0], [523.25, .1], [659.25, .2], [783.99, .3]].forEach(([f, t]) => { tone(f, .14, { type: 'triangle', vol: .15, at: t }); tone(f / 2, .14, { type: 'square', vol: .025, at: t }); });
+      [523.25, 659.25, 783.99, 1046.5].forEach(f => { tone(f, 1.1, { type: 'triangle', vol: .11, at: .42 }); tone(f * 1.003, 1.1, { type: 'sawtooth', vol: .012, at: .42 }); });
+      tone(130.8, .9, { type: 'triangle', vol: .16, at: .42 });
+      noise(1.1, { vol: .05, freq: 8000, q: .5, at: .42 });
+      [1568, 2093, 2637].forEach((f, i) => tone(f, .35, { vol: .04, at: .6 + i * .09 }));
+    },
+    // robots get zapped by the finished fence
+    zap() { [0, .05, .11, .18].forEach(t => noise(.05, { vol: .09, freq: 4200 + Math.random() * 2000, q: 3, at: t })); tone(900, .3, { type: 'square', vol: .035, slide: .2 }); },
+    // the big flash when the whole fence lights up
+    boom() { tone(80, .5, { type: 'sine', vol: .25, slide: .5 }); noise(.45, { vol: .09, freq: 900, q: .6 }); noise(.7, { vol: .04, freq: 7000, q: .5, at: .05 }); },
+    // confetti popping out
+    pop() { noise(.09, { vol: .12, freq: 2200, q: .8 }); tone(520, .1, { vol: .06, slide: 2.2 }); [.12, .2, .27, .35].forEach(t => noise(.04, { vol: .03, freq: 6000 + Math.random() * 3000, q: 4, at: t })); },
     hint() { tone(740, .12, { vol: .09 }); tone(988, .2, { vol: .07, at: .08 }); },
     click() { tone(540, .04, { vol: .05 }); },
     turn() { tone(480, .05, { vol: .03, slide: 1.4 }); },
@@ -115,7 +128,10 @@ const Sfx = (() => {
     whoosh() { noise(.2, { vol: .07, freq: 1100, q: .8 }); tone(170, .22, { type: 'triangle', vol: .05, slide: 3.2 }); },
     blab() { tone(620 + Math.random() * 520, .05, { type: 'square', vol: .028, slide: .8 + Math.random() * .6 }); },
     drop() { tone(150, .2, { vol: .16, slide: .45 }); noise(.12, { vol: .05, freq: 500, q: .7, at: .16 }); },
-    star(i) { tone([783.99, 987.77, 1318.5][i] || 1318.5, .3, { type: 'triangle', vol: .13 }); tone(([783.99, 987.77, 1318.5][i] || 1318.5) * 2, .2, { vol: .04 }); },
+    // each earned star lands with a thump and a higher ding than the last
+    star(i) { const f = [783.99, 987.77, 1318.5][i] || 1318.5; tone(f, .45, { type: 'triangle', vol: .15 }); tone(f * 2, .3, { vol: .05, at: .02 }); tone(f * 1.5, .5, { vol: .035, at: .07 }); tone(110, .16, { vol: .18, slide: .5 }); noise(.25, { vol: .035, freq: 9000, q: 1, at: .04 }); },
+    // the stats ticking up
+    tick() { tone(1400, .025, { vol: .02 }); },
   };
 })();
 /* ================= game state ================= */
@@ -144,18 +160,18 @@ const levelLabel = L => (L.bonus ? 'Bonus level' : 'Level ' + (campaign().indexO
 /* ================= level loading ================= */
 // Dr. Brainstein's line at the start of each level, in campaign order: he is chasing the baby zombies with his robots.
 const TAUNTS = {
-  T1: 'Robot! Catch that baby zombie!',            // 1 Fence Them In
-  T3: 'Get back here, little zombie!',             // 2 Power Up
-  T4: 'Two of them now? Grab them both!',          // 3 No Power Here
-  R1: 'More robots! Surround those babies!',       // 4 First Rescue
-  C1: 'You can’t run from me this time!',          // 5 Mind the Corners
-  L2: 'No fence can save you now! Mwahaha!',       // 6 Zero Power
-  L3: 'This time I’ll catch you for sure!',        // 7 Power Grid
-  M1: 'A wandering one! What an easy catch!',      // 8 Little Wanderer
-  L4: 'My patrol bot never sleeps. Mwahaha!',      // 9 Patrol Panic
-  M2: 'Robots, march! Find those zombies!',        // 10 Robot Parade
-  M3: 'Everybody out! Catch them ALL!',            // 11 Rush Hour
-  X61: 'You found my lair? You’ll never escape!',  // bonus: Brainstein's Lair
+  T1: 'Robot! Catch that baby zombie! Mwahaha!',            // 1 Fence Them In
+  T3: 'I’ll lock you in my lab, little zombie! Mwahaha!',             // 2 Power Up
+  T4: 'Two of them? Grab them both! Mwahaha!',          // 3 No Power Here
+  R1: 'More robots! Surround those babies! Mwahaha!',       // 4 First Rescue
+  C1: 'You can’t run from me this time! Mwahaha!',          // 5 Mind the Corners
+  L2: 'You’ve got nowhere to hide this time! Mwahaha!',       // 6 Zero Power
+  L3: 'This time I’ll get you for sure! Mwahaha!',        // 7 Power Grid
+  M1: 'A wandering one! What an easy catch! Mwahaha!',      // 8 Little Wanderer
+  L4: 'My patrol bot never sleeps! Mwahaha!',      // 9 Patrol Panic
+  M2: 'Robots, march! Find those zombies! Mwahaha!',        // 10 Robot Parade
+  M3: 'Everybody out! Catch them ALL! Mwahaha!',            // 11 Rush Hour
+  X61: 'You found my lair? You’ll never escape! Mwahaha!',  // bonus: Brainstein's Lair
 };
 function loadLevel(i) {
   const list = campaign();
@@ -245,6 +261,12 @@ function addDefs(svg, id, box) {
   el('stop', { offset: '0', 'stop-color': '#2BA8FF', 'stop-opacity': '.95' }, glow);
   el('stop', { offset: '.55', 'stop-color': '#2BA8FF', 'stop-opacity': '.45' }, glow);
   el('stop', { offset: '1', 'stop-color': '#2BA8FF', 'stop-opacity': '0' }, glow);
+  // a robot that touched the solved fence: the electric flash, then burnt gray
+  el('feColorMatrix', { type: 'matrix', values: '.45 0 0 0 .55  0 .45 0 0 .62  0 0 .45 0 .7  0 0 0 1 0' }, el('filter', { id: id + 'zapf' }, d));
+  // burnt: gray at about 25% brightness for the light parts and pure black for the outlines (worked out in sRGB,
+  // so the numbers mean what they look like)
+  el('feColorMatrix', { type: 'matrix', values: '.068 .229 .023 0 -.02  .068 .229 .023 0 -.02  .07 .235 .025 0 -.01  0 0 0 1 0' },
+    el('filter', { id: id + 'burnt', 'color-interpolation-filters': 'sRGB' }, d));
 }
 function drawTuft(parent, c) {
   const h = (c.q * 73856093 ^ c.r * 19349663) >>> 0;
@@ -297,19 +319,31 @@ function drawX(parent, mx, my) {
   }
   return g;
 }
-// cream arrow on the edge a walker will cross next, plus a dashed ring on the tile it steps onto
+// cream arrow on the edge a walker will cross next (drawn over the characters so it is never hidden)
 function drawArrow(parent, A, B) {
   const d = Math.hypot(B.x - A.x, B.y - A.y), ux = (B.x - A.x) / d, uy = (B.y - A.y) / d;
   const mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2, ang = Math.atan2(uy, ux) * 180 / Math.PI;
   const g = el('g', { class: 'warrow' }, parent);
-  for (const cls of ['ring-o', 'ring-i']) el('circle', { cx: (mx + ux * 19).toFixed(1), cy: (my + uy * 19).toFixed(1), r: 6.5, class: cls }, g);
   el('path', { d: 'M-8,-3.6 L0,-3.6 L0,-8.4 L9.5,0 L0,8.4 L0,3.6 L-8,3.6 Z', class: 'ao', transform: `translate(${mx.toFixed(1)} ${my.toFixed(1)}) rotate(${ang.toFixed(1)})` }, g);
   return g;
 }
-// "turning around" mark above a walker that will spend its next turn turning on the spot
-function drawTurn(parent, P) {
-  const g = el('g', { class: 'warrow', transform: `translate(${P.x.toFixed(1)} ${(P.y - 31).toFixed(1)})` }, parent);
+// "turning around" mark at the feet of a walker that will spend its next turn turning on the spot:
+// it lives inside the character, over its shadow and behind its face, so it moves with it.
+// The drawn mark ends pointing left; it is mirrored when the walker will head right after turning
+// (that is, when it faces left now: the face is only mirrored, class 'flip', while heading right).
+function drawTurn(actorEl) {
+  const sx = actorEl.classList.contains('flip') ? 1.15 : -1.15;
+  const g = el('g', { class: 'warrow turnmark', transform: `translate(0 27.5) scale(${sx} 1.15)` }, actorEl);
+  actorEl.insertBefore(g, actorEl.querySelector('.bob'));
   for (const cls of ['turn-o', 'turn-i']) el('path', { d: 'M-2.5 3.5 l-4.5 -4.5 l4.5 -4.5 M-7 -1 h9.5 a4.5 4.5 0 1 1 0 9 h-2', class: cls }, g);
+  return g;
+}
+// a gray track on the ground through every tile a walker visits: a line for back-and-forth, a closed shape for a loop
+function drawTrack(parent, pts, closed) {
+  const d = 'M' + pts.map(p => p.x.toFixed(1) + ' ' + (p.y + 3).toFixed(1)).join('L') + (closed ? 'Z' : '');
+  const g = el('g', { class: 'track' }, parent);
+  el('path', { d, class: 'track-o' }, g); el('path', { d, class: 'track-i' }, g);
+  pts.forEach(p => el('circle', { cx: p.x.toFixed(1), cy: (p.y + 3).toFixed(1), r: 4.2, class: 'track-stop' }, g));
   return g;
 }
 
@@ -328,9 +362,9 @@ function buildBoardSVG() {
   svg.style.maxWidth = (w / S * 5).toFixed(2) + 'rem'; svg.style.maxHeight = (h / S * 5).toFixed(2) + 'rem';
   addDefs(svg, 'b', [minX, minY, w, h]);
   const layer = n => el('g', { class: n }, svg);
-  const gBase = layer('basel'), gTiles = layer('tiles'), gLit = layer('lits'), gDeco = layer('deco'), gEdges = layer('edges'),
+  const gBase = layer('basel'), gTiles = layer('tiles'), gLit = layer('lits'), gDeco = layer('deco'), gShadows = layer('shadows'), gEdges = layer('edges'),
     gGlow = layer('glows'), gOut = layer('outs'), gCore = layer('cores'), gMid = layer('mids'), gRuns = layer('runs'), gJoints = layer('joints'),
-    gPips = layer('pips'), gArrows = layer('arrows'), gHint = layer('hints'), gActors = layer('actors'), gFx = layer('fx'), gHand = layer('handl');
+    gPips = layer('pips'), gHint = layer('hints'), gActors = layer('actors'), gArrows = layer('arrows'), gFx = layer('fx'), gHand = layer('handl');
   gGlow.setAttribute('filter', 'url(#bblur)');
   G.layers = { gHint, gHand, gFx, gActors, gJoints, gArrows, gRuns };
   parts.length = 0;
@@ -340,8 +374,8 @@ function buildBoardSVG() {
   // small grass tufts on plain tiles only (never on bolt tiles or where a character stands or walks)
   const occupied = new Set(G.actors.flatMap(a => a.route));
   G.tuftEls = b.cells.map(c => (c.clue != null || occupied.has(c.i)) ? null : drawTuft(gDeco, c));
-  // faint dots show the tiles a walker visits
-  G.actors.filter(a => a.mode !== 'static').forEach(a => a.route.forEach(c => { const p = cellXY(c); el('circle', { cx: p.x, cy: p.y + 3, r: 3.2, class: 'route-dot' }, gDeco); }));
+  // a gray track shows the way each walker goes
+  G.actors.filter(a => a.mode !== 'static').forEach(a => drawTrack(gDeco, a.route.map(cellXY), a.mode === 'loop'));
   G.edgeEls = b.edges.map(e => {
     const A = b.verts[e.a], B = b.verts[e.b];
     const g = el('g', { class: 'edge' }, gEdges);
@@ -353,13 +387,19 @@ function buildBoardSVG() {
   // characters (always on top; never hit-tested)
   G.actors.forEach(a => {
     a.el = drawFace(gActors, a.type);
+    // the shadow lies on the ground under the fence (the character stands in front of it), so it gets its own layer
+    a.shadowEl = a.el.querySelector('.shadow'); gShadows.appendChild(a.shadowEl);
     a.el.querySelector('.bob').style.animationDelay = (-Math.random() * 2).toFixed(2) + 's';
     a.pos = cellXY(a.cell);
     placeActor(a, a.pos);
     updateFacing(a);
   });
 }
-function placeActor(a, p) { a.el.setAttribute('transform', `translate(${p.x.toFixed(1)} ${(p.y - 2).toFixed(1)})`); }
+function placeActor(a, p) {
+  const t = `translate(${p.x.toFixed(1)} ${(p.y - 2).toFixed(1)})`;
+  a.el.setAttribute('transform', t);
+  if (a.shadowEl) a.shadowEl.setAttribute('transform', t);
+}
 // The art faces left. A walker is mirrored when the way it is heading is to the right.
 function updateFacing(a) {
   if (a.mode === 'static' || a.route.length < 2) return;
@@ -415,15 +455,20 @@ function refresh(silent) {
   if (!G.solved && an.solved) win();
   renderDevLive();
 }
+// Each walker's arrow (or turn-around mark) shows where it goes next. It goes away the moment the walker
+// starts to step or turn, and the next one appears only once the walker has landed (see tick).
 function updateArrows() {
-  const gA = G.layers.gArrows; gA.innerHTML = '';
-  if (G.solved) return;
   for (const a of G.actors) {
     if (a.mode === 'static') continue;
-    const r = Engine.moverNext(G.board, G.st, a);
-    if (r.moved) drawArrow(gA, cellXY(a.cell), cellXY(a.route[r.idx]));
-    else if (r.turned) drawTurn(gA, cellXY(a.cell));
+    if (a.arrowEl) { a.arrowEl.remove(); a.arrowEl = null; }
+    if (!G.solved && !a.anim) showArrow(a);
   }
+}
+function showArrow(a) {
+  if (a.arrowEl) a.arrowEl.remove();
+  const r = Engine.moverNext(G.board, G.st, a);
+  a.arrowEl = r.moved ? drawArrow(G.layers.gArrows, cellXY(a.cell), cellXY(a.route[r.idx])) : r.turned ? drawTurn(a.el) : null;
+  if (a.arrowEl) a.arrowEl.classList.add('appear');
 }
 
 // A closed fence that is not the answer: say so, but never show where it is wrong (the Hint button is for help).
@@ -437,11 +482,11 @@ function checkClosure() {
 }
 // What the card says about a closed fence that is not the answer: the kind of mistake, never where it is.
 function wrongWhy(an) {
-  if (an.loops > 1) return 'It has to be <b>one</b> fence!';
+  if (an.loops > 1) return 'It has to be only <b>one</b> continuous fence!';
   if (an.clueState.some(s => s === 'under')) return 'Not enough energy! Use up <b>all</b> the bolts.';
-  if (an.clueState.some(s => s === 'over')) return 'Too much energy! A bolt has too many fences.';
+  if (an.clueState.some(s => s === 'over')) return 'Too many fences!';
   if (an.wrongActors.some(a => a.type === 'robot')) return 'Uh oh, a robot is inside the fence!';
-  return 'A baby zombie is left outside!';
+  return 'Uh oh, a baby zombie is left outside!';
 }
 
 /* ================= input ================= */
@@ -836,6 +881,7 @@ function stepWalkers() {
       a.anim = { fx: from.x, fy: from.y, t0: now, dur: 210 };
       stepped = true;
     } else if (r.turned) { a.anim = { turn: true, fx: cellXY(a.cell).x, fy: cellXY(a.cell).y, t0: now, dur: 190 }; turned = true; }
+    if (a.arrowEl) { a.arrowEl.remove(); a.arrowEl = null; } // gone as the walker sets off; tick shows the next one on landing
     updateFacing(a);
   }
   if (stepped) Sfx.step(); else if (turned) Sfx.turn();
@@ -851,7 +897,7 @@ function tick(now) {
     const B = cellXY(a.cell), hop = Math.sin(Math.PI * t) * (a.anim.turn ? 5 : 8);
     a.pos = { x: a.anim.fx + (B.x - a.anim.fx) * k, y: a.anim.fy + (B.y - a.anim.fy) * k };
     placeActor(a, { x: a.pos.x, y: a.pos.y - hop });
-    if (t >= 1) { a.anim = null; a.pos = B; placeActor(a, B); }
+    if (t >= 1) { a.anim = null; a.pos = B; placeActor(a, B); if (!G.solved) showArrow(a); }
   }
 }
 
@@ -884,31 +930,143 @@ function win() {
   svg.classList.add('won');
   G.litEls.forEach((t, i) => t.classList.toggle('inside', !!an.inside[i]));
   G.tuftEls.forEach((t, i) => { if (t && an.inside[i]) t.style.stroke = '#2F7C90'; });
-  G.layers.gArrows.innerHTML = '';
+  updateArrows(); // G.solved is set, so this clears the arrows and turn marks
   const order = loopOrder();
   if (order.length > 2) {
     const d = 'M' + order.slice(0, -1).map(v => (G.board.verts[v].x * S).toFixed(1) + ' ' + (G.board.verts[v].y * S).toFixed(1)).join('L') + 'Z';
     for (const cls of ['tail', 'tail2', 'head', 'corel']) el('path', { d, pathLength: 100, class: 'run ' + cls }, G.layers.gRuns);
   }
-  G.actors.forEach(a => a.el.classList.add(a.type === 'zombie' ? 'cheer' : 'dizzy'));
+  G.actors.forEach(a => { if (a.type === 'zombie') a.el.classList.add('cheer'); });
   Sfx.powerUp(); setTimeout(() => Sfx.charged(), 380);
+  // the whole fence flashes, a shock ring rolls out over the board and the babies sparkle
+  setTimeout(() => {
+    if (!G.solved) return;
+    svg.classList.remove('flash'); void svg.getBoundingClientRect(); svg.classList.add('flash');
+    const vb = svg.viewBox.baseVal, cx = vb.x + vb.width / 2, cy = vb.y + vb.height / 2;
+    for (const [d, w] of [[0, 5], [130, 3]]) setTimeout(() => { const r = el('circle', { cx, cy, r: Math.max(vb.width, vb.height) * .05, class: 'shock', 'stroke-width': w }, G.layers.gFx); setTimeout(() => r.remove(), 900); }, d);
+    Sfx.boom();
+    G.actors.filter(a => a.type === 'zombie').forEach((a, k) => setTimeout(() => { const p = cellXY(a.cell); burst(p.x, p.y - 20, ['#FFD23F', '#ffffff', '#ff9ec0'], 10, 'star'); }, 200 + k * 110));
+  }, 420);
   G.actors.filter(a => a.type === 'zombie').forEach((a, k) => setTimeout(() => { const p = cellXY(a.cell); burst(p.x, p.y - 20, ['#ff7fa6', '#ffb3c9', '#ffd23f'], 6, 'heart'); }, 250 + k * 140));
   const loadToken = G.loadToken;
+  // then each robot walks up to the fence, touches it, gets a shock and is left burnt gray
+  const robotsDone = robotsTouchFence(loadToken);
   // the solved board stays for a moment, then the purple screen drops down
   setTimeout(() => {
     if (loadToken !== G.loadToken) return;
     const list = campaign(), last = G.idx >= list.length - 1, bonusNew = !bonusWasOpen && bonusOpen();
-    $('#winTitle').textContent = 'Zombies saved!';
+    // the title hops in letter by letter
+    $('#winTitle').innerHTML = [...'Zombies saved!'].map((ch, i) => '<span style="animation-delay:' + (.42 + i * .04).toFixed(2) + 's">' + (ch === ' ' ? '&nbsp;' : ch) + '</span>').join('');
     $('#winOf').textContent = levelLabel(L);
     $('#winNote').textContent = bonusNew ? 'Bonus level unlocked: Brainstein’s Lair!' : last ? 'That was the last one. Thanks for playtesting!' : '';
     $('#winStars').innerHTML = [0, 1, 2].map(k => starSVG(k < stars)).join('');
-    $('#winStats').innerHTML = `<div title="Time">${icon('clock')}${fmtTime(secs)}</div><div title="Moves">${icon('hand')}${G.moves}</div><div title="Hints used">${icon('bulb')}${G.hints}</div>`;
+    $('#winStats').innerHTML = `<div title="Time">${icon('clock')}<span id="wsTime">${fmtTime(0)}</span></div><div title="Moves">${icon('hand')}<span id="wsMoves">0</span></div><div title="Hints used">${icon('bulb')}${G.hints}</div>`;
     $('#nextBtn').textContent = bonusNew ? 'Bonus' : last ? 'Levels' : 'Next';
     openOv('winOv');
-    Sfx.drop(); setTimeout(() => Sfx.win(), 420); setTimeout(() => Sfx.giggle(), 900);
-    for (let k = 0; k < stars; k++) setTimeout(() => Sfx.star(k), 720 + k * 130);
+    Sfx.drop(); setTimeout(() => Sfx.win(), 380);
+    winParty(stars, secs, loadToken);
     renderDev();
-  }, 1250);
+  }, Math.max(1500, robotsDone + 900));
+}
+// The win scene for robots: once the power has run round, every robot sets off at the same moment and hops up to the nearest
+// piece of fence, touches it, flickers with the shock, jumps back and is left burnt gray and smoking.
+// Returns when (ms after the win) the last robot is burnt, so the win screen can wait for it.
+function robotsTouchFence(token) {
+  const b = G.board, live = () => G.solved && token === G.loadToken;
+  const fences = b.edges.filter(e => G.st[e.i] === 1).map(e => { const A = b.verts[e.a], B = b.verts[e.b]; return { x: (A.x + B.x) / 2 * S, y: (A.y + B.y) / 2 * S }; });
+  let end = 0;
+  // robots that act at the same moment make one sound, not one each
+  const heard = {}, sfx = name => { const now = performance.now(); if (now - (heard[name] || -1e9) > 80) { heard[name] = now; Sfx[name](); } };
+  G.actors.filter(a => a.type === 'robot').forEach(a => {
+    const from = cellXY(a.cell);
+    const mid = fences.reduce((best, m) => Math.hypot(m.x - from.x, m.y - from.y) < Math.hypot(best.x - from.x, best.y - from.y) ? m : best, fences[0]);
+    if (!mid) return;
+    const dist = Math.hypot(mid.x - from.x, mid.y - from.y), ux = (mid.x - from.x) / dist, uy = (mid.y - from.y) / dist;
+    const reach = Math.max(0, dist - 15), to = { x: from.x + ux * reach, y: from.y + uy * reach }; // its face just touches the wire
+    const start = 1050, walk = Math.min(1100, Math.max(420, reach * 14)), hops = Math.max(1, Math.round(reach / 16));
+    const shockAt = start + walk, burntAt = shockAt + 620;
+    end = Math.max(end, burntAt);
+    const at = (ms, fn) => setTimeout(() => { if (live()) fn(); }, ms);
+    at(start, () => { if (Math.abs(ux) > .2) a.el.classList.toggle('flip', ux > 0); sfx('step'); glide(a, from, to, walk, hops, 6); });
+    at(shockAt, () => {
+      sfx('zap');
+      const g = el('g', { transform: `translate(${mid.x.toFixed(1)} ${mid.y.toFixed(1)})` }, G.layers.gFx);
+      el('path', { d: 'M0 -14 L3.5 -3.5 L14 0 L3.5 3.5 L0 14 L-3.5 3.5 L-14 0 L-3.5 -3.5z', class: 'lzap' }, g);
+      setTimeout(() => g.remove(), 600);
+      burst(mid.x, mid.y, ['#ffffff', '#8FD8FF', '#FFD23F'], 14, 'star');
+      a.el.classList.add('shocked');
+      // the flicker: lit up white-blue, normal, lit up... a few times
+      const bob = a.el.querySelector('.bob');
+      for (let i = 0; i < 6; i++) setTimeout(() => bob.setAttribute('filter', i % 2 ? '' : 'url(#bzapf)'), i * 95);
+      setTimeout(() => { if (live()) sfx('zap'); }, 260);
+    });
+    at(burntAt, () => {
+      const bob = a.el.querySelector('.bob');
+      bob.setAttribute('filter', 'url(#bburnt)');
+      a.el.classList.remove('shocked'); a.el.classList.add('burnt', 'dizzy');
+      sfx('fizzle');
+      glide(a, to, { x: to.x - ux * 9, y: to.y - uy * 9 }, 200, 1, 7); // knocked back a little
+      [0, 260, 560].forEach(d => at(d, () => burst(a.pos.x, a.pos.y - 24, ['#8B8B95', '#6E6E78', '#A3A3AD'], 3, 'smoke')));
+    });
+  });
+  return end;
+}
+// move a character in a straight line with little hops (win scenes; the turn-based steps use tick)
+function glide(a, from, to, dur, hops, height) {
+  const t0 = performance.now(), el0 = a.el;
+  const step = now => {
+    if (a.el !== el0 || !el0.isConnected) return;
+    const t = Math.max(0, Math.min(1, (now - t0) / dur)), hop = Math.abs(Math.sin(Math.PI * t * hops)) * height;
+    a.pos = { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t };
+    placeActor(a, { x: a.pos.x, y: a.pos.y - hop });
+    if (t < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+// Everything on the win screen after it drops in: confetti, stars landing one by one with sparkles, hearts, stats counting up.
+const STAR_AT = [.95, 1.3, 1.65]; // seconds after the screen opens that each star lands (matches the CSS)
+function winParty(stars, secs, token) {
+  const ov = $('#winOv'), back = ov.querySelector('.winfx'), front = ov.querySelector('.winfx.front'), live = () => token === G.loadToken && ov.classList.contains('open');
+  back.innerHTML = front.innerHTML = '';
+  const COLORS = ['#FFD23F', '#FF7FA6', '#7FE0B0', '#7FDBFF', '#ffffff', '#B79CFF'];
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  // confetti goes behind the words, sparkles and hearts in front
+  const piece = (cls, x, y, css) => { const p = document.createElement('i'); p.className = cls; p.style.cssText = 'left:' + x.toFixed(0) + 'px;top:' + y.toFixed(0) + 'px;' + css; (cls.startsWith('confetti') ? back : front).appendChild(p); setTimeout(() => p.remove(), 7000); return p; };
+  const at = (ms, fn) => setTimeout(() => { if (live()) fn(); }, ms);
+  const W = innerWidth, H = innerHeight;
+  // confetti: two cannons from the bottom corners, then a gentle rain from the top
+  at(380, () => {
+    Sfx.pop();
+    for (let i = 0; i < 46; i++) {
+      const left = i % 2 === 0, ang = rnd(55, 80) * Math.PI / 180, sp = rnd(.55, 1.05) * H;
+      const dx = (left ? 1 : -1) * Math.cos(ang) * sp * .7, dy = -Math.sin(ang) * sp;
+      piece('confetti shot', left ? -10 : W + 10, H * .92, '--dx:' + dx.toFixed(0) + 'px;--dy:' + dy.toFixed(0) + 'px;--fall:' + (H * rnd(.35, .6)).toFixed(0) + 'px;--rot:' + rnd(360, 1080).toFixed(0) + 'deg;background:' + COLORS[i % COLORS.length] + ';animation-duration:' + rnd(1.8, 2.6).toFixed(2) + 's;animation-delay:' + rnd(0, .12).toFixed(2) + 's');
+    }
+  });
+  at(900, () => { for (let i = 0; i < 40; i++) piece('confetti rain', rnd(0, W), -20, '--dx:' + rnd(-60, 60).toFixed(0) + 'px;--fall:' + (H + 40).toFixed(0) + 'px;--rot:' + rnd(360, 900).toFixed(0) + 'deg;background:' + COLORS[i % COLORS.length] + ';animation-duration:' + rnd(2.6, 4.2).toFixed(2) + 's;animation-delay:' + rnd(0, 1.8).toFixed(2) + 's'); });
+  // each earned star lands with a thump, a sparkle burst and a little shake of the row
+  const row = $('#winStars');
+  for (let k = 0; k < stars; k++) at(STAR_AT[k] * 1000 + 220, () => {
+    Sfx.star(k);
+    const r = row.children[k].getBoundingClientRect(), o = ov.getBoundingClientRect(), x = r.left + r.width / 2 - o.left, y = r.top + r.height / 2 - o.top, size = r.width * (k === 2 ? 1.2 : 1);
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2 + rnd(-.2, .2), d = rnd(.6, 1) * size; piece('wspark', x, y, '--dx:' + (Math.cos(a) * d).toFixed(0) + 'px;--dy:' + (Math.sin(a) * d).toFixed(0) + 'px;background:' + ['#FFD23F', '#ffffff', '#FFE98A'][i % 3] + ';color:' + ['#FFD23F', '#ffffff', '#FFE98A'][i % 3]); }
+    row.classList.remove('thud'); void row.offsetWidth; row.classList.add('thud');
+  });
+  // after the last star: a giggle and hearts floating up from the zombie
+  const done = (STAR_AT[Math.max(0, stars - 1)] + .4) * 1000;
+  at(done, () => Sfx.giggle());
+  for (let i = 0; i < 6; i++) at(done + 150 + i * 380, () => { const h = $('#winOv .hero').getBoundingClientRect(), o = ov.getBoundingClientRect(); piece('wheart', h.left - o.left + h.width * rnd(.3, .7), h.top - o.top + h.height * .18, '--dx:' + rnd(-40, 40).toFixed(0) + 'px;color:' + ['#FF7FA6', '#FFB3C9', '#FF5C8A'][i % 3]); });
+  // the time and moves count up
+  at(1500, () => {
+    const t0 = performance.now(), T = 700, mv = G.moves;
+    const step = () => {
+      if (!live()) return;
+      const k = Math.min(1, (performance.now() - t0) / T), e = 1 - Math.pow(1 - k, 3);
+      $('#wsTime').textContent = fmtTime(Math.round(secs * e)); $('#wsMoves').textContent = Math.round(mv * e);
+      if (k < 1) { if (Math.random() < .5) Sfx.tick(); requestAnimationFrame(step); }
+    };
+    requestAnimationFrame(step);
+  });
 }
 const fmtTime = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 
@@ -1114,13 +1272,12 @@ function syncToggles() {
 }
 
 /* ---------- How to play: a pop-up over the board. Each page shows its rule with a short looping animation ---------- */
-// Pages show the first time a level needs them (see levelNeeds). The walker page is still a still picture.
+// Pages show the first time a level needs them (see levelNeeds).
 const HOW = [
   { key: 'goal', text: 'Build a fence around the zombies. It keeps the robots out!', anim: animGoal },
   { key: 'bolt', text: 'A bolt tile shows how many fences must touch it.', anim: animBolts },
   { key: 'zero', text: 'A crossed-out bolt wants zero fences. No fence may touch it!', anim: animZero },
-  { key: 'walk', text: 'Every time you place or remove a fence, walkers step one tile. Fences block their way.',
-    pic: { cells: [[0, 0], [1, 0], [2, 0], [0, 1], [1, 1]], fences: [[2, 5], [2, 0], [2, 1], [2, 2]], actors: [['zombie', 2]], arrow: [2, 1], zoom: 1.3, focus: 2 } },
+  { key: 'walk', text: 'Every time you place or remove a fence, walkers step one tile. Fences block their way.', anim: animWalk },
 ];
 // A small board for the How to play pages. spec: cells [[q, r, clue]], inside [cells] (fence = their outline),
 // fences / xs [[cell, side]] with side 0 upper-right, 1 right, 2 lower-right, 3 lower-left, 4 left, 5 upper-left.
@@ -1142,7 +1299,7 @@ function miniBoard(spec) {
   const svg = el('svg', { viewBox: box.map(v => v.toFixed(1)).join(' '), preserveAspectRatio: spec.fit || 'xMidYMid slice', class: spec.solved ? 'won' : '' });
   addDefs(svg, 'h', box);
   const L = {};
-  ['basel', 'tiles', 'lits', 'deco', 'edges', 'glows', 'outs', 'cores', 'mids', 'joints', 'pips', 'arrows', 'actors', 'fx', 'handl', 'badges'].forEach(n => { L[n] = el('g', { class: n }, svg); });
+  ['basel', 'tiles', 'lits', 'deco', 'edges', 'glows', 'outs', 'cores', 'mids', 'joints', 'pips', 'actors', 'arrows', 'fx', 'handl', 'badges'].forEach(n => { L[n] = el('g', { class: n }, svg); });
   L.glows.setAttribute('filter', 'url(#hblur)');
   const taken = new Set((spec.actors || []).map(a => a[1]));
   b.cells.forEach(c => {
@@ -1195,6 +1352,7 @@ function miniBoard(spec) {
     g.style.transform = `translate(${p.x.toFixed(1)}px, ${(p.y - 2).toFixed(1)}px)`;
     return g;
   };
+  if (spec.track) drawTrack(L.deco, spec.track.map(xy), spec.loop);
   if (spec.arrow) drawArrow(L.arrows, xy(spec.arrow[0]), xy(spec.arrow[1]));
   (spec.actors || []).forEach(([type, c]) => M.actor(type, c));
   M.view = { x: minX + box[2] / 2, y: minY + box[3] / 2, w: box[2], h: box[3] };
@@ -1247,6 +1405,14 @@ function lessonZap(M, p) {
   const g = el('g', { transform: `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})` }, M.L.fx);
   el('path', { d: 'M0 -14 L3.5 -3.5 L14 0 L3.5 3.5 L0 14 L-3.5 3.5 L-14 0 L-3.5 -3.5z', class: 'lzap' }, g);
 }
+// a few gray smoke puffs rising off a burnt robot's head
+function lessonSmoke(M, p) {
+  [[-7, 0], [6, 120], [0, 240]].forEach(([dx, delay]) => {
+    const g = el('g', { transform: `translate(${(p.x + dx).toFixed(1)} ${(p.y - 26).toFixed(1)})` }, M.L.fx);
+    el('circle', { r: 5 + Math.random() * 2, class: 'lsmoke', style: `animation-delay:${delay}ms` }, g);
+    setTimeout(() => g.remove(), 1600);
+  });
+}
 // A face for each mood. zombie_face_happy and zombie_face_sad are used once those pictures are in src/assets.
 function setMood(actor, mood) {
   const zombie = actor.classList.contains('zombie'), base = zombie ? 'zombieFace' : 'robotFace';
@@ -1291,20 +1457,60 @@ function animGoal({ at, sfx, show }) {
       const A = M.xy(0), B = M.xy(1), part = f => ({ x: A.x + (B.x - A.x) * f, y: A.y + (B.y - A.y) * f });
       const under = { x: (A.x + B.x) / 2, y: B.y + 47 }; // under the robot and the zombie, clear of their faces
       if (fenced) {
+        // the same shock as the win scene: the robot touches the fence, flickers white-blue, then is left burnt black and smoking
+        const bob = robot.querySelector('.bob');
         at(t0 + 400, () => { put(robot, part(.3)); sfx('step'); });
-        at(t0 + 620, () => { lessonZap(M, M.mid(0, 1)); sfx('buzz'); robot.classList.add('dizzy'); put(robot, part(-.08)); });
-        at(t0 + 820, () => { setMood(zombie, 'happy'); zombie.classList.add('cheer'); lessonHearts(M, B); sfx('giggle'); });
-        at(t0 + 1150, () => { lessonBadge(M, true, under); sfx('chime'); });
+        at(t0 + 620, () => {
+          lessonZap(M, M.mid(0, 1)); sfx('zap'); robot.classList.add('shocked');
+          for (let i = 0; i < 6; i++) at(t0 + 620 + i * 95, () => bob.setAttribute('filter', i % 2 ? '' : 'url(#hzapf)'));
+        });
+        at(t0 + 1240, () => {
+          bob.setAttribute('filter', 'url(#hburnt)'); robot.classList.remove('shocked'); robot.classList.add('burnt', 'dizzy');
+          put(robot, part(-.08)); sfx('fizzle');
+          [0, 260, 560].forEach(d => at(t0 + 1240 + d, () => lessonSmoke(M, part(-.08))));
+        });
+        at(t0 + 1400, () => { setMood(zombie, 'happy'); zombie.classList.add('cheer'); lessonHearts(M, B); sfx('giggle'); });
+        at(t0 + 1750, () => { lessonBadge(M, true, under); sfx('chime'); });
       } else {
         at(t0 + 400, () => { put(robot, part(.55)); sfx('step'); });
-        at(t0 + 650, () => { setMood(zombie, 'sad'); lessonTears(zombie); });
+        at(t0 + 650, () => { setMood(zombie, 'sad'); if (!ART.zombieFaceSad) lessonTears(zombie); }); // the crying face picture has its own tears
         at(t0 + 850, () => { lessonBadge(M, false, under); sfxWrong(sfx); });
       }
     });
   };
   scene(0, false); // first what goes wrong without a fence
   scene(1800, true); // then how the fence saves the zombie
-  return 3900;
+  return 4600;
+}
+// Walker page: a zombie on a short track between two tiles. The arrow shows its next step. The hand places a fence
+// away from it and the zombie steps over; at the end of its track it shows the turn-around mark. The hand fences
+// the gap between the two tiles: the zombie turns round, but the fence blocks the way back, so it shows the mark again.
+function animWalk({ at, sfx, show }) {
+  at(0, () => {
+    // three tiles in a row: the track is the middle and right tiles (A, B); the left tile gives the first fence
+    // somewhere clear of the walker
+    const M = show(miniBoard({ cells: [[0, 0], [1, 0], [2, 0]], track: [1, 2], bare: true, fit: 'xMidYMid meet', pad: 4 }));
+    const A = M.xy(1), B = M.xy(2);
+    const zombie = M.actor('zombie', 1), hand = lessonHand(M);
+    zombie.classList.add('lwalk', 'flip'); // the art faces left; it starts heading right, to B
+    const put = p => { zombie.style.transform = `translate(${p.x.toFixed(1)}px, ${(p.y - 2).toFixed(1)}px)`; };
+    let mark = null;
+    const clear = () => { if (mark) mark.remove(); mark = null; };
+    const show2 = g => { clear(); mark = g; g.classList.add('appear'); };
+    at(300, () => show2(drawArrow(M.L.arrows, A, B)));
+    // a fence anywhere is a move: the zombie steps to the end of its track
+    at(800, () => hand.to(M.mid(0, 4), true));
+    at(1200, () => hand.tap());
+    at(1400, () => { M.set(0, 4, 1); sfx('fence', 0); clear(); put(B); sfx('step'); });
+    at(1800, () => show2(drawTurn(zombie))); // at the end: it will turn around
+    // fence the gap: the zombie spends this move turning round, and now the fence is in its way
+    at(2300, () => hand.to(M.mid(1, 1)));
+    at(2700, () => hand.tap());
+    at(2900, () => { M.set(1, 1, 1); sfx('fence', 1); clear(); zombie.classList.remove('flip'); sfx('turn'); });
+    at(3300, () => show2(drawTurn(zombie))); // blocked: it will turn around again
+    at(3700, () => hand.hide());
+  });
+  return 5200;
 }
 // Page 2: on one board the hand taps two fences next to a 2 bolt (tick), then a third (one too many: cross).
 const RING = [[1, -1], [1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1]];

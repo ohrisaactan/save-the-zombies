@@ -159,3 +159,13 @@ Tested in the Chromium-based browser pane of the Claude desktop app at 1280×720
 - Home page: the zombie's shadow slides a little with its rocking, in step with it: toward where it leans each time.
 - The Fence side of the Fence/X switch now shows a lightning bolt instead of a line with two dots.
 - Win screen: the zombie's shadow is narrower and moved left and down to sit under the new zombie's feet.
+- New crying face for a caught baby zombie (in How to play), replacing the old sad face; it keeps its full colours and has its own tears.
+- Wrong-fence messages: "Too many fences!" for a bolt with too many; "It has to be only one continuous fence!" for two closed rings; "Uh oh, a baby zombie is left outside!".
+- Every Dr. Brainstein line now ends with "Mwahaha!"; level 2 is now "I'll lock you in my lab, little zombie!" and level 6 "You've got nowhere to hide this time!".
+- Mistake card: solid red outline (same red as its ! icon) instead of the dashed purple one.
+- Bigger victory: on the board the fence flashes, a shock ring rolls out, robots get zapped and babies sparkle (new boom and zap sounds). The win screen now has a fanfare, confetti cannons and rain, the title hopping in letter by letter, stars slamming in one at a time with sparkle bursts and rising dings, turning light rays behind the zombie, the zombie bouncing with a squash and stretch, white twinkling sparkles around it, floating hearts, and the time and moves counting up.
+- Win screen fix: the waiting stars (drawn big before they slam in) and the light rays poked past the screen sides, which made a scroll bar flash at the bottom. The screen now clips at its sides, and stars slam in from 2x instead of 3x.
+- Walkers: a gray track on the ground shows each walker's route (a line for back-and-forth, a closed shape for a loop). The dashed ring is gone; the arrow is drawn over the characters, and the turn-around mark sits at the walker's feet, pointing the way it will head after turning. Arrows disappear as walkers set off and reappear once they land.
+- Buttons: the round buttons and the Fence / X switch have a solid lavender edge underneath; the Hint glow wraps the button and its edge.
+- Win scene: after the power runs round the fence, every robot hops to the nearest fence at the same moment, flickers with the shock, and is left burnt near-black and smoking; the win screen waits for it. Character shadows are now drawn under the fence.
+- How to play: the goal page robot gets the same shock and burn; the walker page is now an animation (step, turn at the end of the track, blocked by a fence).
