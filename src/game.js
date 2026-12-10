@@ -31,6 +31,8 @@ const ICONS = {
   undo: '<path d="M9 14l-4 -4l4 -4"/><path d="M5 10h11a4 4 0 1 1 0 8h-1"/>',
   bulb: '<path d="M3 12h1m8 -9v1m8 8h1m-15.4 -6.4l.7 .7m12.1 -.7l-.7 .7"/><path class="glass" d="M9 16a5 5 0 1 1 6 0a3.5 3.5 0 0 0 -1 3a2 2 0 0 1 -4 0a3.5 3.5 0 0 0 -1 -3"/><path d="M9.7 17h4.6"/>',
   x: '<path d="M18 6l-12 12M6 6l12 12"/>',
+  maybe: '<path d="M5 19l1-4.4L15.6 5a2.2 2.2 0 0 1 3.2 3.2L9.4 18z"/><path d="M13.6 7l3.2 3.2"/>', // the Maybe switch: a pencil (yellow fences are pencil notes for a guess)
+  nofence: '<path d="M1 12h4.6M18.4 12h4.6"/><path d="M8.3 8.3l7.4 7.4M15.7 8.3l-7.4 7.4"/>', // the X switch: an edge with an X on it (no fence here), unlike the close cross
   next: '<path d="M9 6l6 6l-6 6"/>',
   fence: '<path d="M13.5 2.5l-8 11h6l-1.5 8l8 -11h-6z" fill="currentColor" stroke-width="1.6"/>', // the Fence switch: a lightning bolt (fences carry the power)
   grid: '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/>',
@@ -51,15 +53,35 @@ const starSVG = on => '<svg class="star' + (on ? ' on' : '') + '" viewBox="-13 -
 
 /* ================= audio (synthesised, offline) ================= */
 const Sfx = (() => {
-  let ctx = null, master = null, enabled = store.get('sound', true), gestured = false;
+  // The sound effects lead and the music sits underneath (designer, 2026-12-10). volume: the Settings slider, 0 to 1,
+  // starting at 50% (designer, 2026-12-10), with room above for players who want it louder.
+  const SFX_MAX = 1.92;
+  let ctx = null, master = null, out = null, enabled = store.get('sound', true), volume = store.get('sfxVol', .5), gestured = false;
+  // LEVEL: each sound effect's own loudness, so they all sit together (designer, 2026-12-10: "about 60 to 70").
+  // Measured on the 0-100 felt-loudness scale (the old win fanfare = 100), judged as they really play, so sounds that
+  // come together or in fast runs are set by the total: win moments 70, the wrong / bolt / hint signals 62-66, the
+  // constant ones lower (a fence 60, a fence with a walker step about 66, the win-screen tick run 50, Dr. Brainstein's
+  // talking 52-55 for a whole line). "Make X louder or quieter" means changing X here.
+  const LEVEL = {
+    win: .514, boom: .565, star: .801, drop: 1.08, levelStart: .957,
+    chime: 1.21, wrong: 1.15, buzz: 1.94, hint: 2.12, powerUp: 1.78, charged: 2.15, pop: 2.67, giggle: 3.26, whoosh: 2.19,
+    fence: .93, erase: 1.68, x: 1.5, fizzle: 1.45,
+    blab: 3.6, click: 5.63, turn: 6.4, step: 8, tick: 9.2,
+  };
+  const NO_BAND = .69; // the level-start "ta-da" that stands in for the music when Music is off
+  let lvl = 1; // the LEVEL of the sound being played
   const mark = () => { gestured = true; };
   ['pointerdown', 'keydown', 'touchstart'].forEach(t => window.addEventListener(t, mark, { capture: true, passive: true }));
-  function ensure() {
-    if (!enabled || !gestured) return null;
+  function ensure(force) {
+    if ((!enabled && !force) || !gestured) return null;
     if (!ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;
-      ctx = new AC(); master = ctx.createGain(); master.gain.value = 0.55; master.connect(ctx.destination);
+      ctx = new AC(); master = ctx.createGain(); master.gain.value = SFX_MAX * volume;
+      // a safety limiter that everything (the music too) goes through, so loud moments never crackle
+      out = ctx.createDynamicsCompressor();
+      out.threshold.value = -3; out.knee.value = 0; out.ratio.value = 20; out.attack.value = .002; out.release.value = .15;
+      master.connect(out); out.connect(ctx.destination);
     }
     if (ctx.state === 'suspended') ctx.resume();
     return ctx;
@@ -73,9 +95,9 @@ const Sfx = (() => {
     osc.frequency.setValueAtTime(freq, t);
     if (o.slide) osc.frequency.exponentialRampToValueAtTime(Math.max(30, freq * o.slide), t + dur);
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(o.vol || 0.2, t + (o.attack || 0.006));
+    g.gain.exponentialRampToValueAtTime((o.vol || 0.2) * lvl, t + (o.attack || 0.006));
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    osc.connect(g); g.connect(master); osc.start(t); osc.stop(t + dur + 0.03);
+    osc.connect(g); g.connect(bus || master); osc.start(t); osc.stop(t + dur + 0.03);
   }
   function noise(dur, o) {
     o = o || {};
@@ -85,15 +107,47 @@ const Sfx = (() => {
     for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2);
     const s = c.createBufferSource(); s.buffer = buf;
     const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = o.freq || 3000; f.Q.value = o.q || 1;
-    const g = c.createGain(); g.gain.value = o.vol || 0.1;
-    s.connect(f); f.connect(g); g.connect(master); s.start(t);
+    const g = c.createGain(); g.gain.value = (o.vol || 0.1) * lvl;
+    s.connect(f); f.connect(g); g.connect(bus || master); s.start(t);
   }
+  // a sliding, wobbly note, like the doctor's theremin
+  function wobble(freq, dur, o) {
+    const c = ensure(); if (!c) return;
+    const t = c.currentTime + (o.at || 0), osc = c.createOscillator(), g = c.createGain(), lfo = c.createOscillator(), lg = c.createGain();
+    osc.frequency.setValueAtTime(freq * .75, t); osc.frequency.exponentialRampToValueAtTime(freq, t + .12);
+    lfo.frequency.value = 6; lg.gain.value = freq * .025; lfo.connect(lg); lg.connect(osc.frequency);
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(o.vol * lvl, t + .04); g.gain.setValueAtTime(o.vol * lvl, t + dur * .5); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    osc.connect(g); g.connect(bus || master); [osc, lfo].forEach(n => { n.start(t); n.stop(t + dur + .03); });
+  }
+  // a theremin glide from one note up (or down) to another, its vibrato growing as it arrives
+  function swoop(f0, f1, dur, o) {
+    const c = ensure(); if (!c) return;
+    const t = c.currentTime + (o.at || 0), osc = c.createOscillator(), g = c.createGain(), lfo = c.createOscillator(), lg = c.createGain();
+    osc.frequency.setValueAtTime(f0, t); osc.frequency.exponentialRampToValueAtTime(f1, t + dur * .55);
+    lfo.frequency.value = 6.5; lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(f1 * .022, t + dur * .7); lfo.connect(lg); lg.connect(osc.frequency);
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(o.vol * lvl, t + .05); g.gain.setValueAtTime(o.vol * lvl, t + dur * .6); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    osc.connect(g); g.connect(bus || master); [osc, lfo].forEach(n => { n.start(t); n.stop(t + dur + .03); });
+  }
+  // a tuba note: a buzzy low note through a soft filter that opens as it is blown, with a small scoop up into the pitch
+  function brass(freq, dur, o) {
+    const c = ensure(); if (!c) return;
+    const t = c.currentTime + (o.at || 0), osc = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain();
+    osc.type = 'sawtooth'; osc.frequency.setValueAtTime(freq * .94, t); osc.frequency.exponentialRampToValueAtTime(freq, t + .05);
+    f.type = 'lowpass'; f.Q.value = 1.2; f.frequency.setValueAtTime(freq * 2, t); f.frequency.exponentialRampToValueAtTime(freq * 6.5, t + .06); f.frequency.exponentialRampToValueAtTime(freq * 3, t + dur);
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(o.vol * lvl, t + .03); g.gain.setValueAtTime(o.vol * lvl, t + dur * .6); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    osc.connect(f); f.connect(g); g.connect(bus || master); osc.start(t); osc.stop(t + dur + .03);
+  }
+  let bus = null; // while set, new sounds go through it instead (the level-start sound, so a tap can hush it)
   const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21];
-  return {
+  const api = {
     noteCount: SCALE.length,
     get enabled() { return enabled; },
     set enabled(v) { enabled = v; store.set('sound', v); if (v) ensure(); },
+    get volume() { return volume; },
+    set volume(v) { volume = v; store.set('sfxVol', v); if (master) master.gain.setTargetAtTime(SFX_MAX * v, ctx.currentTime, .03); },
+    get out() { return out; },
     unlock: ensure,
+    context: () => ensure(true), // for the music, which has its own on/off button
     fence(n) { const f = 392 * Math.pow(2, SCALE[Math.max(0, Math.min(n, SCALE.length - 1))] / 12); tone(f, .17, { type: 'triangle', vol: .2 }); tone(f * 2, .09, { vol: .05 }); noise(.07, { vol: .05, freq: 5200, q: 2 }); },
     erase() { tone(330, .12, { type: 'triangle', vol: .13, slide: .6 }); },
     x() { tone(210, .07, { vol: .16 }); noise(.03, { vol: .05, freq: 1500 }); },
@@ -125,13 +179,399 @@ const Sfx = (() => {
     click() { tone(540, .04, { vol: .05 }); },
     turn() { tone(480, .05, { vol: .03, slide: 1.4 }); },
     // Dr. Brainstein: a whoosh as he zooms up, and a short high gibberish blip for every letter or two
-    whoosh() { noise(.2, { vol: .07, freq: 1100, q: .8 }); tone(170, .22, { type: 'triangle', vol: .05, slide: 3.2 }); },
-    blab() { tone(620 + Math.random() * 520, .05, { type: 'square', vol: .028, slide: .8 + Math.random() * .6 }); },
+    whoosh() { noise(.2, { vol: .09, freq: 1100, q: .8 }); tone(170, .22, { type: 'triangle', vol: .065, slide: 3.2 }); },
+    // per: milliseconds per letter. Fast talk overlaps the blips, so each one is softer and a whole line stays as loud
+    blab(per) { tone(620 + Math.random() * 520, .06, { type: 'square', vol: .05 * Math.sqrt(Math.min(34, per || 34) / 34), slide: .8 + Math.random() * .6 }); },
     drop() { tone(150, .2, { vol: .16, slide: .45 }); noise(.12, { vol: .05, freq: 500, q: .7, at: .16 }); },
     // each earned star lands with a thump and a higher ding than the last
     star(i) { const f = [783.99, 987.77, 1318.5][i] || 1318.5; tone(f, .45, { type: 'triangle', vol: .15 }); tone(f * 2, .3, { vol: .05, at: .02 }); tone(f * 1.5, .5, { vol: .035, at: .07 }); tone(110, .16, { vol: .18, slide: .5 }); noise(.25, { vol: .035, freq: 9000, q: 1, at: .04 }); },
     // the stats ticking up
     tick() { tone(1400, .025, { vol: .02 }); },
+    // A level begins: the sounds of the level-start "lens" transition (see Intro), one bar long, each on a beat of the
+    // level music's own tempo (b = seconds per beat), starting `lead` seconds from now. With band, the music plays the
+    // last bar of the level tune under it (a B7 turnaround), which runs straight on into bar 1; without the music, a
+    // little tuba walk-up and a "ta-da" stand in for it. Returns hush(), which fades them out
+    // when the player taps to skip.
+    levelStart(b, lead, band) {
+      const c = ensure(); if (!c) return () => {};
+      const bb = c.createGain(); bb.connect(master); bus = bb;
+      const B = x => lead + x * b;
+      try {
+        // beat 1: the screen clears away, piece by piece: a soft swoosh
+        noise(b * 1.2, { vol: .04, freq: 900, q: .7, at: B(.1) });
+        // late in beat 2 the circle closes in: a theremin gliding down (with or without the music: the designer likes it)
+        swoop(987.77, 246.94, b * .8, { vol: .045, at: B(1.2) });
+        // beat 3: the circle shuts with a soft thunk, and "Level 8" bounces in with a chiptune blip
+        tone(82.41, .2, { vol: .17, slide: .65, at: B(2) }); noise(.05, { vol: .08, freq: 900, q: 1.2, at: B(2) });
+        tone(1479.98, .07, { type: 'square', vol: .03, at: B(2.03) });
+        // straight away the circle opens out like a camera lens: a quick chiptune run up the B7 chord and a shimmer
+        [493.88, 622.25, 739.99, 880, 987.77, 1244.51].forEach((f, i) => tone(f, .07, { type: 'square', vol: .022, at: B(2.12 + i * .1) }));
+        noise(b * .8, { vol: .03, freq: 7000, q: .5, at: B(2.12) });
+        // the light reaches the characters: a little boing, then the robots' beep-boop
+        tone(247, b * .35, { type: 'triangle', vol: .075, slide: 2.4, at: B(2.5) });
+        tone(987.77, .06, { type: 'square', vol: .03, at: B(2.75) }); tone(739.99, .09, { type: 'square', vol: .03, at: B(3) });
+        // the label flies home: a sparkle that resolves onto E as the tune's beat one lands
+        [[1244.51, 3.5], [1479.98, 3.75], [1318.5, 4]].forEach(([f, x]) => tone(f, .22, { vol: .03, at: B(x) }));
+        if (!band) { // no music: a bright bounce up the E major chord, then a happy "ta-da" (designer, 2026-12-10: the
+          // old low tuba walk-up sounded like losing)
+          lvl *= NO_BAND;
+          [[246.94, 0], [329.63, .5], [415.3, 1], [493.88, 1.5]].forEach(([f, x]) => tone(f, b * .45, { type: 'triangle', vol: .1, at: B(x) }));
+          [659.25, 830.61, 987.77].forEach((f, i) => tone(f, b * 1.5, { type: 'triangle', vol: .09, at: B(4 + i * .04) }));
+          tone(1318.5, b * 1.2, { vol: .035, at: B(4.08) }); brass(164.81, b * .6, { vol: .14, at: B(4) });
+          noise(b * .9, { vol: .03, freq: 8000, q: .6, at: B(4) });
+        }
+      } finally { bus = null; }
+      return () => {
+        const now = c.currentTime;
+        bb.gain.cancelScheduledValues(now); bb.gain.setValueAtTime(bb.gain.value, now); bb.gain.linearRampToValueAtTime(0, now + .12);
+        setTimeout(() => bb.disconnect(), 400);
+      };
+    },
+  };
+  // every sound in LEVEL plays at its own loudness
+  Object.keys(LEVEL).forEach(k => {
+    const play = api[k];
+    api[k] = function () { const was = lvl; lvl = LEVEL[k]; try { return play.apply(this, arguments); } finally { lvl = was; } };
+  });
+  return api;
+})();
+
+/* ================= music (synthesised, offline) =================
+   "Brainstein's Bubbling Beakers", the Mad-Scientist Lab track the designer picked (the other candidates are in
+   music/Music_Preview.html). E minor, 108 bpm, 24 bars (about 53 s): a sneaky tuba bass with clarinet tiptoes,
+   bubbling beakers, a wobbly theremin tune and a little chiptune robot. A look-ahead scheduler plays the note list
+   over and over, each pass exactly one loop after the last, so it never clicks or jumps. The boss version (every
+   10th level and the bonus lair) is a touch faster with a low hum and a ticking clock. The home page plays
+   "Monster Parade" (the designer's pick, 2026-12-10, at 120 bpm): a bouncy spooky march with the same tuba and
+   clarinet, plus a celesta tune and brushes. When a level starts, the home music fades, the level-start animation
+   plays, and the level version comes in. It shares the sound effects' AudioContext, starts on the first tap when
+   Music is on, stays at one steady level (the designer disliked it dipping under the sound effects) and pauses while the page is hidden. */
+const Music = (() => {
+  const PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+  const midi = s => { const m = /^([A-G])(#|b)?(-?\d)$/.exec(s); return 12 * (+m[3] + 1) + PC[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0); };
+  const hz = m => 440 * Math.pow(2, (m - 69) / 12);
+  const rng = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  // MUSIC_MAX: the whole music at the slider's top. It sits under the sound effects (designer, 2026-12-10: the music was
+  // drowning out the effects and Dr. Brainstein's voice). The slider starts at 50%, where the music measures about 25-28,
+  // steady and soft under the effects' 60-70 (designer, 2026-12-10: "closer to 30, or even below", and no dipping).
+  const MUSIC_MAX = .34, SONG_LEVEL = .27, LOOKAHEAD = 1.2;
+  let volume = store.get('musicVol', .5), volG = null;
+  // the drum sounds, made once into small buffers
+  function finish(o, sr, attack) {
+    if (attack) { const n = Math.min(o.length, Math.floor(attack * sr * 6)); for (let i = 0; i < n; i++) o[i] *= 1 - Math.exp(-i / (attack * sr)); }
+    const fade = Math.min(o.length, Math.floor(sr * .06)); for (let i = 0; i < fade; i++) o[o.length - 1 - i] *= i / fade;
+    let pk = 0; for (let i = 0; i < o.length; i++) pk = Math.max(pk, Math.abs(o[i]));
+    if (pk > 0) for (let i = 0; i < o.length; i++) o[i] /= pk;
+    return o;
+  }
+  const DRUM = {
+    kick(sr) { const n = Math.floor(sr * .5), o = new Float32Array(n); let ph = 0; for (let i = 0; i < n; i++) { const t = i / sr; ph += 2 * Math.PI * (48 + 75 * Math.exp(-t / .035)) / sr; o[i] = Math.sin(ph) * Math.exp(-t / .2); } return finish(o, sr, .001); },
+    tock(sr) { const n = Math.floor(sr * .25), o = new Float32Array(n); for (let i = 0; i < n; i++) { const t = i / sr; o[i] = Math.sin(2 * Math.PI * 980 * t) * Math.exp(-t / .028) + .45 * Math.sin(2 * Math.PI * 1560 * t) * Math.exp(-t / .014); } return finish(o, sr, .0006); },
+    hat(sr) { const n = Math.floor(sr * .1), o = new Float32Array(n), r = rng(7); let lp = 0; for (let i = 0; i < n; i++) { const t = i / sr, x = r() * 2 - 1; lp += .6 * (x - lp); o[i] = (x - lp) * Math.exp(-t / .02); } return finish(o, sr, .0005); },
+    brush(sr) { const n = Math.floor(sr * .35), o = new Float32Array(n), r = rng(9); let lp = 0, lp2 = 0; for (let i = 0; i < n; i++) { const t = i / sr; lp += .35 * ((r() * 2 - 1) - lp); lp2 += .03 * (lp - lp2); o[i] = (lp - lp2) * (1 - Math.exp(-t / .018)) * Math.exp(-t / .09); } return finish(o, sr); },
+    tamb(sr) { const n = Math.floor(sr * .22), o = new Float32Array(n), r = rng(13), fq = [5400, 6700, 8100, 9600]; let lp = 0; for (let i = 0; i < n; i++) { const t = i / sr, nz = r() * 2 - 1; let x = 0; for (const q of fq) x += Math.sin(2 * Math.PI * q * t + q); lp += .5 * (nz - lp); o[i] = (x * .15 + (nz - lp) * .8) * Math.exp(-t / .06) * (1 - Math.exp(-t / .002)); } return finish(o, sr); },
+  };
+  // bells: a few sine partials, each with its own decay (made once per note)
+  function additive(f, sr, len, partials, attack, click) {
+    const n = Math.floor(sr * len), out = new Float32Array(n);
+    for (const [ratio, amp, tau] of partials) {
+      const fr = f * ratio; if (fr > sr * .45) continue;
+      const w = 2 * Math.PI * fr / sr, cw = Math.cos(w), sw = Math.sin(w), k = Math.exp(-1 / (sr * tau));
+      let si = 0, co = 1, e = amp;
+      for (let i = 0; i < n && e > 1e-5; i++) { out[i] += e * si; const ns = si * cw + co * sw; co = co * cw - si * sw; si = ns; e *= k; }
+    }
+    if (click) { const r = rng(Math.round(f)); let lp = 0; const m = Math.floor(sr * .01); for (let i = 0; i < m; i++) { lp += .5 * ((r() * 2 - 1) - lp); out[i] += click * lp * Math.exp(-i / (sr * .0025)); } }
+    return finish(out, sr, attack);
+  }
+  const TONED = {
+    celesta: (f, sr) => { const t = 1.1 * Math.pow(523 / f, .35); return additive(f, sr, 2.6, [[1, 1, t], [2, .26, t * .3], [3, .06, t * .12], [4.16, .035, .03]], .0015, .05); },
+    glock: (f, sr) => { const t = 1.5 * Math.pow(1047 / f, .3); return additive(f, sr, 2.6, [[1, 1, t], [2.76, .3, t * .25], [5.4, .11, t * .09], [8.93, .05, .04]], .0008, .04); },
+  };
+  // instruments: level and reverb amount
+  const INST = {
+    kick: { drum: 1, gain: .5, rev: 0 }, tock: { drum: 1, gain: .2, rev: .2 }, hat: { drum: 1, gain: .09, rev: .05 },
+    theremin: { gain: .17, rev: .45 }, chip: { gain: .07, rev: .2 }, bubble: { gain: .07, rev: .35 }, drone: { gain: .1, rev: .25 },
+    reed: { gain: .13, rev: .3 }, tuba: { gain: .34, rev: .08 },
+    brush: { drum: 1, gain: .25, rev: .15 }, tamb: { drum: 1, gain: .35, rev: .15 },
+    celesta: { gen: 1, gain: .42, rev: .4 }, glock: { gen: 1, gain: .2, rev: .45 }, flute: { gain: .3, rev: .4 }, choir: { gain: .045, rev: .55 },
+  };
+  // the song, as a list of notes in seconds (built once for each version)
+  function build(mode) { // 'level' or 'boss'
+    const boss = mode === 'boss';
+    const bpm = 108 * (boss ? 1.06 : 1), spb = 60 / bpm, bars = 24, ev = [], r = rng(303), roots = [];
+    const add = (beat, i, note, dur, v = 1, p = 0, tight) => {
+      const jit = tight ? 0 : (r() - .5) * .012;
+      ev.push({ t: Math.max(0, beat * spb + jit), i, m: typeof note === 'number' ? note : midi(note), d: Math.max(.02, dur * spb), v: v * (tight ? 1 : .9 + r() * .2), p });
+    };
+    const chord = (beat, i, notes, dur, v, spread) => notes.forEach((n, k) => add(beat, i, n, dur, v, notes.length > 1 ? -spread + 2 * spread * k / (notes.length - 1) : 0));
+    // one string per bar, tokens NOTE:eighths (r = rest)
+    const mel = (list, bar, i, o = {}) => list.forEach((str, k) => {
+      let b = (bar + k) * 4;
+      for (const tok of str.split(' ')) { const [n, d] = tok.split(':'), beats = +d / 2; if (n !== 'r') add(b + (o.delay || 0), i, midi(n) + 12 * (o.oct || 0), beats * (o.legato || .92), o.v ?? 1, o.p || 0); b += beats; }
+    });
+    const T = { Em: ['G3', 'B3', 'E4'], C: ['G3', 'C4', 'E4'], B7: ['F#3', 'A3', 'D#4'], Am: ['A3', 'C4', 'E4'], G: ['G3', 'B3', 'D4'], D: ['F#3', 'A3', 'D4'] };
+    const bassA = ['E2 B2 E2 G2', 'E2 B2 G2 Bb2', 'C2 G2 C3 G2', 'B1 D#2 F#2 A2', 'E2 B2 E2 G2', 'E2 B2 G2 Bb2', 'A1 E2 C2 G2', 'B1 C2 C#2 D#2'];
+    const bassB = ['G2 B2 D3 B2', 'D2 F#2 A2 F#2', 'E2 G2 B2 G2', 'B1 D#2 F#2 A2', 'C2 E2 G2 E2', 'G2 B2 D3 B2', 'A1 C2 E2 C2', 'B1 C2 C#2 D#2'];
+    const chA = ['Em', 'Em', 'C', 'B7', 'Em', 'Em', 'Am C', 'B7'], chB = ['G', 'D', 'Em', 'B7', 'C', 'G', 'Am', 'B7'];
+    const BUB = ['E5', 'G5', 'A5', 'B5', 'D6', 'E6', 'G6'].map(midi);
+    for (let bar = 0; bar < bars; bar++) {
+      const inB = bar >= 8 && bar < 16, x = bar * 4, bl = (inB ? bassB : bassA)[bar % 8].split(' '), chs = (inB ? chB : chA)[bar % 8].split(' ');
+      roots[bar] = midi(bl[0]);
+      bl.forEach((n, k) => add(x + k, 'tuba', n, .45, k === 0 ? .95 : .78));
+      [.5, 1.5, 2.5, 3.5].forEach((b, k) => { const t = T[chs[chs.length > 1 && b > 2 ? 1 : 0]]; chord(x + b, 'reed', k % 2 ? t.slice(1) : t.slice(0, 2), .3, .3, .35); });
+      add(x, 'kick', 0, .5, .6); add(x + 2, 'kick', 0, .5, .5);
+      add(x + 1, 'tock', -3, .1, .4, -.3); add(x + 3, 'tock', -8, .1, .4, -.3);
+      for (let k = 0; k < 4; k++) add(x + k + .5, 'hat', 0, .1, .5, .3);
+      for (let k = 0; k < (inB ? 5 : 3); k++) add(x + Math.floor(r() * 16) / 4, 'bubble', BUB[Math.floor(r() * BUB.length)], .1, .5 + r() * .5, r() * 1.2 - .6);
+    }
+    const MEL = [
+      'B4:4 G4:2 E4:2', 'F#4:2 G4:2 A4:2 Bb4:2', 'B4:2 C5:2 E5:4', 'D#5:2 C5:2 B4:4',
+      'B4:4 G4:2 E4:2', 'F#4:2 G4:2 E5:2 D5:2', 'C5:2 B4:1 A4:1 G4:2 E4:2', 'F#4:2 A4:2 D#4:2 B3:2',
+    ];
+    mel(MEL, 0, 'theremin', { legato: 1, p: .1 });
+    mel([
+      'G4:1 B4:1 D5:1 r:1 D5:1 E5:1 D5:1 B4:1', 'A4:1 F#4:1 D4:1 r:1 A4:2 r:2', 'E5:1 D5:1 B4:1 G4:1 E4:2 r:2', 'F#4:1 A4:1 B4:1 D#5:1 F#5:2 r:2',
+      'E5:1 G5:1 E5:1 C5:1 r:1 G4:1 C5:2', 'B4:1 D5:1 B4:1 G4:1 D4:2 r:2', 'C5:1 E5:1 A5:1 E5:1 C5:1 A4:1 E4:2', 'B4:1 C#5:1 D#5:1 F5:1 G5:1 A5:1 B5:2',
+    ], 8, 'chip', { legato: .55, p: -.2 });
+    mel(MEL, 16, 'theremin', { legato: 1, p: .1 });
+    mel(MEL, 16, 'chip', { oct: 1, legato: .3, v: .45, delay: .5, p: -.3 }); // the little robot copies the doctor, a beat behind
+    if (boss) for (let bar = 0; bar < bars; bar++) {
+      add(bar * 4, 'drone', roots[bar] - 12 * Math.floor((roots[bar] - 36) / 12), 4, .9, 0, true);
+      for (let k = 0; k < 8; k++) add(bar * 4 + k * .5, 'hat', 0, .1, k % 2 ? .55 : .9, .35, true);
+      if (bar % 4 === 3) [3, 3.5].forEach(b => add(bar * 4 + b, 'kick', -5, .3, .6, 0, true));
+    }
+    ev.sort((a, b) => a.t - b.t);
+    return { events: ev, length: bars * 4 * spb, spb };
+  }
+  function builder(bpm, swing, seed, bpb = 4) {
+    const ev = [], r = rng(seed), spb = 60 / bpm;
+    const at = b => { const w = Math.floor(b + 1e-9), fr = b - w; return (w + (fr < .5 ? fr * swing / .5 : swing + (fr - .5) * (1 - swing) / .5)) * spb; };
+    const add = (beat, i, note, dur, v = 1, p = 0) => { const t0 = at(beat), jit = (r() - .5) * .012; ev.push({ t: Math.max(0, t0 + jit), i, m: typeof note === 'number' ? note : midi(note), d: Math.max(.02, at(beat + dur) - t0), v: v * (.9 + r() * .2), p }); };
+    const chord = (beat, i, notes, dur, v, spread = .3) => notes.forEach((n, k) => add(beat, i, n, dur, v, notes.length > 1 ? -spread + 2 * spread * k / (notes.length - 1) : 0));
+    const mel = (list, bar, i, o = {}) => list.forEach((str, k) => {
+      let b = (bar + k) * bpb;
+      for (const tok of str.split(' ')) { const [n, d] = tok.split(':'), beats = +d / 2; if (n !== 'r' && (!o.minDur || +d >= o.minDur)) add(b + (o.delay || 0), i, midi(n) + 12 * (o.oct || 0), beats * (o.legato || .92), o.v ?? 1, o.p || 0); b += beats; }
+    });
+    return { add, chord, mel, done: (bars, level) => { ev.sort((a, b) => a.t - b.t); return { events: ev, length: bars * bpb * spb, spb, level }; } };
+  }
+  // the home page: "Monster Parade", a bouncy spooky march in D minor, 120 bpm (32 bars, about 64 s): tuba and clarinet
+  // oom-pah, celesta tune, brushes and kick, a walking tuba and flute in the middle, ghostly "ooh" voices at the end
+  function buildParade() {
+    const { add, chord, mel, done } = builder(120, .58, 121);
+    const CH = {
+      Dm: { b: ['D2', 'A2'], s: ['A3', 'F4'], p: ['D4', 'F4', 'A4'] }, Gm: { b: ['G2', 'D2'], s: ['Bb3', 'D4'], p: ['D4', 'G4', 'Bb4'] },
+      A7: { b: ['A2', 'E2'], s: ['G3', 'C#4'], p: ['C#4', 'E4', 'G4'] }, Bb: { b: ['Bb2', 'F2'], s: ['Bb3', 'D4'], p: ['D4', 'F4', 'Bb4'] },
+      F: { b: ['F2', 'C2'], s: ['A3', 'C4'], p: ['C4', 'F4', 'A4'] }, C: { b: ['C2', 'G2'], s: ['G3', 'E4'], p: ['C4', 'E4', 'G4'] },
+    };
+    const A = ['Dm', 'Dm', 'Gm', 'A7', 'Dm', 'Bb', 'Gm A7', 'Dm'], B = ['F', 'C', 'Dm', 'A7', 'Bb', 'F', 'Gm A7', 'Dm A7'];
+    const plan = [...A, ...A, ...B, ...A.slice(0, 7), 'Dm A7'];
+    const WALK = ['F2 A2 C3 A2', 'C2 E2 G2 E2', 'D2 F2 A2 F2', 'A1 C#2 E2 G2', 'Bb1 D2 F2 D2', 'F2 A2 C3 A2', 'G2 Bb2 A2 E2', 'D2 F2 E2 C#2'];
+    plan.forEach((spec, bar) => {
+      const parts = spec.split(' ').map(n => CH[n]), [c1, c2] = parts, x = bar * 4, sec = Math.floor(bar / 8);
+      if (sec === 2) WALK[bar - 16].split(' ').forEach((n, k) => add(x + k, 'tuba', n, .7, k ? .7 : .85));
+      else {
+        add(x, 'tuba', c1.b[0], .85, .9); add(x + 2, 'tuba', c2 ? c2.b[0] : c1.b[1], .85, .75);
+        add(x + 3.5, 'tuba', midi(CH[plan[(bar + 1) % plan.length].split(' ')[0]].b[0]) - 1, .4, .6); // run-up into the next chord
+      }
+      add(x, 'kick', 0, .5, sec ? .6 : .45); add(x + 2, 'kick', 0, .5, sec ? .5 : .38);
+      if (sec >= 2) { add(x + 1, 'tamb', 0, .3, .4, .3); add(x + 3, 'tamb', 0, .3, .4, .3); }
+      const pv = sec === 0 ? .26 : .3;
+      chord(x + 1, 'reed', c1.s, .45, pv); chord(x + 3, 'reed', (c2 || c1).s, .45, pv * .9);
+      add(x + 1, 'brush', 0, .2, .7, .2); add(x + 3, 'brush', 0, .2, .7, .2); add(x + 3.5, 'brush', 0, .1, .32, .2);
+      if (sec === 3) parts.forEach((c, k) => chord(x + k * 2, 'choir', c.p, (parts.length > 1 ? 2 : 4) - .15, 1, .4));
+    });
+    const MA = [
+      'r:1 A4:1 D5:1 E5:1 F5:2 A5:2', 'G5:1 F5:1 E5:1 F5:1 D5:4', 'r:1 Bb4:1 D5:1 G5:1 Bb5:2 A5:2', 'G5:1 F5:1 E5:1 C#5:1 A4:4',
+      'r:1 A4:1 D5:1 E5:1 F5:2 A5:2', 'D6:2 C6:1 Bb5:1 A5:2 F5:2', 'G5:1 Bb5:1 A5:1 G5:1 F5:1 E5:1 C#5:1 E5:1', 'D5:2 A4:1 D5:1 r:4',
+    ];
+    const MB = [
+      'C5:1 F5:1 A5:1 C6:1 A5:2 F5:2', 'G5:1 E5:1 C5:1 E5:1 G5:4', 'F5:1 A5:1 D6:1 A5:1 F5:2 D5:2', 'E5:1 G5:1 C#6:1 A5:1 E5:4',
+      'D5:1 F5:1 Bb5:2 A5:1 Bb5:1 C6:2', 'A5:2 F5:2 C5:4', 'Bb4:1 D5:1 G5:1 Bb5:1 A5:1 G5:1 F5:1 E5:1', 'D5:2 F5:1 E5:1 C#5:2 E5:2',
+    ];
+    mel(MA, 0, 'celesta', { p: -.1 });
+    mel(MA, 8, 'reed', { v: 3, p: .1, legato: .97 });
+    mel(MA, 8, 'glock', { minDur: 2, v: .45, p: .3 });
+    mel(MB, 16, 'celesta', { p: -.1 });
+    mel(MB, 16, 'flute', { oct: -1, v: .7, p: .2, legato: .97 });
+    mel(MA, 24, 'celesta', { p: -.1 });
+    mel(['F4:8', 'E4:4 F4:4', 'D4:8', 'C#4:4 E4:4', 'F4:8', 'F4:4 D4:4', 'Bb3:4 C#4:4', 'D4:4 E4:4'], 24, 'reed', { v: 1.6, p: .25, legato: 1 });
+    ['E5', 'G5', 'Bb5', 'C#6'].forEach((n, k) => add(31 * 4 + 2 + k * .5, 'glock', n, .5, .45, .35));
+    return done(32, .14);
+  }
+  const makeSong = key => (key === 'home' ? buildParade() : build(key));
+
+  let ctx = null, input, conv, waves, drums, S = null, scene = 'home', levelBoss = false;
+  const wanted = () => (scene === 'home' ? 'home' : levelBoss ? 'boss' : 'level');
+  const songs = {}, bells = {};
+  function bell(name, m) { const k = name + m; if (!bells[k]) { const d = TONED[name](hz(m), ctx.sampleRate), b = ctx.createBuffer(1, d.length, ctx.sampleRate); b.getChannelData(0).set(d); bells[k] = b; } return bells[k]; }
+  function setup(c) {
+    if (ctx) return;
+    ctx = c; const sr = ctx.sampleRate;
+    input = ctx.createGain();
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -20; comp.knee.value = 12; comp.ratio.value = 3; comp.attack.value = .01; comp.release.value = .25;
+    const vol = volG = ctx.createGain(); vol.gain.value = MUSIC_MAX * volume;
+    input.connect(comp); comp.connect(vol); vol.connect(Sfx.out || ctx.destination);
+    // a soft room
+    conv = ctx.createConvolver();
+    const len = Math.floor(sr * 2.4), ir = ctx.createBuffer(2, len, sr), pre = Math.floor(sr * .015);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = ir.getChannelData(ch), r = rng(41 + ch); let lp = 0;
+      for (let i = pre; i < len; i++) { const t = (i - pre) / sr, a = .08 + .7 * Math.exp(-t / .5); lp += a * ((r() * 2 - 1) - lp); d[i] = lp * Math.exp(-t / .38); }
+    }
+    conv.buffer = ir;
+    const revOut = ctx.createGain(); revOut.gain.value = .5; conv.connect(revOut); revOut.connect(input);
+    const wave = (n, im) => ctx.createPeriodicWave(new Float32Array(n), new Float32Array(im));
+    const N = 14, pre2 = new Float32Array(N + 1); for (let n = 1; n <= N; n++) pre2[n] = 2 / (n * Math.PI) * Math.sin(n * Math.PI * .25);
+    waves = {
+      pulse: ctx.createPeriodicWave(pre2, new Float32Array(N + 1)),
+      theremin: wave(4, [0, 1, .18, .05]),
+      reed: wave(10, [0, 1, .05, .36, .04, .16, .02, .07, .01, .03]),
+      flute: wave(5, [0, 1, .22, .06, .02]),
+      tuba: wave(7, [0, 1, .55, .28, .13, .06, .03]),
+    };
+    drums = {};
+    for (const k in DRUM) { const d = DRUM[k](sr), b = ctx.createBuffer(1, d.length, sr); b.getChannelData(0).set(d); drums[k] = b; }
+  }
+  function voiceOut(sess, I, p) {
+    const g = ctx.createGain(); let tail = g;
+    if (p && ctx.createStereoPanner) { const pn = ctx.createStereoPanner(); pn.pan.value = p; g.connect(pn); tail = pn; }
+    tail.connect(sess.bus);
+    if (I.rev) { const s = ctx.createGain(); s.gain.value = I.rev; tail.connect(s); s.connect(sess.rev); }
+    return g;
+  }
+  function track(sess, node, stopAt) { sess.active.add(node); node.onended = () => sess.active.delete(node); node.stop(stopAt); }
+  function playEvent(sess, e, t) {
+    const I = INST[e.i], vol = I.gain * e.v, g = voiceOut(sess, I, e.p);
+    if (I.drum || I.gen) {
+      const src = ctx.createBufferSource(); src.buffer = I.drum ? drums[e.i] : bell(e.i, e.m); src.playbackRate.value = I.drum ? Math.pow(2, e.m / 12) : 1;
+      src.connect(g); g.gain.value = vol; src.start(t); track(sess, src, t + src.buffer.duration / src.playbackRate.value);
+      return;
+    }
+    const f = hz(e.m), o = ctx.createOscillator();
+    if (e.i === 'theremin') {
+      o.setPeriodicWave(waves.theremin); o.connect(g);
+      const prev = sess.lastTher; // glide from the last note when they join up
+      if (prev && t - prev.end < .06) { o.frequency.setValueAtTime(prev.f, t); o.frequency.exponentialRampToValueAtTime(f, t + .09); } else o.frequency.setValueAtTime(f, t);
+      sess.lastTher = { f, end: t + e.d };
+      const lfo = ctx.createOscillator(), lg = ctx.createGain();
+      lfo.frequency.value = 5.6; lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(f * .013, t + Math.min(.45, e.d));
+      lfo.connect(lg); lg.connect(o.frequency);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .06);
+      g.gain.setValueAtTime(vol, t + e.d); g.gain.linearRampToValueAtTime(0, t + e.d + .14);
+      lfo.start(t); track(sess, lfo, t + e.d + .16); o.start(t); track(sess, o, t + e.d + .16);
+    } else if (e.i === 'chip') {
+      o.setPeriodicWave(waves.pulse); o.frequency.value = f; o.connect(g);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .004);
+      g.gain.setTargetAtTime(vol * .45, t + .004, .05); g.gain.setTargetAtTime(0, t + e.d, .02);
+      o.start(t); track(sess, o, t + e.d + .15);
+    } else if (e.i === 'bubble') {
+      o.frequency.setValueAtTime(f * .7, t); o.frequency.exponentialRampToValueAtTime(f * 1.4, t + .08); o.connect(g);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .004); g.gain.setTargetAtTime(0, t + .012, .03);
+      o.start(t); track(sess, o, t + .22);
+    } else if (e.i === 'drone') {
+      const o2 = ctx.createOscillator(), lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass'; lp.frequency.value = 330; lp.Q.value = .8;
+      o.type = o2.type = 'sawtooth'; o.frequency.value = o2.frequency.value = f; o.detune.value = 7; o2.detune.value = -7;
+      o.connect(lp); o2.connect(lp); lp.connect(g);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 1.2);
+      g.gain.setValueAtTime(vol, t + e.d); g.gain.linearRampToValueAtTime(0, t + e.d + 1.2);
+      o.start(t); o2.start(t); track(sess, o, t + e.d + 1.3); track(sess, o2, t + e.d + 1.3);
+    } else if (e.i === 'flute') {
+      o.setPeriodicWave(waves.flute); o.frequency.setValueAtTime(f, t); o.connect(g);
+      const end = t + e.d + .14;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .07); g.gain.setTargetAtTime(vol * .85, t + .07, .2);
+      g.gain.setValueAtTime(vol * .85 + vol * .15 * Math.exp(-Math.max(0, e.d - .07) / .2), t + e.d); g.gain.linearRampToValueAtTime(0, end);
+      if (e.d > .3) { const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 5.2; lg.gain.setValueAtTime(0, t); lg.gain.setValueAtTime(0, t + .22); lg.gain.linearRampToValueAtTime(f * .006, t + .6); lfo.connect(lg); lg.connect(o.frequency); lfo.start(t); track(sess, lfo, end + .02); }
+      o.start(t); track(sess, o, end + .02);
+    } else if (e.i === 'choir') { // soft ghostly "ooh" voices
+      const o2 = ctx.createOscillator(), lp = ctx.createBiquadFilter(), lfo = ctx.createOscillator(), lg = ctx.createGain();
+      lp.type = 'lowpass'; lp.frequency.value = 1100; lp.Q.value = 2;
+      o.type = o2.type = 'triangle'; o.frequency.value = o2.frequency.value = f; o.detune.value = 9; o2.detune.value = -9;
+      o.connect(lp); o2.connect(lp); lp.connect(g);
+      lfo.frequency.value = 4.6; lg.gain.value = f * .004; lfo.connect(lg); lg.connect(o.frequency); lg.connect(o2.frequency);
+      const end = t + e.d + .9;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .45);
+      g.gain.setValueAtTime(vol, t + e.d); g.gain.linearRampToValueAtTime(0, end);
+      [o, o2, lfo].forEach(n => { n.start(t); track(sess, n, end + .02); });
+    } else { // reed (soft clarinet) or tuba
+      const reed = e.i === 'reed', lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass'; lp.Q.value = .5; lp.frequency.value = reed ? Math.min(4200, f * 6) : Math.min(1100, f * 4.5);
+      o.connect(lp); lp.connect(g); o.setPeriodicWave(reed ? waves.reed : waves.tuba);
+      if (reed) o.frequency.setValueAtTime(f, t); else { o.frequency.setValueAtTime(f * .97, t); o.frequency.exponentialRampToValueAtTime(f, t + .05); } // a little brassy scoop
+      const atk = reed ? .025 : .035, end = t + e.d + (reed ? .07 : .09);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + atk);
+      g.gain.setTargetAtTime(vol * .8, t + atk, .15);
+      g.gain.setValueAtTime(vol * .8 + vol * .2 * Math.exp(-Math.max(0, e.d - atk) / .15), t + e.d);
+      g.gain.linearRampToValueAtTime(0, end);
+      o.start(t); track(sess, o, end + .02);
+    }
+  }
+  function pump(sess) {
+    const ev = sess.song.events, until = ctx.currentTime + LOOKAHEAD;
+    while (true) {
+      const e = ev[sess.idx], at = sess.start + sess.loop * sess.song.length + e.t;
+      if (at > until) break;
+      if (at >= ctx.currentTime - .03) playEvent(sess, e, Math.max(at, ctx.currentTime));
+      if (++sess.idx >= ev.length) { sess.idx = 0; sess.loop++; }
+    }
+  }
+  function stop(fade = .4) {
+    if (!S) return;
+    const sess = S, now = ctx.currentTime; S = null;
+    clearInterval(sess.timer);
+    [sess.bus.gain, sess.rev.gain].forEach(p => { p.cancelScheduledValues(now); p.setValueAtTime(p.value, now); p.linearRampToValueAtTime(0, now + fade); });
+    setTimeout(() => { sess.active.forEach(n => { try { n.stop(); } catch (e) { /* already stopped */ } }); sess.bus.disconnect(); }, fade * 1000 + 150);
+  }
+  // delay: start a little later, fading in. lead: { at, beats }: start the song `beats` beats before its end, sounding
+  // at AudioContext time `at` with no fade-in, so the level intro is the song's own last bar and bar 1 follows on the beat
+  function play(delay = 0, lead = null) {
+    stop(delay || lead ? .3 : .5);
+    const key = wanted(), song = songs[key] || (songs[key] = makeSong(key));
+    for (const e of song.events) if (INST[e.i].gen) bell(e.i, e.m); // make the bell notes before they are needed
+    const bus = ctx.createGain(), rev = ctx.createGain(), now = ctx.currentTime, level = song.level || SONG_LEVEL;
+    let t0 = now + .08 + delay, idx = 0;
+    bus.connect(input); rev.connect(conv);
+    bus.gain.setValueAtTime(0, now);
+    if (lead) {
+      const from = song.length - lead.beats * song.spb, at = Math.max(lead.at, now + .03);
+      t0 = at - from; // where the song's time 0 would be, so its last bar lands at `at`
+      while (idx < song.events.length && song.events[idx].t < from - .02) idx++;
+      bus.gain.setValueAtTime(0, at - .02); bus.gain.linearRampToValueAtTime(level, at - .01);
+    } else { bus.gain.setValueAtTime(0, Math.max(now, t0 - .05)); bus.gain.linearRampToValueAtTime(level, t0 + .3); }
+    const sess = { key, song, bus, rev, active: new Set(), idx, loop: 0, start: t0, lastTher: null };
+    S = sess; pump(sess);
+    sess.timer = setInterval(() => { if (S === sess) pump(sess); }, 150);
+  }
+  // start, stop or switch version to match the Music button, the page and the level
+  function sync() {
+    const c = musicOn && !document.hidden ? Sfx.context() : null;
+    if (!c) { stop(); return; }
+    setup(c);
+    if (!S || S.key !== wanted()) play();
+  }
+  // a tap or key press is what lets a browser (iPhone Safari especially) start sound
+  ['click', 'touchend', 'keydown'].forEach(t => window.addEventListener(t, () => { if (!S && musicOn) sync(); }, { capture: true, passive: true }));
+  // pause while the page is hidden (phone locked, another app), carry on from the same spot when it comes back
+  document.addEventListener('visibilitychange', () => {
+    if (!ctx) return;
+    if (document.hidden) { if (ctx.state === 'running') ctx.suspend(); } else if (S) ctx.resume();
+  });
+  return {
+    sync,
+    // back to the home page and its menus: the calm version
+    home() { if (scene === 'home') return; scene = 'home'; if (S) sync(); },
+    // a level starts: its version (boss or not) comes in after the jingle, or carries on if it is already playing
+    enterLevel(isBoss, delay) { scene = 'level'; levelBoss = !!isBoss; if (S && S.key !== wanted()) play(delay); },
+    // seconds per beat of the level (or boss) version, for the level-start intro to keep time with
+    beat: isBoss => 60 / (108 * (isBoss ? 1.06 : 1)),
+    // the level-start intro: start the level (or boss) song afresh so its last bar (the turnaround) sounds at
+    // AudioContext time `at` and bar 1 lands 4 beats later, even if that version is already playing
+    leadIn(isBoss, at) { scene = 'level'; levelBoss = !!isBoss; if (S) play(0, { at, beats: 4 }); },
+    get playing() { return !!S; },
+    get volume() { return volume; },
+    set volume(v) { volume = v; store.set('musicVol', v); if (volG) volG.gain.setTargetAtTime(MUSIC_MAX * v, ctx.currentTime, .05); },
+    get song() { return S ? S.key : null; },
   };
 })();
 /* ================= game state ================= */
@@ -139,23 +579,163 @@ const LV = window.LEVELS;
 let devMode = store.get('dev', false) || location.hash === '#dev';
 let unlockAll = store.get('unlockAll', false);
 let showNums = store.get('nums', false);
-let musicOn = store.get('music', true); // there is no music yet: the button only remembers its setting
+let musicOn = store.get('music', true); // the Music button: Brainstein's Bubbling Beakers (see Music)
 const progress = store.get('progress', {});
 const G = { idx: 0, mode: 'fence', showSol: false, fxToken: 0, loadToken: 0 };
 
 // the bonus level appears once every regular level is complete (or with "Unlock all levels" / developer mode)
 const bonusOpen = () => unlockAll || devMode || LV.filter(l => !l.bonus).every(l => progress[l.id] && progress[l.id].done);
-const campaign = () => LV.filter(l => !l.bonus || bonusOpen());
+// Save_the_Baby_Zombies.html#test plays only the draft levels (LEVELS.tests), labelled with their planned slot.
+// #play=<level> plays one level sent by the level maker (Level_Maker.html), labelled "Your level".
+const playLevel = (() => {
+  if (!location.hash.startsWith('#play=')) return null;
+  try { const L = JSON.parse(decodeURIComponent(location.hash.slice(6))); return L && L.cells && L.actors ? L : null; } catch (e) { return null; }
+})();
+const testList = playLevel ? [playLevel] : location.hash === '#test' && LV.tests && LV.tests.length ? LV.tests : null;
+const testMode = !!testList;
+const campaign = () => (testMode ? testList : LV.filter(l => !l.bonus || bonusOpen()));
+const levelNum = (L, i) => (L.slot ? L.slot + ' (test)' : String(i + 1));
+// leaves a level-maker playtest: closes this tab if the maker opened it, otherwise opens the maker here
+function backToMaker() {
+  try { if (window.opener && !window.opener.closed) { window.opener.focus(); window.close(); return; } } catch (e) { /* opener on another origin */ }
+  location.href = 'Level_Maker.html';
+}
+const levelTitle = (L, i) => (L.bonus ? 'Bonus' : L.label || 'Level ' + levelNum(L, i));
 function isUnlocked(i) {
   const list = campaign();
-  if (unlockAll || devMode || i === 0) return true;
+  if (unlockAll || devMode || testMode || i === 0) return true;
   if (list[i] && progress[list[i].id] && progress[list[i].id].done) return true; // finished levels stay open
   const prev = list[i - 1];
   return !!(prev && progress[prev.id] && progress[prev.id].done);
 }
 const staticOf = type => G.level.actors.filter(a => a.mode === 'static' && a.type === type).map(a => a.startCell);
 const cellXY = c => ({ x: G.board.cells[c].x * S, y: G.board.cells[c].y * S });
-const levelLabel = L => (L.bonus ? 'Bonus level' : 'Level ' + (campaign().indexOf(L) + 1));
+const levelLabel = L => (L.bonus ? 'Bonus level' : L.label || 'Level ' + levelNum(L, campaign().indexOf(L)));
+
+/* ================= play recording ================= */
+// Every try at a level is recorded for play-testing: what the player did and when (fences, X marks, Undo, Restart,
+// hints, closed fences that were wrong, menus, the win). It is kept in this browser (stz:playlog) and, when the game
+// runs from the local server (tools/serve.js on localhost), also written to playtests/playlog.jsonl on this computer.
+// On the live site, each try is also sent to the designer's Google Sheet (SHEET_URL, see PLAYDATA.md) when it ends
+// or the page is hidden, unless the player switched "Share play data" off in Settings. What is sent is anonymous:
+// a random player code made in this browser, an optional tester nickname from the link (?t=friend1), the kind of
+// device, the sound/music switches and the try itself. Developer mode, level tests and "Play it" from the Level
+// Maker are not recorded.
+// Event codes: F/f fence placed/removed, X/x X mark placed/removed (with the edge), U undo, R restart, H hint,
+// h free helping hand, W closed but wrong (why), T stuck tip shown, O/o a menu opened/closed.
+// The web-app address of the Google Sheet that collects play data (empty = nothing is sent). See PLAYDATA.md.
+const SHEET_URL = 'https://script.google.com/macros/s/AKfycbzk-zKB4OWdoUxsrFpvvPANUCExsY1IXaY0KeTLEOn7KZTgURUbdeftykGtTc8eBQrOGg/exec';
+let shareData = store.get('share', true);
+const Rec = (() => {
+  const toFile = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) && location.protocol.startsWith('http');
+  const sheetUrl = store.get('sheetUrl', '') || SHEET_URL; // stz:sheetUrl overrides it for testing
+  const remote = () => !toFile && !!sheetUrl && shareData && !devMode && !testMode;
+  const session = Date.now().toString(36);
+  let cur = null, timer = 0, count = 0, errors = 0;
+  const now = () => (cur ? Math.round(performance.now() - cur.t0) : 0);
+  // who is playing, without knowing who: a random code kept in this browser, and the nickname from a tester link
+  let player = store.get('player', '');
+  if (!player) { player = Array.from({ length: 10 }, () => 'abcdefghijkmnpqrstuvwxyz23456789'[Math.floor(Math.random() * 32)]).join(''); store.set('player', player); }
+  const tag = (new URLSearchParams(location.search).get('t') || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 20);
+  if (tag) store.set('tester', tag);
+  const device = () => {
+    const touch = navigator.maxTouchPoints > 0 || 'ontouchstart' in window, short = Math.min(screen.width, screen.height);
+    const ua = navigator.userAgent, os = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && touch) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac/.test(ua) ? 'Mac' : 'other';
+    return { device: !touch ? 'computer' : short < 600 ? 'phone' : 'tablet', os };
+  };
+  const day = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  // one try in numbers (the same sums as tools/playreport.js)
+  function sums(t) {
+    const c = {}; t.ev.forEach(e => { c[e[1]] = (c[e[1]] || 0) + 1; });
+    let last = 0, longest = 0, menu = false, menuAt = 0, menuMs = 0, firstMove = null;
+    for (const [ms, code] of t.ev) {
+      if (code === 'O') { if (!menu) { longest = Math.max(longest, ms - last); menuAt = ms; } menu = true; continue; }
+      if (code === 'o') { if (menu) menuMs += ms - menuAt; menu = false; last = ms; continue; }
+      if (!menu) longest = Math.max(longest, ms - last);
+      last = ms;
+      if (firstMove == null && 'FfXx'.includes(code)) firstMove = ms;
+    }
+    const s = ms => Math.round(ms / 1000);
+    return {
+      secs: t.secs != null ? t.secs : s((t.ms || 0) - menuMs), fences: c.F || 0, xs: c.X || 0, undos: c.U || 0, restarts: c.R || 0,
+      helpHands: c.h || 0, wrong: c.W || 0, wrongWhy: t.ev.filter(e => e[1] === 'W').map(e => e[2]).join(' | ').slice(0, 300),
+      tips: c.T || 0, firstMove: firstMove == null ? '' : s(firstMove), longestPause: s(longest),
+    };
+  }
+  function post(data) {
+    const body = JSON.stringify(data);
+    try {
+      if (navigator.sendBeacon && navigator.sendBeacon(sheetUrl, new Blob([body], { type: 'text/plain' }))) return;
+      fetch(sheetUrl, { method: 'POST', mode: 'no-cors', body, keepalive: body.length < 60000 }).catch(() => {});
+    } catch (e) { /* offline or blocked: this browser's copy has it */ }
+  }
+  function send(rec) {
+    if (!remote()) return;
+    post({
+      kind: 'try', id: rec.id, player, tester: store.get('tester', ''), day: day(), ...device(),
+      sound: Sfx.enabled ? 'on' : 'off', music: musicOn ? 'on' : 'off',
+      level: rec.level, n: rec.n, name: rec.name || '', try: rec.try, result: rec.result, moves: rec.moves, hints: rec.hints,
+      stars: rec.stars == null ? '' : rec.stars, ...sums(rec), events: JSON.stringify(rec.ev.slice(0, 3000)),
+    });
+  }
+  // a game error (a bug) on a player's device: the first few per visit
+  window.addEventListener('error', e => {
+    if (!remote() || errors >= 5) return;
+    errors++;
+    post({ kind: 'error', id: session + '-err' + errors, player, tester: store.get('tester', ''), day: day(), ...device(),
+      level: G.level ? G.level.id : '', n: G.level ? G.idx + 1 : '', result: String(e.message || 'error').slice(0, 200),
+      where: ((e.filename || '').split('/').pop() + ':' + (e.lineno || '') + ':' + (e.colno || '')).slice(0, 100) });
+  });
+  function keep(rec) { // this browser's copy: the latest 400 tries
+    const log = store.get('playlog', []), i = log.findIndex(x => x.id === rec.id);
+    if (i >= 0) log[i] = rec; else log.push(rec);
+    store.set('playlog', log.slice(-400));
+  }
+  function flush(leaving) {
+    clearTimeout(timer); timer = 0;
+    if (!cur || !cur.ev.length) return; // a level that was only looked at (behind the home screen, or skipped) is not a try
+    cur.saved = new Date().toISOString(); cur.ms = now(); cur.moves = G.moves; cur.hints = G.hints;
+    const rec = JSON.parse(JSON.stringify(cur)); delete rec.t0;
+    keep(rec);
+    if (leaving || rec.result !== 'playing') send(rec); // the sheet gets a try when it ends or the page is hidden
+    if (!toFile) return;
+    const body = JSON.stringify(rec);
+    try {
+      if (leaving && navigator.sendBeacon) navigator.sendBeacon('playlog', new Blob([body], { type: 'text/plain' }));
+      else fetch('playlog', { method: 'POST', body, keepalive: body.length < 60000 }).catch(() => {});
+    } catch (e) { /* no server: this browser's copy has it */ }
+  }
+  function start(L, i) {
+    end('left');
+    if (!L || testMode || devMode) return;
+    cur = {
+      id: session + '-' + (++count), session, level: L.id, n: i + 1, name: L.name, seen: L.seen || '', try: 0,
+      started: new Date().toISOString(), t0: performance.now(), result: 'playing', ev: [],
+    };
+  }
+  function ev(code, arg) {
+    if (!cur) return;
+    if (!cur.try) { // the first thing done on this level makes it a try: number it
+      if (code === 'o') { cur.t0 = performance.now(); cur.started = new Date().toISOString(); } // a lesson or menu was open over the level: the try starts when it closes
+      if (code === 'O' || code === 'o' || code === 'T') return; // menus and tips alone do not
+      const tries = store.get('tries', {}); tries[cur.level] = (tries[cur.level] || 0) + 1; store.set('tries', tries); cur.try = tries[cur.level];
+      cur.ev.push([now(), code].concat(arg === undefined ? [] : [arg])); flush(); return; // saved at once, so a new try shows up straight away
+    }
+    cur.ev.push(arg === undefined ? [now(), code] : [now(), code, arg]);
+    if (!timer) timer = setTimeout(flush, 15000); // written every 15 s while playing, and at the end
+  }
+  function end(result, extra) {
+    if (!cur) return;
+    cur.result = result; cur.moves = G.moves; cur.hints = G.hints;
+    Object.assign(cur, extra || {});
+    flush(result === 'closed'); cur = null;
+  }
+  window.addEventListener('pagehide', () => { if (cur) { cur.result = 'closed'; flush(true); } });
+  // phones often never fire pagehide when the game is swiped away, so a try is also saved when the page is hidden
+  // (still "playing": if the player comes back, the same try is sent again later and replaces this row)
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && cur) flush(true); });
+  return { start, ev, end };
+})();
 
 /* ================= level loading ================= */
 // Dr. Brainstein's line at the start of each level, in campaign order: he is chasing the baby zombies with his robots.
@@ -181,7 +761,7 @@ function loadLevel(i) {
   G.board = Engine.buildBoard(L.cells);
   G.st = new Int8Array(G.board.edges.length);
   G.actors = L.actors.map(a => { const s = Engine.moverStart(a); return { ...a, idx: s.idx, dir: s.dir, cell: a.startCell, anim: null }; });
-  G.undo = []; G.moves = 0; G.hints = 0; G.solved = false; G.t0 = performance.now(); G.pausedAt = 0;
+  G.undo = []; G.moves = 0; G.turns = 0; G.hints = 0; G.solved = false; G.t0 = performance.now(); G.pausedAt = 0;
   G.prevClue = null; G.wasClosedKey = ''; G.tipIdx = 0; G.tipShown = false; G.hintTarget = null;
   G.fxToken++; G.loadToken++; // cancel effects and delayed win steps from a previous level
   lastInputAt = performance.now(); setNudge(false);
@@ -194,12 +774,13 @@ function loadLevel(i) {
   G.trace = null;
   buildBoardSVG();
   refresh(true);
-  $('#lvl').textContent = L.bonus ? 'Bonus' : 'Level ' + (i + 1);
+  $('#lvl').textContent = levelTitle(L, i);
   hideTip(); hushVillain();
   store.set('last', L.id);
   G.guide = null; G.guideStarted = false; G.guideEdges = null;
   levelIntro(450);
   renderDev();
+  Rec.start(L, i);
 }
 // Dr. Brainstein's taunt. On level 1, as soon as he has left, the hand guides the first two fences (see startGuide).
 // Neither happens while a pop-up is open; closing the How to play pop-up runs this again.
@@ -207,13 +788,14 @@ function levelIntro(tauntMs) {
   const token = G.loadToken, L = G.level;
   setTimeout(() => {
     if (token !== G.loadToken) return;
-    villainSay(TAUNTS[L.id] || 'You will never finish this one!', () => { if (token === G.loadToken) startGuide(); });
+    if (Intro.busy) { Intro.then(() => { if (token === G.loadToken) levelIntro(250); }); return; } // he waits for the level-start animation
+    villainSay(L.taunt || TAUNTS[L.id] || 'You will never finish this one!', () => { if (token === G.loadToken) startGuide(); });
   }, tauntMs);
 }
 // Level 1 only: the hand shows the fence between the zombie and the robot, and once that is built, the fence
 // between the zombie and the bolt. Then it stops and the player finds the rest (the Hint button still helps).
 // It does not start if the player has already built a fence by themselves.
-const isGuided = () => !!G.level && G.idx === 0 && !!G.level.tutorial;
+const isGuided = () => !!G.level && G.idx === 0 && !!G.level.tutorial && !G.level.slot; // the level 1 hand guide
 function startGuide() {
   if (!isGuided() || G.guideStarted || G.solved || overlayOpen() || G.hintTarget) return;
   G.guideStarted = true;
@@ -311,6 +893,17 @@ function fenceLines(A, B, layers) {
   const at = { x1: (A.x * S).toFixed(1), y1: (A.y * S).toFixed(1), x2: (B.x * S).toFixed(1), y2: (B.y * S).toFixed(1) };
   return ['fglow', 'fout', 'fcore', 'fmid'].map((cls, k) => el('line', { ...at, class: 'f ' + cls }, layers[k]));
 }
+// the yellow "maybe" fence: a dashed note line, shown only while the edge is marked maybe
+function drawMaybe(parent, A, B) {
+  const at = { x1: (A.x * S).toFixed(1), y1: (A.y * S).toFixed(1), x2: (B.x * S).toFixed(1), y2: (B.y * S).toFixed(1) };
+  const g = el('g', { class: 'maybe-f' }, parent);
+  el('line', { ...at, class: 'mo' }, g); el('line', { ...at, class: 'mi' }, g);
+  return g;
+}
+// red warning glow inside a bolt tile that has more fences than bolts
+function drawWarn(parent, c) {
+  return el('polygon', { points: hexPts(c, .9), class: 'warn' }, parent);
+}
 function drawX(parent, mx, my) {
   const g = el('g', { class: 'xmark' }, parent), r = 5.6;
   for (const cls of ['xo', 'xi']) {
@@ -380,10 +973,13 @@ function buildBoardSVG() {
     const A = b.verts[e.a], B = b.verts[e.b];
     const g = el('g', { class: 'edge' }, gEdges);
     el('line', { x1: A.x * S, y1: A.y * S, x2: B.x * S, y2: B.y * S, class: 'hl' }, g);
+    drawMaybe(g, A, B);
     drawX(g, (A.x + B.x) / 2 * S, (A.y + B.y) / 2 * S);
     return { g, f: fenceLines(A, B, [gGlow, gOut, gCore, gMid]) };
   });
   G.clueEls = b.cells.filter(c => c.clue != null).map(c => drawClue(gPips, c, 'b'));
+  // a bolt tile with too many fences glows red (hidden until then)
+  G.clueEls.forEach(ce => { ce.warn = drawWarn(gLit, b.cells[ce.cell]); });
   // characters (always on top; never hit-tested)
   G.actors.forEach(a => {
     a.el = drawFace(gActors, a.type);
@@ -417,11 +1013,16 @@ function refresh(silent) {
   const an = Engine.analyze(G.board, G.st, actors);
   G.an = an;
   const badSet = new Set(an.badVerts);
+  const isOver = c => c >= 0 && an.clueState[c] === 'over';
   G.edgeEls.forEach((E, i) => {
     const s = G.st[i], e = G.board.edges[i];
     E.g.classList.toggle('x', s === 2);
+    E.g.classList.toggle('maybe', s === 3);
     E.f.forEach(l => l.classList.toggle('on', s === 1));
     E.f[2].classList.toggle('bad', s === 1 && (badSet.has(e.a) || badSet.has(e.b)));
+    // fences around a bolt tile that has too many turn red with it
+    const hot = s === 1 && (isOver(e.c0) || isOver(e.c1));
+    E.f[0].classList.toggle('hot', hot); E.f[2].classList.toggle('hot', hot);
   });
   // fence corners get a small joint; a loose end gets a spark star so the player sees where the fence is still open
   const gJ = G.layers.gJoints; gJ.innerHTML = '';
@@ -435,6 +1036,7 @@ function refresh(silent) {
     const used = an.clueCounts[ce.cell];
     ce.pips.forEach((p, k) => p.classList.toggle('used', k < used));
     ce.g.classList.toggle('over', an.clueState[ce.cell] === 'over');
+    ce.warn.classList.toggle('on', an.clueState[ce.cell] === 'over');
     ce.num.textContent = used + '/' + ce.clue;
   });
   if (!silent && G.prevClue) {
@@ -451,7 +1053,7 @@ function refresh(silent) {
   updateArrows();
   // the hand goes once its edge has been changed (a walker hint also after any other move: the walkers have moved)
   const t = G.hintTarget;
-  if (t && (G.st[t.e] === t.v || (t.timing && G.moves !== t.moves))) { clearHint(); if (t.guide) setTimeout(guideNext, 350); }
+  if (t && (G.st[t.e] === t.v || (t.timing && G.turns !== t.turns))) { clearHint(); if (t.guide) setTimeout(guideNext, 350); if (t.v === 2 && G.mode === 'x') setMode('fence'); }
   if (!G.solved && an.solved) win();
   renderDevLive();
 }
@@ -478,7 +1080,9 @@ function checkClosure() {
   const key = Array.from(G.st).join('') + '|' + G.actors.map(a => a.cell).join(',');
   if (key === G.wasClosedKey) return;
   G.wasClosedKey = key;
+  Rec.ev('W', wrongWhy(an).replace(/<[^>]+>/g, ''));
   wrongFence(wrongWhy(an));
+  robotsReachBabies(an);
 }
 // What the card says about a closed fence that is not the answer: the kind of mistake, never where it is.
 function wrongWhy(an) {
@@ -527,16 +1131,21 @@ function edgeBetweenVerts(a, b) {
 const P = { active: false };
 function snapshot() { return { st: G.st.slice(), actors: G.actors.map(a => ({ idx: a.idx, dir: a.dir, cell: a.cell })) }; }
 function restore(s) {
+  if (G.cry) cancelCry();
   G.st.set(s.st);
   G.actors.forEach((a, i) => { const x = s.actors[i]; a.idx = x.idx; a.dir = x.dir; a.cell = x.cell; a.anim = null; a.pos = cellXY(a.cell); placeActor(a, a.pos); updateFacing(a); });
 }
 // One change to an edge. Placing or removing a fence is a move: every walker then takes its turn.
-// X marks are only notes: they are free and nobody moves.
+// Pencil (maybe) fences also count as a move for the score, so they are no free way to try the whole answer
+// first, but they are only notes: nobody walks. X marks are free and nobody moves.
 function changeEdge(e, v) {
   const was = G.st[e];
   if (was === v) return false;
+  if (G.cry) cancelCry();
   G.st[e] = v;
-  if (was === 1 || v === 1) { G.moves++; stepWalkers(); }
+  Rec.ev(v === 1 ? 'F' : v === 2 ? 'X' : v === 3 ? 'M' : was === 1 ? 'f' : was === 3 ? 'm' : 'x', e);
+  if (was === 1 || v === 1) { G.moves++; G.turns++; stepWalkers(); }
+  else if (was === 3 || v === 3) G.moves++;
   return true;
 }
 function feedback(e, v, n, fromV) {
@@ -545,7 +1154,7 @@ function feedback(e, v, n, fromV) {
     Sfx.fence(n);
     const cls = fromV === E.b ? 'popr' : 'pop', lines = [G.edgeEls[e].f[1], G.edgeEls[e].f[2]];
     lines.forEach(l => { l.classList.remove('pop', 'popr'); void l.getBoundingClientRect(); l.classList.add(cls); });
-    setTimeout(() => lines.forEach(l => l.classList.remove(cls)), 260);
+    setTimeout(() => lines.forEach(l => l.classList.remove(cls)), 160);
     const A = G.board.verts[E.a], B = G.board.verts[E.b];
     burst((A.x + B.x) / 2 * S, (A.y + B.y) / 2 * S, ['#BDEBFF', '#ffffff', '#5DBDF5'], 6, 'spark');
   } else if (v === 2) Sfx.x();
@@ -561,23 +1170,113 @@ function nextNote() {
   const n = noteN++;
   return n <= top ? n : ((n - top) % 2 === 1 ? top - 1 : top);
 }
-// Fence mode: a tap builds a fence, or removes the fence or X that is there.
+// Edge states: 0 empty, 1 fence, 2 X, 3 maybe (a yellow "not sure yet" fence: only a note, like an X).
+// Fence mode: a tap builds a fence (a maybe fence becomes a real one), or removes the fence or X that is there.
 // X mode (also press-and-hold, or right-click): a tap marks an X, or removes the X that is there.
-function applyTap(e, xmode) {
+// Maybe mode: a tap puts a yellow maybe fence, or removes the maybe fence that is there.
+function applyTap(e, kind) {
   const s = G.st[e];
-  const v = xmode ? (s === 2 ? 0 : 2) : (s === 0 ? 1 : 0);
+  const v = kind === 'x' ? (s === 2 ? 0 : 2) : kind === 'maybe' ? (s === 3 ? 0 : 3) : (s === 0 || s === 3 ? 1 : 0);
   if (changeEdge(e, v)) { P.changed = true; feedback(e, v, nextNote()); refresh(); }
 }
+// One edge touched by a press or a drag (fromV: the corner the finger came over, for the way the fence pops in).
+// What the whole press does is set by the first edge it touches (draw or erase fences, put or take away X
+// marks or maybe fences). Every change is remembered so that going back the way you came takes it away again.
 function dragEdge(e, fromV) {
+  if (G.solved || P.stopped) return; // the level was just won, or a wrong fence was closed, partway through this stroke
   const s = G.st[e];
-  if (!P.op) P.op = P.xmode ? (s === 2 ? 'unx' : 'x') : (s === 1 ? 'erase' : 'draw');
+  if (!P.op) P.op = P.kind === 'x' ? (s === 2 ? 'unx' : 'x') : P.kind === 'maybe' ? (s === 3 ? 'unmaybe' : 'maybe') : (s === 1 ? 'erase' : 'draw');
   let v;
   if (P.op === 'draw') v = 1;
   else if (P.op === 'erase') { if (s !== 1) return; v = 0; }
   else if (P.op === 'x') { if (s === 1) return; v = 2; }
+  else if (P.op === 'maybe') { if (s === 1) return; v = 3; }
+  else if (P.op === 'unmaybe') { if (s !== 3) return; v = 0; }
   else { if (s !== 2) return; v = 0; }
   if (s === v) return;
-  if (changeEdge(e, v)) { P.changed = true; feedback(e, v, nextNote(), fromV); refresh(); }
+  const snap = snapshot();
+  if (changeEdge(e, v)) {
+    P.changed = true; P.trail.push({ e, snap, counted: s === 1 || v === 1 || s === 3 || v === 3 }); feedback(e, v, nextNote(), fromV); refresh();
+    // a drag that closes the fence, and it is not the answer: the drawing stops here and the fence says so at once
+    // (the same shake and message as when a tap closes it). A tap still waits for the finger to lift, so press-and-hold can make an X.
+    if (P.moved && G.an.closed && !G.solved) { P.stopped = true; checkClosure(); }
+  }
+}
+// The finger went back onto the edge before: take away the last change (and put the walkers back).
+// Like Undo, taking back a fence or pencil fence counts as a move.
+function dragBack() {
+  if (G.solved) return;
+  const t = P.trail.pop();
+  restore(t.snap);
+  if (t.counted) G.moves++;
+  Rec.ev('B', t.e);
+  noteN = Math.max(0, noteN - 2);
+  Sfx.erase();
+  P.changed = P.trail.length > 0;
+  refresh(true);
+}
+const sharedVert = (e, f) => { const A = G.board.edges[e], B = G.board.edges[f]; return A.a === B.a || A.a === B.b ? A.a : A.b === B.a || A.b === B.b ? A.b : -1; };
+// The finger is now on edge e (a different edge from the one it was on).
+function touchEdge(e) {
+  const path = P.path, cur = path[path.length - 1];
+  if (cur == null) { path.push(e); dragEdge(e); return; }
+  // the finger skipped the middle of an edge or a few (up to 3) while still pressing: fill them in
+  if (sharedVert(cur, e) < 0) for (const g of gapPath(cur, e) || []) extendPath(g);
+  extendPath(e);
+  P.track = [];
+}
+// The stroke is one line with no branches: every dot on it has at most two of its edges.
+// Going back onto the edge before takes the last edge away. Coming back down the last edge to the dot it
+// started from and heading off a different way also takes it away first (the wrong turn), and then goes on.
+function extendPath(e) {
+  const path = P.path, last = () => path[path.length - 1];
+  const backOne = () => { const t = path.pop(), top = P.trail[P.trail.length - 1]; if (top && top.e === t) dragBack(); };
+  if (path.length >= 2 && e === path[path.length - 2]) { backOne(); return; }
+  while (path.length >= 2) {
+    const v = sharedVert(last(), e);
+    if (v < 0 || v !== sharedVert(path[path.length - 2], last())) break;
+    backOne();
+  }
+  if (e === last()) return;
+  const from = sharedVert(last(), e);
+  path.push(e);
+  dragEdge(e, from >= 0 ? from : undefined);
+}
+// The shortest run of edges (at most 3) joining edge cur to edge e. When there are several, the one that
+// lies closest to where the finger actually went since the last edge it picked up.
+function gapPath(cur, e) {
+  const b = G.board, Ee = b.edges[e], goals = new Set([Ee.a, Ee.b]);
+  const mid = g => { const E = b.edges[g], A = b.verts[E.a], B = b.verts[E.b]; return { x: (A.x + B.x) / 2 * S, y: (A.y + B.y) / 2 * S }; };
+  const off = g => { const m = mid(g); return P.track.length ? Math.min(...P.track.map(q => Math.hypot(q.x - m.x, q.y - m.y))) : 0; };
+  let best = null, bestLen = 4, bestOff = Infinity;
+  const walk = (v, run, seen) => {
+    if (run.length && goals.has(v)) {
+      const o = run.reduce((t, g) => t + off(g), 0);
+      if (run.length < bestLen || (run.length === bestLen && o < bestOff)) { best = run; bestLen = run.length; bestOff = o; }
+      return;
+    }
+    if (run.length >= Math.min(3, bestLen)) return;
+    for (const g of b.verts[v].edges) {
+      if (g === cur || g === e) continue;
+      const E = b.edges[g], w = E.a === v ? E.b : E.a;
+      if (seen.has(w)) continue;
+      seen.add(w); walk(w, run.concat(g), seen); seen.delete(w);
+    }
+  };
+  const Ec = b.edges[cur];
+  for (const v of [Ec.a, Ec.b]) walk(v, [], new Set([v]));
+  return best;
+}
+// the edge whose middle the finger is passing while drawing. Only the middle half of an edge counts, so
+// sliding past a corner never catches the other edges that meet there.
+function edgeUnder(p) {
+  for (const E of G.board.edges) {
+    const A = G.board.verts[E.a], B = G.board.verts[E.b], x1 = A.x * S, y1 = A.y * S, dx = B.x * S - x1, dy = B.y * S - y1, l2 = dx * dx + dy * dy;
+    const t = ((p.x - x1) * dx + (p.y - y1) * dy) / l2;
+    if (t < 0.25 || t > 0.75) continue;
+    if (Math.abs((p.x - x1) * dy - (p.y - y1) * dx) / Math.sqrt(l2) <= 0.3 * S) return E.i;
+  }
+  return -1;
 }
 function finishGesture() {
   if (P.changed) {
@@ -588,58 +1287,60 @@ function finishGesture() {
   P.changed = false;
 }
 
+// A press acts at once: touching an edge builds (or removes) it straight away, and every edge whose middle
+// the finger slides past after that joins in. Presses are caught over the whole play area, so drawing along the outside
+// edges works even when the finger is a little off the board.
 function setupInput() {
-  const svg = $('#board');
-  svg.addEventListener('pointerdown', ev => {
-    if (G.solved || !G.level) return;
+  const area = $('#stage');
+  area.addEventListener('pointerdown', ev => {
+    if (G.solved || !G.level || P.active) return;
     Sfx.unlock();
+    if (sayLeave) sayLeave(); // playing on: Dr. Brainstein goes away (the touch still counts)
     ev.preventDefault();
-    try { svg.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+    try { area.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
     const p = svgPoint(ev);
-    Object.assign(P, { active: true, id: ev.pointerId, start: p, last: p, sx: ev.clientX, sy: ev.clientY, drag: false, longFired: false,
-      xmode: ev.button === 2 || G.mode === 'x', snapshot: snapshot(), changed: false, op: null });
-    P.lastV = nearestVertex(p, 0.45 * S);
+    Object.assign(P, { active: true, id: ev.pointerId, last: p, sx: ev.clientX, sy: ev.clientY, moved: false,
+      kind: ev.button === 2 ? 'x' : G.mode, snapshot: snapshot(), moves0: G.moves, changed: false, op: null, trail: [], path: [], track: [], stopped: false });
     if (G.tipKind === 'mistake') hideTip();
+    hover(-1);
+    const e0 = nearestEdge(p);
+    if (e0 >= 0) touchEdge(e0);
     clearTimeout(P.timer);
-    if (ev.pointerType !== 'mouse') {
+    // press and hold (touch) marks an X instead
+    if (ev.pointerType !== 'mouse' && e0 >= 0 && P.kind !== 'x') {
       P.timer = setTimeout(() => {
-        if (P.active && !P.drag) {
-          P.longFired = true;
-          const e = nearestEdge(P.start);
-          if (e >= 0) { applyTap(e, true); if (navigator.vibrate) navigator.vibrate(12); }
-        }
+        if (!P.active || P.moved || G.solved) return;
+        restore(P.snapshot); G.moves = P.moves0; P.trail = []; P.path = [e0]; P.changed = false; P.op = 'held';
+        applyTap(e0, 'x');
+        if (navigator.vibrate) navigator.vibrate(12);
       }, 450);
     }
   });
-  svg.addEventListener('pointermove', ev => {
-    if (!P.active) { if (ev.pointerType === 'mouse' && G.level && !G.solved) hover(nearestEdge(svgPoint(ev))); return; }
-    if (ev.pointerId !== P.id) return;
+  area.addEventListener('pointermove', ev => {
+    if (!P.active) { if (ev.pointerType === 'mouse' && G.level && !G.solved && !overlayOpen()) hover(nearestEdge(svgPoint(ev))); return; }
+    if (ev.pointerId !== P.id || P.op === 'held' || P.stopped || G.solved) return; // once the fence is closed, the finger draws no more
     const p = svgPoint(ev);
-    if (!P.drag) {
-      if (P.longFired || Math.hypot(ev.clientX - P.sx, ev.clientY - P.sy) < 9) return;
-      P.drag = true; clearTimeout(P.timer); hover(-1);
-    }
-    const dx = p.x - P.last.x, dy = p.y - P.last.y, n = Math.max(1, Math.ceil(Math.hypot(dx, dy) / (0.12 * S)));
+    if (!P.moved && Math.hypot(ev.clientX - P.sx, ev.clientY - P.sy) >= 9) { P.moved = true; clearTimeout(P.timer); }
+    const dx = p.x - P.last.x, dy = p.y - P.last.y, n = Math.max(1, Math.ceil(Math.hypot(dx, dy) / (0.08 * S)));
     for (let k = 1; k <= n; k++) {
       const q = { x: P.last.x + dx * k / n, y: P.last.y + dy * k / n };
-      const v = nearestVertex(q, 0.3 * S);
-      if (v < 0 || v === P.lastV) continue;
-      if (P.lastV >= 0) { const e = edgeBetweenVerts(P.lastV, v); if (e >= 0) dragEdge(e, P.lastV); }
-      P.lastV = v; // non-adjacent jumps just re-anchor: no accidental edges
+      P.track.push(q);
+      const e = edgeUnder(q);
+      if (e >= 0 && e !== P.path[P.path.length - 1]) touchEdge(e);
+      if (P.stopped) break;
     }
     P.last = p;
   });
   const end = ev => {
     if (!P.active || ev.pointerId !== P.id) return;
     clearTimeout(P.timer);
-    if (!P.drag && !P.longFired && ev.type === 'pointerup') { const e = nearestEdge(P.start); if (e >= 0) applyTap(e, P.xmode); }
     P.active = false;
     finishGesture();
   };
-  svg.addEventListener('pointerup', end);
-  svg.addEventListener('pointercancel', end);
-  svg.addEventListener('pointerleave', () => hover(-1));
-  svg.addEventListener('contextmenu', e => e.preventDefault());
+  area.addEventListener('pointerup', end);
+  area.addEventListener('pointercancel', end);
+  area.addEventListener('pointerleave', () => { if (!P.active) hover(-1); });
+  area.addEventListener('contextmenu', e => e.preventDefault());
 }
 let hovered = -1;
 function hover(e) {
@@ -653,13 +1354,14 @@ function hover(e) {
 // The player flips the switch. Flipping to X while the level 1 guide is showing means they are playing on their
 // own: the guide and its hand go away (the guide would otherwise flip the switch back to fence).
 function pickMode(m) {
-  if (m === 'x' && (G.guide || (G.hintTarget && G.hintTarget.guide))) { G.guide = null; if (G.hintTarget && G.hintTarget.guide) clearHint(); }
+  if (m !== 'fence' && (G.guide || (G.hintTarget && G.hintTarget.guide))) { G.guide = null; if (G.hintTarget && G.hintTarget.guide) clearHint(); }
   setMode(m);
 }
 function setMode(m) {
   G.mode = m;
   $('#modeFence').classList.toggle('sel', m === 'fence');
   $('#modeX').classList.toggle('sel', m === 'x');
+  $('#modeMaybe').classList.toggle('sel', m === 'maybe');
   Sfx.click();
 }
 // Undo takes back the last gesture and walks the walkers back with it. It still counts as one move for the score.
@@ -667,6 +1369,7 @@ function undo() {
   if (G.solved) return;
   if (!G.undo.length) { toast('Nothing to undo'); return; }
   restore(G.undo.pop());
+  Rec.ev('U');
   G.moves++;
   clearHint();
   Sfx.erase();
@@ -678,7 +1381,9 @@ function resetLevel() {
   if (G.solved) return;
   const dirty = G.st.some(v => v !== 0) || G.actors.some(a => { const s = Engine.moverStart(a); return a.cell !== a.startCell || a.idx !== s.idx || a.dir !== s.dir; });
   if (!dirty) { toast('Already fresh!'); return; }
+  if (G.cry) cancelCry();
   G.undo.push(snapshot());
+  Rec.ev('R');
   G.st.fill(0);
   G.actors.forEach(a => { const s = Engine.moverStart(a); a.idx = s.idx; a.dir = s.dir; a.cell = a.startCell; a.anim = null; a.pos = cellXY(a.cell); placeActor(a, a.pos); updateFacing(a); });
   G.moves++;
@@ -764,8 +1469,9 @@ function pointAt(p) {
   el('circle', { class: 'tap-ring', r: 9 }, g);
   drawHand(el('g', { class: 'hand-move' }, el('g', { transform: 'scale(1.25)' }, g)));
   // the switch at the bottom follows, so one plain tap does it (a tap in fence mode also takes a fence or X away)
-  if (G.mode !== 'fence') setMode('fence');
-  G.hintTarget = { e: p.e, v: HINT_V[p.v], timing: !!p.timing, moves: G.moves, guide: !!p.guide };
+  const mode = p.v === 'x' ? 'x' : 'fence'; // an X hint (beside a zero) flips the switch to X, and back once it is placed
+  if (G.mode !== mode) setMode(mode);
+  G.hintTarget = { e: p.e, v: HINT_V[p.v], timing: !!p.timing, turns: G.turns, guide: !!p.guide };
   if (!p.free) Sfx.hint();
 }
 // Developer trace view only: highlight every edge of a deduction step.
@@ -832,6 +1538,7 @@ function hint(free) {
   const sol = G.solSt;
   if (!sol) { toast('No unique solution: no hints available'); return; }
   if (!free) G.hints++;
+  Rec.ev(free ? 'h' : 'H');
   if (G.level.moving) { const m = timingMove(); if (m) { pointAt({ ...m, timing: true, free }); return; } }
   for (let e = 0; e < G.st.length; e++) {
     const s = G.st[e];
@@ -851,8 +1558,10 @@ function hint(free) {
     return;
   }
   // the next fence the deductions find from the player's board (X-only steps are skipped: they are just notes)
-  const hs = Engine.humanSolve(G.board, { zombies: staticOf('zombie'), robots: staticOf('robot'), initial: G.st.slice() });
+  const hs = Engine.humanSolve(G.board, { zombies: staticOf('zombie'), robots: staticOf('robot'), initial: G.st.map(v => v === 3 ? 0 : v) });
   const paths = G.level.moving ? walkerPathEdges() : null;
+  const f = focusMove(hs, sol, paths, pick);
+  if (f) { pointAt(f); return; }
   let held = null;
   for (const step of hs.steps) {
     const fences = step.edges.filter(x => x.v === 1 && G.st[x.e] !== 1 && sol[x.e] === 1).map(x => x.e);
@@ -864,6 +1573,39 @@ function hint(free) {
   }
   if (held) { pointAt({ e: held.e, v: 'fence', cell: held.step.cell, vert: held.step.vert }); return; }
   pointAt({ e: pick(missing), v: 'fence' }); // no named deduction from here: show a fence of the answer
+}
+// The level's key idea comes first: while the part a level teaches (its focus, set in tools/importlevels.js) is
+// not on the board yet, the Hint button shows that part before anything else. A zero is shown with an X on one of
+// its sides (once per zero); the others with a fence of the answer.
+function focusMove(hs, sol, paths, pick) {
+  const L = G.level, b = G.board;
+  const want = e => sol[e] === 1 && G.st[e] !== 1 && !(paths && paths.has(e)); // gaps on a walker's path wait until last
+  const fencesOf = c => b.cells[c].edges.filter(want);
+  const fromStep = test => { for (const s of hs.steps) if (test(s)) { const es = s.edges.filter(x => x.v === 1).map(x => x.e).filter(want); if (es.length) return { e: pick(es), v: 'fence', cell: s.cell, vert: s.vert }; } return null; };
+  const inside = new Set(L.solution || []);
+  for (const k of L.focus || []) {
+    let m = null;
+    if (k === 'robot') {
+      const zs = staticOf('zombie'), rs = new Set(staticOf('robot'));
+      const es = b.edges.filter(E => E.c1 >= 0 && want(E.i) && ((zs.includes(E.c0) && rs.has(E.c1)) || (zs.includes(E.c1) && rs.has(E.c0)))).map(E => E.i);
+      if (es.length) m = { e: pick(es), v: 'fence' };
+    } else if (k === 'zero') {
+      const c = b.cells.find(c => c.clue === 0 && !c.edges.some(e => G.st[e] === 2) && c.edges.some(e => G.st[e] === 0));
+      if (c) m = { e: c.edges.find(e => G.st[e] === 0), v: 'x', cell: c.i };
+    } else if (k === 'shared') {
+      const es = b.edges.filter(E => E.c1 >= 0 && want(E.i) && b.cells[E.c0].clue != null && b.cells[E.c1].clue != null).map(E => E.i);
+      if (es.length) m = { e: pick(es), v: 'fence', cell: b.edges[es[0]].c0 };
+    } else if (k === 'outside') {
+      const c = b.cells.find(c => c.clue && !inside.has(c.i) && fencesOf(c.i).length);
+      if (c) m = { e: pick(fencesOf(c.i)), v: 'fence', cell: c.i };
+    } else if (/^\d$/.test(k)) {
+      const c = b.cells.find(c => c.clue === +k && fencesOf(c.i).length);
+      if (c) m = { e: pick(fencesOf(c.i)), v: 'fence', cell: c.i };
+    } else if (k === 'corner') m = fromStep(s => s.vert != null);
+    else if (k === 'inside') m = fromStep(s => ['known', 'spread', 'side'].includes(s.rule));
+    if (m) return m;
+  }
+  return null;
 }
 /* ================= turn-based walking ================= */
 // Called once for every fence placed or removed. Each walker steps to the next tile of its route, or spends
@@ -923,6 +1665,7 @@ function win() {
   hover(-1); clearHint(); hideTip(); hushVillain(); setNudge(false);
   const L = G.level, secs = Math.round((performance.now() - G.t0) / 1000), bonusWasOpen = bonusOpen(), stars = calcStars(secs);
   const old = progress[L.id] || {};
+  Rec.end('won', { secs, stars });
   progress[L.id] = { done: true, best: Math.min(secs, old.best || 1e9), stars: Math.max(stars, old.stars || 0) };
   store.set('progress', progress);
   // the solved look: brighter, thicker fence, lit grass inside, four lights running around the wire
@@ -958,10 +1701,10 @@ function win() {
     // the title hops in letter by letter
     $('#winTitle').innerHTML = [...'Zombies saved!'].map((ch, i) => '<span style="animation-delay:' + (.42 + i * .04).toFixed(2) + 's">' + (ch === ' ' ? '&nbsp;' : ch) + '</span>').join('');
     $('#winOf').textContent = levelLabel(L);
-    $('#winNote').textContent = bonusNew ? 'Bonus level unlocked: Brainstein’s Lair!' : last ? 'That was the last one. Thanks for playtesting!' : '';
+    $('#winNote').textContent = playLevel ? 'Your level works!' : bonusNew ? 'Bonus level unlocked: Brainstein’s Lair!' : last ? 'That was the last one. Thanks for playtesting!' : '';
     $('#winStars').innerHTML = [0, 1, 2].map(k => starSVG(k < stars)).join('');
     $('#winStats').innerHTML = `<div title="Time">${icon('clock')}<span id="wsTime">${fmtTime(0)}</span></div><div title="Moves">${icon('hand')}<span id="wsMoves">0</span></div><div title="Hints used">${icon('bulb')}${G.hints}</div>`;
-    $('#nextBtn').textContent = bonusNew ? 'Bonus' : last ? 'Levels' : 'Next';
+    $('#nextBtn').textContent = playLevel ? 'Back to Level Maker' : bonusNew ? 'Bonus' : last ? 'Levels' : 'Next';
     openOv('winOv');
     Sfx.drop(); setTimeout(() => Sfx.win(), 380);
     winParty(stars, secs, loadToken);
@@ -1012,10 +1755,10 @@ function robotsTouchFence(token) {
   return end;
 }
 // move a character in a straight line with little hops (win scenes; the turn-based steps use tick)
-function glide(a, from, to, dur, hops, height) {
+function glide(a, from, to, dur, hops, height, alive) {
   const t0 = performance.now(), el0 = a.el;
   const step = now => {
-    if (a.el !== el0 || !el0.isConnected) return;
+    if (a.el !== el0 || !el0.isConnected || (alive && !alive())) return;
     const t = Math.max(0, Math.min(1, (now - t0) / dur)), hop = Math.abs(Math.sin(Math.PI * t * hops)) * height;
     a.pos = { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t };
     placeActor(a, { x: a.pos.x, y: a.pos.y - hop });
@@ -1116,6 +1859,86 @@ function wrongFence(msg) {
   setTimeout(() => { if (token === G.fxToken && G.tipKind !== 'mistake' && !G.solved && G.an.closed) setTip(msg, 'mistake'); }, 1600);
 }
 
+// A closed fence that leaves a baby open to a robot (the same story as the first lesson page). A baby left outside:
+// the nearest robot outside walks over to it, going round the fence and never through it. A robot shut inside: it
+// walks to the nearest baby in there with it. The baby cries, then the robot walks back to its tile and the puzzle
+// carries on. It is never a game over. Any change to the board (a fence, Undo, Restart) cuts the scene short.
+function robotsReachBabies(an) {
+  cancelCry();
+  const b = G.board, inside = an.inside;
+  const babiesOut = G.actors.filter(a => a.type === 'zombie' && !inside[a.cell]);
+  const robotsIn = G.actors.filter(a => a.type === 'robot' && inside[a.cell]);
+  if (!babiesOut.length && !robotsIn.length) return;
+  const token = (G.cryToken || 0) + 1, loadToken = G.loadToken;
+  G.cryToken = token;
+  const cry = G.cry = { token, loadToken, babies: [], robots: [] };
+  const live = () => token === G.cryToken && loadToken === G.loadToken && !G.solved;
+  const at = (ms, fn) => setTimeout(() => { if (live()) fn(); }, ms);
+  // the way from one tile to another without crossing a fence (null if there is none on the board)
+  const pathTo = (from, to) => {
+    const prev = new Map([[from, -1]]), queue = [from];
+    while (queue.length) {
+      const c = queue.shift();
+      if (c === to) { const out = []; for (let x = to; x !== -1; x = prev.get(x)) out.unshift(x); return out; }
+      b.cells[c].nbr.forEach((n, k) => { if (n >= 0 && !prev.has(n) && G.st[b.cells[c].edges[k]] !== 1) { prev.set(n, c); queue.push(n); } });
+    }
+    return null;
+  };
+  const nearest = (from, list, fromIsRobot) => {
+    let best = null;
+    for (const x of list) { const p = fromIsRobot ? pathTo(from.cell, x.cell) : pathTo(x.cell, from.cell); if (p && p.length <= 15 && (!best || p.length < best.path.length)) best = { x, path: p }; }
+    return best;
+  };
+  // who visits whom: a robot outside for each baby outside, then each robot inside goes to a baby inside
+  const visits = [], usedRobots = new Set(), usedBabies = new Set();
+  const freeOut = G.actors.filter(a => a.type === 'robot' && !inside[a.cell]);
+  babiesOut.forEach(z => {
+    const best = nearest(z, freeOut.filter(r => !usedRobots.has(r)), false);
+    usedBabies.add(z);
+    if (best) { usedRobots.add(best.x); visits.push({ r: best.x, z, path: best.path }); } else visits.push({ z }); // no robot can get there: the baby still cries
+  });
+  robotsIn.forEach(r => {
+    const best = nearest(r, G.actors.filter(a => a.type === 'zombie' && inside[a.cell] && !usedBabies.has(a)), true);
+    if (best) { usedBabies.add(best.x); visits.push({ r, z: best.x, path: best.path }); }
+  });
+  const START = 900, CRY = 1700; // after the fence has fizzled; how long the baby cries
+  let end = 0;
+  visits.forEach(({ r, z, path }, k) => {
+    const t0 = START + k * 300;
+    cry.babies.push(z);
+    if (!r) { at(t0, () => { setMood(z.el, 'sad'); Sfx.wrong(); }); end = Math.max(end, t0 + CRY); return; }
+    cry.robots.push({ a: r, flip: r.el.classList.contains('flip') });
+    // waypoints: the middle of each tile on the way, then just short of the baby, so they touch
+    const pts = path.slice(0, -1).map(cellXY), Z = cellXY(z.cell), last = pts[pts.length - 1];
+    pts.push({ x: last.x + (Z.x - last.x) * .55, y: last.y + (Z.y - last.y) * .55 });
+    const hop = Math.max(150, Math.min(260, 1400 / pts.length));
+    const walk = (list, t) => {
+      for (let i = 1; i < list.length; i++) at(t + (i - 1) * hop, () => {
+        const A = list[i - 1], B = list[i];
+        if (Math.abs(B.x - A.x) > 1) r.el.classList.toggle('flip', B.x > A.x);
+        Sfx.step(); glide(r, A, B, hop - 10, 1, 6, live);
+      });
+      return t + (list.length - 1) * hop;
+    };
+    at(t0, () => { if (r.arrowEl) r.arrowEl.style.display = 'none'; });
+    const arrive = walk(pts, t0);
+    at(arrive, () => { setMood(z.el, 'sad'); Sfx.wrong(); });
+    const back = walk(pts.slice().reverse(), arrive + CRY);
+    at(arrive + CRY, () => setMood(z.el, null));
+    at(back + 20, () => { r.pos = cellXY(r.cell); placeActor(r, r.pos); r.el.classList.toggle('flip', cry.robots.find(x => x.a === r).flip); if (r.arrowEl) r.arrowEl.style.display = ''; });
+    end = Math.max(end, back + 40);
+  });
+  at(end, () => { cancelCry(); });
+}
+// put everyone from the crying scene back as they were
+function cancelCry() {
+  const cry = G.cry;
+  G.cryToken = (G.cryToken || 0) + 1; G.cry = null;
+  if (!cry || cry.loadToken !== G.loadToken) return;
+  cry.babies.forEach(z => setMood(z.el, null));
+  cry.robots.forEach(({ a, flip }) => { if (!a.anim) { a.pos = cellXY(a.cell); placeActor(a, a.pos); } a.el.classList.toggle('flip', flip); if (a.arrowEl) a.arrowEl.style.display = ''; });
+}
+
 /* ================= particles ================= */
 const parts = [];
 function burst(x, y, colors, n, kind) {
@@ -1148,6 +1971,7 @@ function stepParticles(now) {
 /* ================= tip card (level tip when stuck, wrong fence) ================= */
 // The card drops down at the top of the play screen, clear of the Hint button and the hand. It is not Dr. Brainstein talking.
 function setTip(html, kind) {
+  if (kind !== 'mistake') Rec.ev('T', (kind || 'tip') + ': ' + String(html).replace(/<[^>]+>/g, '').slice(0, 80));
   G.tipKind = kind || 'tip';
   if (kind) hushVillain(); // a hint or a wrong-fence message matters more than his taunt
   $('#tip').className = 'show ' + G.tipKind;
@@ -1186,7 +2010,10 @@ function toast(msg) {
 // He is normally off screen. To talk he zooms up from the bottom, the bubble snaps open from its tail, the text
 // types out with a gibberish voice, he waits, then the bubble shuts and he zooms back down.
 let sayToken = 0, sayTimers = [];
+let sayTap = null; // what a tap on Dr. Brainstein or his bubble does right now
+let sayLeave = null; // sends him away now (a touch on the board while he talks)
 function hushVillain() {
+  sayTap = null; sayLeave = null;
   sayToken++; sayTimers.forEach(clearTimeout); sayTimers = [];
   $('#bubble').classList.remove('show'); $('#doc').classList.remove('show'); $('#talk').classList.remove('talking');
 }
@@ -1202,13 +2029,173 @@ function villainSay(text, done) {
   const letters = [...text].map(ch => { const s = document.createElement('span'); s.textContent = ch; s.style.visibility = 'hidden'; bt.appendChild(s); return s; });
   talk.classList.add('talking'); doc.classList.add('show'); Sfx.whoosh();
   const per = Math.max(14, Math.min(34, 520 / letters.length)), typeStart = 420;
+  const hold = 1300 + Math.max(0, letters.length - 28) * 30;
+  const leave = wait => {
+    later(wait, () => { sayTap = null; sayLeave = null; b.classList.remove('show'); });
+    later(wait + 150, () => doc.classList.remove('show'));
+    later(wait + 380, () => { talk.classList.remove('talking'); if (done) done(); });
+  };
+  // a tap while he talks shows the whole line at once; a tap once it is all shown sends him away
+  const clear = () => { sayTimers.forEach(clearTimeout); sayTimers = []; };
+  const showAll = () => { clear(); b.classList.add('show'); letters.forEach(s => { s.style.visibility = ''; }); sayTap = () => { clear(); leave(0); }; leave(hold); };
+  sayTap = showAll;
+  sayLeave = () => { clear(); leave(0); };
   later(260, () => b.classList.add('show'));
-  letters.forEach((s, i) => later(typeStart + i * per, () => { s.style.visibility = ''; if (i % 2 === 0 && s.textContent.trim()) Sfx.blab(); }));
-  const typed = typeStart + letters.length * per, hold = 1300 + Math.max(0, letters.length - 28) * 30;
-  later(typed + hold, () => b.classList.remove('show'));
-  later(typed + hold + 150, () => doc.classList.remove('show'));
-  later(typed + hold + 380, () => { talk.classList.remove('talking'); if (done) done(); });
+  letters.forEach((s, i) => later(typeStart + i * per, () => { s.style.visibility = ''; if (i % 2 === 0 && s.textContent.trim()) Sfx.blab(per); }));
+  const typed = typeStart + letters.length * per;
+  later(typed, () => { sayTap = () => { clear(); leave(0); }; });
+  leave(typed + hold);
 }
+
+/* ================= level-start transition =================
+   A cartoon "lens" (iris) transition into every level, picked by the designer on 2026-12-10. Plays when a level starts:
+   Play on the home page, a level picked in Levels, Replay or Next (not Restart from the pause menu). It lasts exactly one
+   bar of the level music (4 beats, about 2.2 s; the boss version is a touch faster): the music plays the last bar of the
+   level tune as a lead-in, and the tune itself starts on beat one just as the transition ends. On the beats:
+     beat 1: the screen we leave clears away, one piece after another (on the home page the buttons drop, the logo flies
+             up, then the characters and the ground drop; on other screens their contents drop down), with a soft swoosh
+     late in beat 2: a dark purple circle closes in to the middle (theremin glide)
+     beat 3: the circle shuts (thunk) for just a moment; behind it the new level is set up, and "Level 8" and its name
+             bounce in; the circle opens straight away over the board like a camera lens (chiptune run, shimmer); the
+             characters bounce as the light reaches them (the robots with a startled shake, beeps)
+     beat 4 → next beat 1: the label flies up to its corner (sparkle), and the level tune starts
+   The sounds are Sfx.levelStart. A tap or key press skips it (the music just carries on into the tune). Dr. Brainstein's
+   taunt and any new lesson wait for it, and the level clock starts when it ends. */
+const Intro = (() => {
+  let R = null, after = [], layer = null;
+  const clamp = x => Math.max(0, Math.min(1, x));
+  const seg = (t, a, d) => clamp((t - a) / d);
+  const inOut = x => (x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+  const backIn = x => x * x * (2.7 * x - 1.7); // a little wind-up, then away
+  const back = x => (x <= 0 ? 0 : x >= 1 ? 1 : 1 + 2.7 * Math.pow(x - 1, 3) + 1.7 * Math.pow(x - 1, 2)); // overshoots, then settles
+  const f1 = v => v.toFixed(1), f3 = v => v.toFixed(3);
+  // a see-through layer over everything (the screens too): the dark around the circle, the big label, and the skip tap
+  function getLayer() {
+    if (layer) return layer;
+    layer = document.createElement('div'); layer.id = 'introLayer'; layer.setAttribute('aria-hidden', 'true');
+    layer.innerHTML = '<div class="iris"></div><div class="intro-lvl cartoon"></div><div class="intro-name"></div>';
+    document.body.appendChild(layer);
+    layer.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); skip(); });
+    return layer;
+  }
+  // a character moved up by dy and squashed or stretched about its feet; its shadow scaled by sh
+  function actorT(a, P, dy, sx, sy, sh) {
+    const base = `translate(${f1(P.x)} ${f1(P.y - 2)})`;
+    a.el.setAttribute('transform', `${base} translate(0 ${f1(16 + dy)}) scale(${f3(sx)} ${f3(sy)}) translate(0 -16)`);
+    if (a.shadowEl) a.shadowEl.setAttribute('transform', `${base} translate(0 21) scale(${f3(sh)}) translate(0 -21)`);
+  }
+  // the circle's radius (u in beats): closes in once the screen has cleared, shuts for a moment, opens straight out
+  const irisR = (I, u) => (u < 2 ? I.rmax * (1 - inOut(seg(u, 1.2, .8))) : u < 2.12 ? 0 : I.rmax * inOut(seg(u, 2.12, .8)));
+  // what clears away from the screen we leave: [element, how far it moves (as a % of its own size), when it starts (beats)]
+  // On the home page they go one after another: the buttons, then the logo, then the characters, then the ground.
+  function exitsFor(from) {
+    const ov = from && document.getElementById(from);
+    if (!ov) return [];
+    const list = from === 'titleOv'
+      ? [['.home-menu', '0', 170, 0], ['#resetGo', '0', -260, 0], ['.home-title', '0', -160, .2], ['.home-cast', '0', 150, .4], ['.home-bg', '0', 60, .6]]
+      : [['.xbtn', '0', -260, 0], ['.inner', '0', 110, .2]];
+    return list.map(([sel, x, dy, at]) => ({ e: ov.querySelector(sel), x, dy, at })).filter(o => o.e);
+  }
+
+  // Starts the transition: swap() sets up the new level while the circle is shut. boss: the boss music's beat.
+  // from: the screen showing now ('titleOv', 'winOv', 'levelsOv', or null for the board).
+  function play(boss, swap, from) {
+    if (R) finish();
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { swap(); Music.enterLevel(boss, 0); return; }
+    // the beat: from the level music, so everything lands on its beats even when the music is off
+    const b = Music.beat ? Music.beat(boss) : 60 / (108 * (boss ? 1.06 : 1));
+    const c = Sfx.context(), lead = c ? .12 : 0, T0 = c ? c.currentTime + lead : 0; // beat 1, on the sound clock
+    const band = !!(c && Music.leadIn && Music.playing);
+    if (band) Music.leadIn(boss, T0); else Music.enterLevel(boss, Math.max(0, lead + 4 * b - .15));
+    const L = getLayer(), st = $('#stage').getBoundingClientRect();
+    // the circle closes to and opens from the middle of the play area
+    const ix = st.left + st.width / 2, iy = st.top + st.height / 2;
+    const iris = { x: ix, y: iy, rmax: Math.hypot(Math.max(ix, innerWidth - ix), Math.max(iy, innerHeight - iy)) + 40 };
+    // the picture starts with the sound: when beat 1 reaches the speaker
+    const start = performance.now() + (lead + (c && c.outputLatency || 0)) * 1000;
+    R = { b, swap, swapped: false, exits: exitsFor(from), iris, actors: [], layer: L, start, token: null };
+    L.className = 'on';
+    R.hush = Sfx.levelStart(b, lead, band);
+    frame(0);
+    const mine = R;
+    const step = now => {
+      if (R !== mine) return;
+      if (mine.swapped && mine.token !== G.loadToken) { finish(); return; } // another level was loaded
+      const u = (now - mine.start) / 1000 / b; // in beats
+      if (u >= 4) { finish(); return; }
+      frame(Math.max(0, u)); requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+    mine.safety = setTimeout(() => { if (R === mine) finish(); }, (lead + 4 * b) * 1000 + 1500); // never blocks play, even if frames stop
+  }
+  // behind the shut circle: the new level, then where its label and characters are
+  function doSwap() {
+    R.swapped = true; R.swap(); R.token = G.loadToken;
+    const svg = $('#board'), L = R.layer, I = R.iris;
+    const lvl = $('#lvl'), home = lvl.getBoundingClientRect(), cs = getComputedStyle(lvl);
+    const lab = L.querySelector('.intro-lvl'), nm = L.querySelector('.intro-name');
+    lab.textContent = lvl.textContent; nm.textContent = G.level.name || '';
+    Object.assign(lab.style, { left: home.left + 'px', top: home.top + 'px', fontSize: cs.fontSize, webkitTextStrokeWidth: cs.webkitTextStrokeWidth });
+    const tilesBox = svg.querySelector('.tiles').getBoundingClientRect(), stageTop = $('#stage').getBoundingClientRect().top;
+    const big = Math.min(2, innerWidth * .84 / Math.max(1, home.width));
+    const cy = Math.max(home.bottom + home.height * big * .5, (home.top + Math.max(stageTop, tilesBox.top)) / 2);
+    Object.assign(R, { lab, nm, lvl, big, lab0: { dx: innerWidth / 2 - (home.left + home.width / 2), dy: cy - (home.top + home.height / 2) } });
+    nm.style.top = f1(cy + home.height * big * .5 + 2) + 'px';
+    lvl.style.visibility = 'hidden';
+    // each character bounces as the light reaches it
+    R.actors = G.actors.map(a => {
+      const rb = G.tileEls[a.cell].getBoundingClientRect(), d = Math.hypot(rb.left + rb.width / 2 - I.x, rb.top + rb.height / 2 - I.y) - rb.width * .3;
+      let u = 2.12; while (u < 2.92 && irisR(I, u) < d) u += .02;
+      return { a, zombie: a.type === 'zombie', at: u };
+    });
+  }
+
+  // u: beats since beat 1
+  function frame(u) {
+    if (!R.swapped && u >= 2) doSwap();
+    // each piece winds up a little, then goes, starting at its own moment
+    if (!R.swapped) R.exits.forEach(x => { x.e.style.translate = `${x.x} ${f1(x.dy * backIn(seg(u, x.at, .7)))}%`; });
+    const I = R.iris, ir = R.layer.firstChild, r = u < 2.92 ? irisR(I, u) : -1;
+    if (r < 0) ir.style.display = 'none';
+    else Object.assign(ir.style, { display: 'block', left: f1(I.x - r) + 'px', top: f1(I.y - r) + 'px', width: f1(2 * r) + 'px', height: f1(2 * r) + 'px', borderWidth: f1(Math.min(7, r * .2)) + 'px' });
+    if (!R.swapped) return;
+    R.actors.forEach(x => {
+      const a = x.a, P = a.pos, p = seg(u, x.at, .55);
+      if (x.zombie) { // a happy hop
+        const h = Math.sin(Math.PI * p), sq = p > 0 && p < 1 ? Math.sin(2 * Math.PI * p) * .08 : 0;
+        actorT(a, P, -10 * h, 1 - sq, 1 + sq, 1 - .4 * h);
+      } else { // a startled shake
+        const s = 1 + .2 * Math.sin(Math.PI * p);
+        actorT(a, { x: P.x + Math.sin(p * Math.PI * 6) * 2.5 * (1 - p), y: P.y }, 0, s, s, 1);
+      }
+    });
+    // the big label bounces in on beat 3 and flies up to its corner from beat 4; the level's name shows under it meanwhile
+    const pin = seg(u, 2, .5), pf = inOut(seg(u, 3, 1)), k = 1 - pf;
+    const s = pf > 0 ? R.big + (1 - R.big) * pf : R.big * back(pin);
+    R.lab.style.transform = `translate(${f1(R.lab0.dx * k)}px, ${f1(R.lab0.dy * k)}px) scale(${f3(Math.max(.001, s))})`;
+    R.lab.style.opacity = 1;
+    R.nm.style.opacity = f3(seg(u, 2.15, .25) * (1 - seg(u, 3.2, .3)));
+    R.nm.style.transform = `translate(-50%, ${f1((1 - seg(u, 2.15, .35)) * 8)}px)`;
+  }
+  function finish() {
+    const S_ = R; if (!S_) return;
+    if (!S_.swapped) doSwap();
+    R = null; clearTimeout(S_.safety);
+    S_.exits.forEach(x => { x.e.style.translate = ''; });
+    S_.actors.forEach(({ a }) => placeActor(a, a.pos));
+    S_.layer.className = ''; S_.layer.firstChild.style.display = 'none'; S_.lab.style.opacity = 0; S_.nm.style.opacity = 0;
+    S_.lvl.style.visibility = '';
+    if (S_.token === G.loadToken && !G.moves && !G.solved) G.t0 = performance.now(); // the level clock starts now
+    lastInputAt = performance.now();
+    const fns = after; after = []; fns.forEach(fn => fn());
+  }
+  function skip() { if (!R) return; R.hush(); finish(); }
+  // any key skips it
+  window.addEventListener('keydown', ev => {
+    if (R && !['Shift', 'Control', 'Alt', 'Meta'].includes(ev.key)) { ev.preventDefault(); ev.stopImmediatePropagation(); skip(); }
+  }, true);
+  return { play, skip, then(fn) { if (R) after.push(fn); else fn(); }, get busy() { return !!R; } };
+})();
 
 /* ================= screens ================= */
 // The purple screens stack: closing Levels or How to play goes back to the screen it was opened from.
@@ -1222,9 +2209,11 @@ function showOv(id) {
   if (f && f.blur && f !== document.body) f.blur(); // no stale focus ring on a button of the screen behind
 }
 function openOv(id) {
+  if (id === 'titleOv') Music.home();
   hushVillain();
   if (!ovStack.length && G.level && !G.solved && !G.pausedAt) G.pausedAt = performance.now(); // the level clock stops while a menu is open
   if (ovStack[ovStack.length - 1] !== id) ovStack.push(id);
+  if (!G.solved) Rec.ev('O', id);
   showOv(id);
 }
 function backOv() {
@@ -1237,14 +2226,21 @@ function closeOv() {
   const f = document.activeElement;
   if (f && f.closest && f.closest('.overlay') && f.blur) f.blur(); // never leave focus on a button inside a closed screen
   if (G.pausedAt) { G.t0 += performance.now() - G.pausedAt; G.pausedAt = 0; }
+  if (!G.solved) Rec.ev('o');
   lastInputAt = performance.now();
 }
 const overlayOpen = () => !!document.querySelector('.overlay.open');
 function startLevel(i) {
   const list = campaign(), L = list[Math.max(0, Math.min(i, list.length - 1))];
   const seen = howSeen(), fresh = levelNeeds(L).filter(k => !seen.includes(k));
-  closeOv(); loadLevel(i);
-  if (fresh.length) openHow(fresh, true); // something new in this level: its lesson pops up over the board
+  const top = ovStack[ovStack.length - 1], restart = top === 'pauseOv'; // Restart from the pause menu: no fanfare
+  const boss = L.bonus || parseInt(levelNum(L, Math.max(0, Math.min(i, list.length - 1))), 10) % 10 === 0;
+  const go = () => { closeOv(); loadLevel(i); };
+  // the "lens" transition with its sounds and the music's lead-in: the screen we leave clears away, a circle closes,
+  // the level is set up behind it, the circle opens, and the level tune starts on beat one as it ends
+  // (the boss version on every 10th level and the bonus lair). Restart just carries on with the music.
+  if (restart) { go(); Music.enterLevel(boss, 0); } else Intro.play(boss, go, top || null);
+  if (fresh.length) Intro.then(() => openHow(fresh, true)); // something new in this level: its lesson pops up over the board
 }
 
 function renderLevelList() {
@@ -1256,7 +2252,7 @@ function renderLevelList() {
     b.className = 'lvl' + (G.level === L ? ' cur' : '');
     b.disabled = !open;
     b.title = L.name; b.setAttribute('aria-label', levelLabel(L) + ': ' + L.name + (open ? '' : ' (locked)'));
-    b.innerHTML = open ? `<span>${L.bonus ? '★' : i + 1}</span><span class="ministars">${[0, 1, 2].map(k => starSVG(k < stars)).join('')}</span>` : icon('lock', 'lock');
+    b.innerHTML = open ? `<span>${L.bonus ? '★' : L.slot || i + 1}</span><span class="ministars">${[0, 1, 2].map(k => starSVG(k < stars)).join('')}</span>` : icon('lock', 'lock');
     b.onclick = () => { Sfx.click(); startLevel(i); };
     box.appendChild(b);
   });
@@ -1265,7 +2261,10 @@ function renderLevelList() {
 function syncToggles() {
   document.querySelectorAll('[data-toggle="sound"]').forEach(b => { b.classList.toggle('off', !Sfx.enabled); b.setAttribute('aria-pressed', Sfx.enabled); });
   document.querySelectorAll('[data-toggle="music"]').forEach(b => { b.classList.toggle('off', !musicOn); b.setAttribute('aria-pressed', musicOn); });
-  $('#optNums').setAttribute('aria-checked', showNums); $('#optUnlock').setAttribute('aria-checked', unlockAll); $('#optDev').setAttribute('aria-checked', devMode);
+  [['sfx', Sfx.volume, Sfx.enabled], ['music', Music.volume, musicOn]].forEach(([k, v, on]) => document.querySelectorAll(`.vol[data-vol="${k}"]`).forEach(r => {
+    r.value = Math.round(v * 100); r.style.setProperty('--p', r.value + '%'); r.classList.toggle('off', !on);
+  }));
+  $('#optNums').setAttribute('aria-checked', showNums); $('#optShare').setAttribute('aria-checked', shareData); $('#optUnlock').setAttribute('aria-checked', unlockAll); $('#optDev').setAttribute('aria-checked', devMode);
   $('#board').classList.toggle('show-nums', showNums);
   $('#dev').hidden = !devMode;
   document.body.classList.toggle('dev', devMode); // playtest switches only show in developer mode
@@ -1299,7 +2298,7 @@ function miniBoard(spec) {
   const svg = el('svg', { viewBox: box.map(v => v.toFixed(1)).join(' '), preserveAspectRatio: spec.fit || 'xMidYMid slice', class: spec.solved ? 'won' : '' });
   addDefs(svg, 'h', box);
   const L = {};
-  ['basel', 'tiles', 'lits', 'deco', 'edges', 'glows', 'outs', 'cores', 'mids', 'joints', 'pips', 'actors', 'arrows', 'fx', 'handl', 'badges'].forEach(n => { L[n] = el('g', { class: n }, svg); });
+  ['basel', 'tiles', 'lits', 'warns', 'deco', 'edges', 'glows', 'outs', 'cores', 'mids', 'joints', 'pips', 'actors', 'arrows', 'fx', 'handl', 'badges'].forEach(n => { L[n] = el('g', { class: n }, svg); });
   L.glows.setAttribute('filter', 'url(#hblur)');
   const taken = new Set((spec.actors || []).map(a => a[1]));
   b.cells.forEach(c => {
@@ -1314,12 +2313,12 @@ function miniBoard(spec) {
   let fresh = new Set();
   const bad = new Set();
   function redraw() {
-    ['edges', 'glows', 'outs', 'cores', 'mids', 'joints', 'pips'].forEach(n => { L[n].innerHTML = ''; });
+    ['warns', 'edges', 'glows', 'outs', 'cores', 'mids', 'joints', 'pips'].forEach(n => { L[n].innerHTML = ''; });
     const deg = new Int8Array(b.verts.length);
     b.edges.forEach(e => {
       const A = b.verts[e.a], B = b.verts[e.b];
       if (st[e.i] === 1) {
-        const ls = fenceLines(A, B, [L.glows, L.outs, L.cores, L.mids]);
+        const ls = fenceLines(A, B, [L.glows, L.outs, L.cores, L.mids]); ls[2].dataset.e = e.i;
         ls.forEach(l => l.classList.add('on'));
         if (fresh.has(e.i)) { ls[1].classList.add('pop'); ls[2].classList.add('pop'); }
         if (bad.has(e.i)) ls[2].classList.add('bad');
@@ -1335,7 +2334,7 @@ function miniBoard(spec) {
       if (c.clue == null) return;
       const ce = drawClue(L.pips, c, 'h'), used = c.edges.filter(e => st[e] === 1).length;
       ce.pips.forEach((p, k) => p.classList.toggle('used', k < used));
-      if (used > c.clue) ce.g.classList.add('over');
+      if (used > c.clue) { ce.g.classList.add('over'); drawWarn(L.warns, c).classList.add('on'); c.edges.forEach(e => { if (st[e] === 1) L.cores.querySelectorAll('line').forEach(l => { if (l.dataset.e == e) l.classList.add('hot'); }); }); }
     });
     fresh = new Set();
   }
@@ -1730,17 +2729,21 @@ function wire() {
   const on = (sel, fn) => { $(sel).onclick = () => { Sfx.unlock(); fn(); }; };
   on('#modeFence', () => pickMode('fence'));
   on('#modeX', () => pickMode('x'));
+  on('#modeMaybe', () => pickMode('maybe'));
+  ['#doc', '#bubble'].forEach(s => $(s).addEventListener('pointerdown', ev => { if (sayTap) { ev.preventDefault(); ev.stopPropagation(); sayTap(); } }));
   on('#undoBtn', undo);
   on('#resetBtn', resetLevel);
   on('#hintBtn', hint);
   on('#tipnext', () => { Sfx.click(); showTip(G.tipIdx + 1); });
   on('#tipclose', () => { Sfx.click(); hideTip(); });
   // play screen menu button opens the pause menu
+  on('#pauseMaker', () => { Sfx.click(); backToMaker(); });
+  $('#pauseMaker').hidden = !playLevel;
   on('#menuBtn', () => { Sfx.click(); $('#pauseLvl').textContent = levelLabel(G.level); syncToggles(); openOv('pauseOv'); });
   on('#resumeBtn', () => { Sfx.click(); closeOv(); });
-  on('#pauseRestart', () => { Sfx.click(); startLevel(G.idx); });
   on('#pauseLevels', () => { Sfx.click(); renderLevelList(); openOv('levelsOv'); });
   on('#pauseHow', () => { Sfx.click(); openHow(howKnown()); });
+  on('#pauseSettings', () => { Sfx.click(); syncToggles(); openOv('settingsOv'); });
   on('#pauseHome', () => { Sfx.click(); closeOv(); openOv('titleOv'); }); // back to the home page; Play picks up from the first unfinished level
   // title screen
   on('#playGo', () => { Sfx.click(); startLevel(firstOpenLevel()); });
@@ -1750,10 +2753,20 @@ function wire() {
   $('#howDots').onclick = e => { const d = e.target.closest('button[data-k]'); if (d && +d.dataset.k !== howPage) { Sfx.click(); showHow(+d.dataset.k); } };
   on('#howNext', () => { Sfx.click(); if (howPage < howPages.length - 1) showHow(howPage + 1); else howDone(); });
   document.querySelectorAll('[data-back]').forEach(b => { b.onclick = () => { Sfx.click(); if (b.closest('#helpOv')) howDone(); else backOv(); }; });
-  // sound and music buttons (pause menu and settings). Music has nothing to play yet.
+  // the volume sliders in Settings: moving one up also switches that sound back on;
+  // letting go of the sound effects slider plays a little sample at the new level
+  document.querySelectorAll('.vol[data-vol="sfx"]').forEach(sv => {
+    sv.oninput = () => { Sfx.volume = sv.value / 100; if (!Sfx.enabled && +sv.value) Sfx.enabled = true; syncToggles(); };
+    sv.onchange = () => Sfx.fence(4);
+  });
+  document.querySelectorAll('.vol[data-vol="music"]').forEach(mv => {
+    mv.oninput = () => { Music.volume = mv.value / 100; if (!musicOn && +mv.value) { musicOn = true; store.set('music', true); Music.sync(); } syncToggles(); };
+  });
+  // sound and music buttons (pause menu and settings)
   document.querySelectorAll('[data-toggle="sound"]').forEach(b => { b.onclick = () => { Sfx.enabled = !Sfx.enabled; syncToggles(); if (Sfx.enabled) Sfx.click(); }; });
-  document.querySelectorAll('[data-toggle="music"]').forEach(b => { b.onclick = () => { musicOn = !musicOn; store.set('music', musicOn); syncToggles(); Sfx.click(); }; });
+  document.querySelectorAll('[data-toggle="music"]').forEach(b => { b.onclick = () => { musicOn = !musicOn; store.set('music', musicOn); syncToggles(); Music.sync(); Sfx.click(); }; });
   on('#optNums', () => { showNums = !showNums; store.set('nums', showNums); syncToggles(); Sfx.click(); });
+  on('#optShare', () => { shareData = !shareData; store.set('share', shareData); syncToggles(); Sfx.click(); });
   const setUnlockAll = on => {
     unlockAll = on; store.set('unlockAll', unlockAll); syncToggles(); Sfx.click();
     if (G.level) { const k = campaign().indexOf(G.level); if (k < 0) loadLevel(0); else G.idx = k; }
@@ -1806,6 +2819,7 @@ function wire() {
   on('#winLevelsBtn', () => { Sfx.click(); closeOv(); openOv('titleOv'); renderLevelList(); openOv('levelsOv'); });
   on('#nextBtn', () => {
     Sfx.click();
+    if (playLevel) { backToMaker(); return; }
     const list = campaign();
     if (G.idx >= list.length - 1) { closeOv(); openOv('titleOv'); renderLevelList(); openOv('levelsOv'); return; }
     startLevel(G.idx + 1);
@@ -1828,6 +2842,7 @@ function wire() {
     if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); undo(); }
     else if (k === 'z' || k === 'u') undo();
     else if (k === 'x') pickMode(G.mode === 'x' ? 'fence' : 'x');
+    else if (k === 'm' || k === 'y') pickMode(G.mode === 'maybe' ? 'fence' : 'maybe');
     else if (k === 'h') hint();
     else if (k === 'escape') $('#menuBtn').click();
     else if (k === '`') { devMode = !devMode; store.set('dev', devMode); syncToggles(); renderDev(); }

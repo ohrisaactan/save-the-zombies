@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Level Maker – Save the Baby Zombies!</title>
+<!--STYLE-->
+<style>
+:root{--ink:#241A45;--plum:#4A1D3D;--soft:#EDE9FB;--line:#D8D2F6;--tile:#1F6068;--tile-in:#3E8E5A;--ghost:#E9E5F7;
+  --blue:#2B8CE0;--orange:#F08A1C;--guess:#B04AE0;--alt:#E5484D;--ok:#2E9E58;--bad:#E5484D;--warn:#E0A100;
+  --font:'Fredoka', ui-rounded, "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif}
+*{box-sizing:border-box}
+body{margin:0;font-family:var(--font);color:var(--ink);background:#F6F4FC;font-size:15px}
+button,input,select{font:inherit;color:inherit}
+header{display:flex;align-items:center;gap:10px;padding:10px 16px;background:var(--ink);color:#fff;flex-wrap:wrap}
+header h1{font-size:19px;margin:0 10px 0 0;font-weight:700}
+header input{border:0;border-radius:8px;padding:6px 10px;width:190px;color:var(--ink)}
+header select{border:0;border-radius:8px;padding:6px 8px;color:var(--ink);max-width:230px}
+.hb{background:#fff;color:var(--ink);border:0;border-radius:8px;padding:6px 12px;cursor:pointer;font-weight:600}
+.hb:hover{background:#FFE58A}.hb.go{background:#FFD23F}
+#slots{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:8px 16px;background:#fff;border-bottom:1px solid var(--line)}
+#slots .ch{font-size:12px;color:#8a83a8;margin:0 2px 0 10px;font-weight:600}#slots .ch:first-child{margin-left:0}
+.slot{position:relative;width:34px;height:32px;border:2px solid transparent;border-radius:8px;background:#DCD5F3;cursor:pointer;font-weight:700}
+.slot.ph{background:#F3F1FA;color:#A9A2C4;border:2px dashed #D8D2F6}
+.slot.boss{background:#FFE58A}.slot.boss.ph{background:#FFF7D6;border-color:#F0D77A}
+.slot.sel{border:2px solid var(--ink);background:#FFD23F;color:var(--ink)}
+.slot.over{outline:3px solid #2B8CE0;outline-offset:2px}.slot[draggable]{cursor:grab}
+.slot .crown{position:absolute;top:-9px;left:50%;transform:translateX(-50%);font-size:11px;line-height:1}
+#slots .slotname{margin-left:14px;font-weight:700}#slots .saved{margin-left:10px;font-size:12px;color:#3C9A5F;font-weight:600}#slots .saved.bad{color:#C0392B}
+#slots .slotname em{font-weight:400;color:#8a83a8}
+.wrap{display:grid;grid-template-columns:190px 1fr 340px;gap:14px;padding:14px;align-items:start}
+.panel{background:#fff;border-radius:14px;box-shadow:0 1px 4px #0001;padding:12px}
+.tools button{display:flex;align-items:center;gap:10px;width:100%;border:2px solid transparent;background:var(--soft);border-radius:10px;padding:8px 10px;margin-bottom:6px;cursor:pointer;text-align:left;font-weight:600}
+.tools button.sel{border-color:var(--ink);background:#FFE58A}
+.tools .k{margin-left:auto;font-size:12px;color:#8a83a8}
+.tools .ico{width:26px;height:26px;display:grid;place-items:center;flex:none}
+.tools .ico img{width:26px;height:26px}
+.help{font-size:13px;line-height:1.35;color:#5B4A6B;background:var(--soft);border-radius:10px;padding:8px 10px;margin-top:8px}
+.small{font-size:12px;color:#8a83a8}
+.stagebox{position:relative}
+#board{width:100%;height:calc(100vh - 160px);min-height:420px;display:block;touch-action:none;user-select:none}
+.ghost{fill:var(--ghost);stroke:#fff;stroke-width:2;cursor:pointer}.ghost:hover{fill:#DCD5F3}
+.tile{fill:var(--tile);stroke:#0B3841;stroke-width:2;cursor:pointer}.tile.in{fill:var(--tile-in)}
+.tile:hover{filter:brightness(1.12)}
+.fence{stroke-width:6;stroke-linecap:round;pointer-events:none}
+.fence.r1{stroke:var(--blue)}.fence.later{stroke:var(--orange)}.fence.guess{stroke:var(--guess);stroke-dasharray:6 6}
+.fence.plain{stroke:#BDEBFF}
+.alt{stroke:var(--alt);stroke-width:5;stroke-dasharray:3 7;stroke-linecap:round;pointer-events:none}
+.boltnum{font-weight:700;font-size:20px;fill:#fff;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.boltico{fill:#7FDBFF;pointer-events:none}
+.zero{stroke:#FF8A7A;stroke-width:3;pointer-events:none}
+.route{fill:none;stroke-width:5;stroke-linecap:round;stroke-linejoin:round;opacity:.85;pointer-events:none}
+.route.zombie{stroke:#A8F0B0}.route.robot{stroke:#C9D3E0}.route.drawing{stroke:#FFD23F;opacity:1}
+.ring{fill:none;stroke:#FFD23F;stroke-width:3;stroke-dasharray:4 3;pointer-events:none}
+.suggest{fill:none;stroke:#2EE07A;stroke-width:4;pointer-events:none}
+.suggest.drop{stroke:#FF6B6B}
+.sugtext{font-size:11px;font-weight:700;fill:#fff;text-anchor:middle;pointer-events:none;paint-order:stroke;stroke:#0B3841;stroke-width:3}
+.status{display:flex;gap:8px;align-items:flex-start;padding:7px 8px;border-radius:10px;margin-bottom:6px;font-weight:600;line-height:1.3}
+.status .dot{width:20px;height:20px;border-radius:50%;flex:none;display:grid;place-items:center;color:#fff;font-size:13px;margin-top:1px}
+.status.ok{background:#E6F6EC}.status.ok .dot{background:var(--ok)}
+.status.bad{background:#FDE8E8}.status.bad .dot{background:var(--bad)}
+.status.warn{background:#FFF5D6}.status.warn .dot{background:var(--warn)}
+.status.info{background:var(--soft)}.status.info .dot{background:#8a83a8}
+.status small{display:block;font-weight:400;color:#5B4A6B}
+table.nums{width:100%;border-collapse:collapse;margin:8px 0}
+table.nums td{padding:3px 2px;border-bottom:1px solid #F0EDF8}
+table.nums td:last-child{text-align:right;font-weight:700}
+.feels{background:#FFF5D6;border-radius:10px;padding:8px 10px;margin:8px 0;font-weight:600}
+h3{font-size:14px;margin:14px 0 6px;color:#5B4A6B}
+.walker{display:flex;align-items:center;gap:6px;margin:4px 0;font-size:14px}
+.walker button{border:0;background:var(--soft);border-radius:7px;padding:3px 8px;cursor:pointer}
+.ideas button{border:0;background:var(--soft);border-radius:8px;padding:6px 10px;cursor:pointer;margin:0 6px 6px 0;font-weight:600}
+.ideas button:hover{background:#FFE58A}
+#ref{width:100%;border-collapse:collapse;font-size:12.5px}
+#ref td,#ref th{padding:2px 4px;text-align:left;border-bottom:1px solid #F0EDF8}
+#ref th{color:#8a83a8;font-weight:600}
+#ref tr[data-goto]{cursor:pointer}#ref tr[data-goto]:hover{background:#F6F4FC}
+#ref tr.cur{background:#FFE58A}#ref tr.ph td{color:#A9A2C4}
+.legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:#5B4A6B;margin-top:6px}
+.legend i{display:inline-block;width:18px;height:5px;border-radius:3px;vertical-align:middle;margin-right:4px}
+#note{position:fixed;left:50%;top:70px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:8px 16px;border-radius:20px;opacity:0;transition:.2s;pointer-events:none;z-index:9}
+#note.show{opacity:1}
+#ask{position:fixed;left:50%;top:64px;transform:translateX(-50%);background:#fff;border:3px solid var(--ink);border-radius:14px;padding:10px 12px 10px 16px;display:flex;gap:10px;align-items:center;box-shadow:0 6px 20px #0003;z-index:10;font-weight:600}
+#ask[hidden]{display:none}
+textarea{width:100%;height:90px;font:12px ui-monospace,monospace;border:1px solid var(--line);border-radius:8px;padding:6px}
+@media (max-width:1100px){.wrap{grid-template-columns:170px 1fr}.report{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Level Maker</h1>
+  <input id="name" placeholder="Level name" aria-label="Level name">
+  <button class="hb" id="newBtn" title="Start this slot again with just a baby (Undo brings it back)">Clear</button>
+  <select id="openSel" aria-label="Open a level"></select>
+  <button class="hb" id="saveBtn" title="Every change already saves by itself (to maker-levels.json). This keeps an extra copy in My levels, e.g. before trying a big change.">Save a copy</button>
+  <button class="hb" id="undoBtn" title="Undo (Ctrl+Z)">Undo</button>
+  <button class="hb go" id="playBtn" title="Play this level in the game (new tab)">▶ Play it</button>
+  <button class="hb" id="copyBtn" title="Copy this level's code to send to Claude">Copy code</button>
+  <button class="hb" id="copyAllBtn" title="Copy all 31 levels to send to Claude">Copy all levels</button>
+</header>
+<nav id="slots" aria-label="Level slots"></nav>
+<div class="wrap">
+  <div class="panel tools" id="tools"></div>
+  <div class="panel stagebox"><svg id="board" aria-label="Level board"></svg></div>
+  <div class="panel report" id="report"></div>
+</div>
+<div id="note"></div>
+<div id="ask" hidden><span id="askText"></span><button class="hb go" id="askYes">Delete</button><button class="hb" id="askNo">Cancel</button></div>
+<!--ASSETS-->
+<!--ENGINE-->
+<!--LEVELS-->
+<!--STATS-->
+<!--MAKER-->
+</body>
+</html>

@@ -7,7 +7,7 @@
   --tile-0:#1F6068; --tile-1:#1B5760; --tile-2:#246A70; --tile-side:#0B3841; --tuft:#348082;
   --fence:#5DBDF5; --fence-glow:#2BA8FF; --fence-solved:#58C8FF; --fence-mid:#D6F3FF;
   --bolt:#7FDBFF; --bolt-core:#F4FCFF; --bolt-used:#8AA6A8;
-  --xmark:#FFC2B6; --no:#FF8A7A; --cream:#FFF6E3;
+  --xmark:#FFC2B6; --maybe:#FFD23F; --no:#FF8A7A; --cream:#FFF6E3;
   --font:'Fredoka', ui-rounded, "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif;
   --col:min(100vw, 72vh);
   /* the edge of the round buttons and the Fence / X switch: one solid lavender side under the face, nothing else */
@@ -40,16 +40,20 @@ button:focus-visible,input:focus-visible{outline:.3rem solid #fff;outline-offset
 #undoBtn{position:absolute;left:2.3rem;bottom:calc(2.9rem + env(safe-area-inset-bottom))}
 #hintBtn{position:absolute;right:2.3rem;bottom:calc(2.9rem + env(safe-area-inset-bottom))}
 /* fence / X switch */
-#mode{position:absolute;left:50%;bottom:calc(2.9rem + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:.4rem;padding:.4rem;border-radius:3rem;background:#fff;box-shadow:var(--btn-edge);z-index:6}
+/* the white switch keeps its full size (as tall as the Undo and Hint buttons); the three smaller circles are spread evenly inside it */
+#mode{position:absolute;left:50%;bottom:calc(2.9rem + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;justify-content:space-evenly;width:14.4rem;height:5rem;padding:0 .2rem;border-radius:3rem;background:#fff;box-shadow:var(--btn-edge);z-index:6}
 #mode{transition:opacity .15s}
 /* the switch steps aside while Dr. Brainstein is up, so it never covers his face */
 #talk.talking~#mode{opacity:0;pointer-events:none}
-#mode button{width:4.6rem;height:4.2rem;border-radius:2.2rem;display:grid;place-items:center;color:var(--icon)}
-#mode button svg{width:2.6rem;height:2.6rem}
-#mode button.sel{background:var(--icon);color:#fff;box-shadow:inset 0 0 0 .25rem var(--plum)}
+/* three round buttons: the chosen one is filled, the other two are gray, so it reads as a switch */
+#mode button{width:3.7rem;height:3.7rem;border-radius:50%;display:grid;place-items:center;color:var(--icon);background:#E7E3EC;transition:background .12s,box-shadow .12s,transform .12s;
+  box-shadow:inset 0 0 0 .12rem #fff} /* a thin white ring makes the gray circle about the size of the inside of the chosen one */
+#mode button svg{width:2.5rem;height:2.5rem}
+#mode button.sel{background:var(--icon);color:#fff;box-shadow:inset 0 0 0 .25rem var(--plum);transform:scale(1.1)} /* the chosen one is a little bigger */
 
 /* the board area sits low enough to leave room for the tip card under the top buttons, and clear of Dr. Brainstein's speech bubble */
 #stage{position:absolute;left:.8rem;right:.8rem;top:calc(15.5rem + env(safe-area-inset-top));bottom:calc(21rem + env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:center}
+#stage{touch-action:none}
 #board{width:100%;height:100%;touch-action:none;overflow:visible;display:block}
 #board.shake{animation:boardShake .45s}
 @keyframes boardShake{15%{transform:translate(-.5rem,.1rem)}30%{transform:translate(.5rem,-.1rem)}45%{transform:translate(-.35rem,0)}60%{transform:translate(.35rem,.1rem)}80%{transform:translate(-.15rem,0)}}
@@ -104,6 +108,7 @@ button:focus-visible,input:focus-visible{outline:.3rem solid #fff;outline-offset
 /* a tip waits until Dr. Brainstein has gone, so they never cover each other */
 #talk.talking #tip.show{transform:translateY(-2rem) scale(.9);opacity:0;pointer-events:none}
 #doc{position:absolute;left:50%;bottom:-2.4rem;height:17.5rem;width:auto;margin-left:-7.2rem;transform:translateY(115%);transition:transform .2s ease-in;z-index:4}
+#talk.talking #doc,#talk.talking #bubble{pointer-events:auto;cursor:pointer}
 #doc.show{transform:none;transition:transform .25s cubic-bezier(.3,1.55,.5,1)}
 #bubble{position:absolute;left:50%;bottom:17rem;width:34rem;max-width:calc(100% - 2.4rem);transform:translateX(-50%) scale(0);transform-origin:50% calc(100% + 2rem);transition:transform .15s ease-in;
   background:#fff;border:.26rem solid var(--plum);border-radius:2.4rem;padding:1.5rem 1.6rem;font-size:1.8rem;line-height:1.25;text-align:center;min-height:5.6rem;z-index:5}
@@ -141,8 +146,8 @@ button:focus-visible,input:focus-visible{outline:.3rem solid #fff;outline-offset
 .fcore{stroke:var(--fence);stroke-width:5}
 .fmid{stroke:var(--fence-mid);stroke-width:2.2}
 .fmid.on{opacity:0}
-.fcore.pop,.fout.pop{stroke-dasharray:44;animation:draw .2s ease-out}
-.fcore.popr,.fout.popr{stroke-dasharray:44;animation:drawr .2s ease-out}
+.fcore.pop,.fout.pop{stroke-dasharray:44;animation:draw .12s ease-out}
+.fcore.popr,.fout.popr{stroke-dasharray:44;animation:drawr .12s ease-out}
 @keyframes draw{from{stroke-dashoffset:44}to{stroke-dashoffset:0}}
 @keyframes drawr{from{stroke-dashoffset:-44}to{stroke-dashoffset:0}}
 /* a corner where three fences meet is not allowed: those fences turn pink and dashed */
@@ -185,6 +190,19 @@ button:focus-visible,input:focus-visible{outline:.3rem solid #fff;outline-offset
 .bolt.used .pip{fill:var(--bolt-used)}
 .bolt.used .pcore,.bolt.used .pglow{opacity:0}
 .clue.over>g{animation:shake .4s}
+/* a bolt tile with too many fences: the tile glows red and its fences turn red until one is taken away */
+.warn{fill:#FF5A4A;stroke:#FF5A4A;stroke-width:3;stroke-linejoin:round;opacity:0;pointer-events:none}
+.warn.on{animation:warn 1s ease-in-out infinite alternate}
+@keyframes warn{from{opacity:.28}to{opacity:.62}}
+.fcore.hot.on{stroke:#FF6B5B}
+.fglow.hot.on{stroke:#FF3B2B}
+.won .warn{display:none}
+/* yellow maybe fence: a dashed note line for a guess, never part of the real fence */
+.maybe-f{opacity:0;transition:opacity .12s;pointer-events:none}
+.edge.maybe .maybe-f{opacity:1}
+.maybe-f .mo{stroke:var(--ink);stroke-width:7.4;stroke-linecap:round}
+.maybe-f .mi{stroke:var(--maybe);stroke-width:4.2;stroke-linecap:round;stroke-dasharray:6 5}
+.won .maybe-f{opacity:0!important}
 @keyframes shake{20%{transform:translateX(-3px)}40%{transform:translateX(3px)}60%{transform:translateX(-2px)}80%{transform:translateX(2px)}}
 .zero-bolt{fill:var(--bolt-used);stroke:var(--ink);stroke-width:2.6;stroke-linejoin:round;paint-order:stroke fill}
 .zero-out{fill:none;stroke:var(--ink);stroke-width:6.2;stroke-linecap:round}
@@ -277,13 +295,13 @@ button:focus-visible,input:focus-visible{outline:.3rem solid #fff;outline-offset
 /* Positions glide between the narrow-phone layout and the wide-screen layout as --t goes from 0 to 1. game.js
    sets --t from the screen shape (fitUI); it stops at 0 and 1, so the cast never squeezes or spreads past those. */
 .hz{left:calc((0 + 5 * var(--t, 0)) * 1%);bottom:0;height:74%;z-index:4;transform-origin:50% 100%;animation:waddle 1s ease-in-out infinite alternate}
-.hr{height:30%;aspect-ratio:429/520;filter:brightness(.82)}
+.hr{height:30%;aspect-ratio:429/520}
 .hr img{position:absolute;inset:0;width:100%;height:100%}
 /* the three red alarm marks above each siren are a separate layer that flashes on and off, about once a second */
 .hr .alarm,.actor .alarm{animation:alarm 1s infinite}
 .hr.r2 .alarm{animation-delay:-.35s}
 .hr.r3 .alarm{animation-delay:-.7s}
-.hr.r1{left:calc((49.5 + 1.5 * var(--t, 0)) * 1%);bottom:calc((7 + 1 * var(--t, 0)) * 1%);height:calc((46 + -2 * var(--t, 0)) * 1%);filter:none;z-index:3;animation:hover 1.3s ease-in-out infinite alternate}
+.hr.r1{left:calc((49.5 + 1.5 * var(--t, 0)) * 1%);bottom:calc((7 + 1 * var(--t, 0)) * 1%);height:calc((46 + -2 * var(--t, 0)) * 1%);z-index:3;animation:hover 1.3s ease-in-out infinite alternate}
 .hr.r2{left:42%;bottom:calc((17 + 1 * var(--t, 0)) * 1%);z-index:1;animation:hover 1.3s ease-in-out -.5s infinite alternate}
 .hr.r3{left:calc((75 + -5 * var(--t, 0)) * 1%);bottom:16%;z-index:1;animation:hover 1.3s ease-in-out -.9s infinite alternate}
 /* --tilt (set by drawHomeHill) turns each shadow to lie along the curved ground under it */
@@ -309,7 +327,6 @@ button:focus-visible,input:focus-visible{outline:.3rem solid #fff;outline-offset
 #pauseOv .inner{gap:1.5rem}
 #pauseOv .pill{width:22rem}
 #pauseOv h2{margin-bottom:.4rem}
-#pauseOv .rrow{margin-top:2rem}
 
 /* how to play: a pop-up card over the board (or over the menu it was opened from) */
 .overlay.popup{z-index:21;background:rgba(14,11,38,.6)}
@@ -470,6 +487,16 @@ button:focus-visible,input:focus-visible{outline:.3rem solid #fff;outline-offset
 .switch{width:6rem;height:3.4rem;border-radius:2rem;background:#4A448C;border:.26rem solid var(--plum);position:relative;flex:none}
 .switch::after{content:"";position:absolute;left:.3rem;top:.3rem;width:2.3rem;height:2.3rem;border-radius:50%;background:#B9B3E0;transition:left .15s}
 .switch[aria-checked="true"]{background:var(--yellow)}
+/* Settings: a sound's on/off button beside its volume slider (the filled part of the track is --p) */
+.volrow{display:flex;align-items:center;gap:1.4rem;width:31rem;padding:.3rem 0}
+.volrow .rbtn{width:5rem;height:5rem;flex:none}
+.volrow label{flex:1;display:flex;flex-direction:column;gap:.5rem;font-size:1.7rem;color:#EDE9FF}
+.vol{-webkit-appearance:none;appearance:none;width:100%;height:3rem;margin:0;background:none;cursor:pointer;touch-action:none}
+.vol::-webkit-slider-runnable-track{height:1.4rem;border-radius:1rem;border:.26rem solid var(--plum);background:linear-gradient(90deg,var(--yellow) var(--p,50%),#4A448C var(--p,50%))}
+.vol::-moz-range-track{height:1.4rem;border-radius:1rem;border:.26rem solid var(--plum);background:linear-gradient(90deg,var(--yellow) var(--p,50%),#4A448C var(--p,50%))}
+.vol::-webkit-slider-thumb{-webkit-appearance:none;width:2.8rem;height:2.8rem;margin-top:-.95rem;border-radius:50%;background:#fff;border:.26rem solid var(--plum);box-shadow:0 .2rem 0 rgba(18,14,46,.35)}
+.vol::-moz-range-thumb{width:2.3rem;height:2.3rem;border-radius:50%;background:#fff;border:.26rem solid var(--plum)}
+.vol.off{opacity:.45}
 .switch[aria-checked="true"]::after{left:2.85rem;background:#fff;box-shadow:0 0 0 .22rem var(--plum)}
 body:not(.dev) .dev-only{display:none}
 .credit{font-size:1.15rem;color:#8C85C8;text-align:center;font-weight:500;line-height:1.4;margin-top:auto}
@@ -484,4 +511,12 @@ body:not(.dev) .dev-only{display:none}
 #dev li{cursor:pointer} #dev li:hover{color:#ffd23f}
 #dev .ok{color:#7cf3b0} #dev .warn{color:#ffb36b}
 #dev label{display:block;margin:3px 0}
+/* level-start animation (Intro in game.js): a see-through layer over the play screen that catches the skip tap,
+   above the menu screens too: the dark purple around the circle (a round hole in a huge shadow, rimmed in the plum
+   outline colour, like a camera lens) and the big "Level 8" label */
+#introLayer{display:none;position:fixed;inset:0;z-index:30;overflow:hidden;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:none}
+#introLayer.on{display:block}
+#introLayer .iris{display:none;position:absolute;box-sizing:border-box;border-radius:50%;border:0 solid var(--plum);pointer-events:none;box-shadow:0 0 0 300vmax #1B1640,inset 0 0 1.2rem .2rem rgba(27,22,64,.55)}
+#introLayer .intro-lvl{position:absolute;white-space:nowrap;transform-origin:50% 50%;opacity:0;pointer-events:none;will-change:transform}
+#introLayer .intro-name{position:absolute;left:50%;white-space:nowrap;font-size:2rem;font-weight:700;color:#FFF6E3;-webkit-text-stroke:.5rem var(--plum);paint-order:stroke fill;letter-spacing:.02em;opacity:0;pointer-events:none}
 @media (prefers-reduced-motion:reduce){ *{animation-duration:.01s!important;animation-iteration-count:1!important;transition:none!important} }

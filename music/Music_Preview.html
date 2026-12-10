@@ -1,0 +1,831 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Save the Baby Zombies! · Pick the music</title>
+<style>
+@font-face{font-family:'Fredoka';src:url('../src/assets/fredoka.woff2') format('woff2');font-weight:300 700;font-display:swap}
+:root{
+  --plum:#4A1D3D; --ink:#241A45; --yellow:#FFD23F; --yellow-band:#E3A81B; --soft:#D8D2F6; --cream:#FFF6E3;
+  --fence:#5DBDF5; --night:#2F2070; --card:#3B2A86;
+  --font:'Fredoka', ui-rounded, "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--night);color:var(--cream);font-family:var(--font);-webkit-tap-highlight-color:transparent}
+main{max-width:34rem;margin:0 auto;padding:1.2rem 1rem calc(2rem + env(safe-area-inset-bottom))}
+h1{font-size:1.7rem;margin:.2rem 0 .3rem;color:var(--yellow);text-align:center;letter-spacing:.01em}
+.lead{margin:0 0 1rem;text-align:center;color:var(--soft);line-height:1.4}
+.bar{display:flex;gap:.8rem;align-items:center;justify-content:space-between;flex-wrap:wrap;background:#271a63;border-radius:1rem;padding:.7rem .9rem;margin-bottom:1rem}
+.bar label{display:flex;align-items:center;gap:.5rem;font-weight:600}
+.bar input[type=range]{width:8.5rem;accent-color:var(--yellow)}
+.switch{appearance:none;-webkit-appearance:none;width:3rem;height:1.7rem;border-radius:1rem;background:#5a4aa0;position:relative;cursor:pointer;flex:none;margin:0}
+.switch::after{content:"";position:absolute;top:.2rem;left:.2rem;width:1.3rem;height:1.3rem;border-radius:50%;background:var(--cream);transition:left .15s}
+.switch:checked{background:#e0533d}.switch:checked::after{left:1.5rem}
+.card{background:var(--card);border-radius:1.4rem;padding:1rem;margin-bottom:1.1rem;box-shadow:0 .35rem 0 #22175a;position:relative}
+.card.playing{outline:.22rem solid var(--yellow)}
+.head{display:flex;gap:.8rem;align-items:center}
+.face{width:3.6rem;height:3.6rem;border-radius:50%;background:#2a1d6e;object-fit:contain;flex:none}
+.card h2{margin:0;font-size:1.3rem;line-height:1.15}
+.card h2 small{display:block;font-size:.85rem;font-weight:500;color:var(--soft)}
+.pick{position:absolute;top:-.6rem;right:1rem;background:var(--yellow);color:var(--ink);font-weight:700;font-size:.8rem;padding:.15rem .6rem;border-radius:1rem}
+.vibe{margin:.7rem 0 .8rem;line-height:1.4}
+.play{display:flex;align-items:center;justify-content:center;gap:.6rem;width:100%;min-height:4.2rem;border:0;border-radius:1.2rem;background:var(--yellow);color:var(--ink);
+  font:700 1.35rem var(--font);box-shadow:0 .35rem 0 var(--yellow-band);cursor:pointer;touch-action:manipulation}
+.play:active{transform:translateY(.25rem);box-shadow:0 .1rem 0 var(--yellow-band)}
+.playing .play{background:#ff8a7a;box-shadow:0 .35rem 0 #c95a4b}
+.play svg{width:1.7rem;height:1.7rem}
+.prog{height:.45rem;background:#251966;border-radius:1rem;margin:.8rem 0 .3rem;overflow:hidden}
+.prog i{display:block;height:100%;width:0;background:var(--fence);border-radius:1rem}
+.meta{display:flex;justify-content:space-between;font-size:.85rem;color:var(--soft)}
+.sfxrow{margin-top:.8rem}
+.sfxrow p{margin:0 0 .4rem;font-size:.9rem;color:var(--soft)}
+.sfx{display:flex;flex-wrap:wrap;gap:.45rem}
+.sfx button{flex:1 1 auto;min-height:2.8rem;border:0;border-radius:.9rem;background:var(--soft);color:var(--ink);font:600 1rem var(--font);
+  box-shadow:0 .25rem 0 #A89ED6;cursor:pointer;touch-action:manipulation;padding:0 .7rem}
+.sfx button:active{transform:translateY(.18rem);box-shadow:0 .07rem 0 #A89ED6}
+.sfx button.demo{background:#9fe3c4;box-shadow:0 .25rem 0 #5fb08d}
+.foot{color:var(--soft);font-size:.85rem;line-height:1.45;text-align:center;margin-top:1.4rem}
+</style>
+</head>
+<body>
+<main>
+  <h1>Pick the music</h1>
+  <p class="lead">Tap a big button to play a track, and tap it again to stop. Each track repeats on its own with no gap.
+    Try the game-sound buttons to hear how it mixes with the game.</p>
+
+  <div class="bar">
+    <label for="vol">Music volume <input id="vol" type="range" min="0" max="1" step="0.05" value="0.6"></label>
+    <label for="boss"><input id="boss" class="switch" type="checkbox"> Boss level version</label>
+  </div>
+
+  <div id="cards"></div>
+
+  <p class="foot">All of these are brand-new tunes made just for this game, played live by the browser (no music files to download).
+    On iPhone the sound starts after your first tap, and the ring/silent switch mutes it like other game sounds.</p>
+</main>
+
+<script>
+/* =====================================================================
+   MUSIC ENGINE: every note is synthesised with Web Audio.
+   createMusic(ctx, destination) -> { play(id, {boss}), stop(), duck(), setVolume(v), position(), ... }
+   Instruments are generated once into small sample buffers (plucked strings by Karplus-Strong,
+   bells and marimba by adding sine partials, the electric piano by FM), then a look-ahead scheduler
+   plays the song's note list over and over. The loop is seamless because the next pass is scheduled
+   exactly one loop length after the last, while reverb tails carry over.
+   ===================================================================== */
+const MusicEngine = (() => {
+  const PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+  const midi = s => {
+    if (typeof s === 'number') return s;
+    const m = /^([A-G])(#|b)?(-?\d)$/.exec(s);
+    if (!m) throw new Error('bad note ' + s);
+    return 12 * (+m[3] + 1) + PC[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0);
+  };
+  const hz = m => 440 * Math.pow(2, (m - 69) / 12);
+  const rng = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+
+  /* ---------- sample generators (run once per note, results cached) ---------- */
+  function finish(out, sr, attack) {
+    if (attack) { const n = Math.min(out.length, Math.floor(attack * sr * 6)); for (let i = 0; i < n; i++) out[i] *= 1 - Math.exp(-i / (attack * sr)); }
+    const fade = Math.min(out.length, Math.floor(sr * .06));
+    for (let i = 0; i < fade; i++) out[out.length - 1 - i] *= i / fade;
+    let peak = 0; for (let i = 0; i < out.length; i++) peak = Math.max(peak, Math.abs(out[i]));
+    if (peak > 0) for (let i = 0; i < out.length; i++) out[i] /= peak;
+    return out;
+  }
+  // plucked string (Karplus-Strong); tuned exactly through playbackRate
+  function ks(f, sr, o) {
+    const P = Math.max(4, Math.round(sr / f + .5)), actual = sr / (P - .5), n = Math.floor(sr * o.len);
+    const out = new Float32Array(n), d = new Float32Array(P), r = rng(P * 7 + 3);
+    let lp = 0, mean = 0;
+    for (let i = 0; i < P; i++) { lp += o.bright * ((r() * 2 - 1) - lp); d[i] = lp; mean += lp; }
+    mean /= P; for (let i = 0; i < P; i++) d[i] -= mean;
+    const loss = Math.pow(.001, 1 / (o.t60 * actual));
+    let idx = 0, peak = 0;
+    for (let i = 0; i < n; i++) { const nx = idx + 1 === P ? 0 : idx + 1, y = d[idx]; d[idx] = loss * .5 * (y + d[nx]); idx = nx; out[i] = y; peak = Math.max(peak, Math.abs(y)); }
+    if (peak > 0) for (let i = 0; i < n; i++) out[i] /= peak;
+    if (o.body) { const w = 2 * Math.PI * actual / sr, k = 1 / (sr * o.bodyTau); for (let i = 0; i < n; i++) out[i] += o.body * Math.sin(w * i) * Math.exp(-i * k); }
+    return { data: finish(out, sr, .0015), rate: f / actual };
+  }
+  // struck bars and bells: a few sine partials, each with its own decay
+  function additive(f, sr, len, partials, attack, click) {
+    const n = Math.floor(sr * len), out = new Float32Array(n);
+    for (const [ratio, amp, tau] of partials) {
+      const fr = f * ratio; if (fr > sr * .45) continue;
+      const w = 2 * Math.PI * fr / sr, cw = Math.cos(w), sw = Math.sin(w), k = Math.exp(-1 / (sr * tau));
+      let s = 0, c = 1, e = amp;
+      for (let i = 0; i < n && e > 1e-5; i++) { out[i] += e * s; const ns = s * cw + c * sw; c = c * cw - s * sw; s = ns; e *= k; }
+    }
+    if (click) { const r = rng(Math.round(f)); let lp = 0; const m = Math.floor(sr * .01); for (let i = 0; i < m; i++) { lp += .5 * ((r() * 2 - 1) - lp); out[i] += click * lp * Math.exp(-i / (sr * .0025)); } }
+    return { data: finish(out, sr, attack), rate: 1 };
+  }
+  const GEN = {
+    pizz: (f, sr) => ks(f, sr, { len: 1.1, bright: .5, t60: .5, body: .35, bodyTau: .09 }),
+    bass: (f, sr) => ks(f, sr, { len: 1.8, bright: .16, t60: 1.3, body: .55, bodyTau: .35 }),
+    celesta: (f, sr) => { const t = 1.1 * Math.pow(523 / f, .35); return additive(f, sr, 2.6, [[1, 1, t], [2, .26, t * .3], [3, .06, t * .12], [4.16, .035, .03]], .0015, .05); },
+    glock: (f, sr) => { const t = 1.5 * Math.pow(1047 / f, .3); return additive(f, sr, 2.6, [[1, 1, t], [2.76, .3, t * .25], [5.4, .11, t * .09], [8.93, .05, .04]], .0008, .04); },
+    marimba: (f, sr) => { const t = .55 * Math.pow(262 / f, .45); return additive(f, sr, 1.8, [[1, 1, t], [3.99, .11, t * .22], [9.9, .025, .012]], .0035, .02); },
+    epiano: (f, sr) => {
+      const len = 3.2, n = Math.floor(sr * len), out = new Float32Array(n), w = 2 * Math.PI * f / sr, tau = 1.7 * Math.pow(262 / f, .35);
+      for (let i = 0; i < n; i++) { const t = i / sr, I = 1.5 * Math.exp(-t / .15) + .2; out[i] = Math.sin(w * i + I * Math.sin(w * i)) * Math.exp(-t / tau) + .07 * Math.sin(w * 7 * i) * Math.exp(-t / .02); }
+      return { data: finish(out, sr, .002), rate: 1 };
+    },
+  };
+  const DRUM = {
+    kick(sr) { const n = Math.floor(sr * .5), o = new Float32Array(n); let ph = 0; for (let i = 0; i < n; i++) { const t = i / sr; ph += 2 * Math.PI * (48 + 75 * Math.exp(-t / .035)) / sr; o[i] = Math.sin(ph) * Math.exp(-t / .2); } return finish(o, sr, .001); },
+    tock(sr) { const n = Math.floor(sr * .25), o = new Float32Array(n); for (let i = 0; i < n; i++) { const t = i / sr; o[i] = Math.sin(2 * Math.PI * 980 * t) * Math.exp(-t / .028) + .45 * Math.sin(2 * Math.PI * 1560 * t) * Math.exp(-t / .014); } return finish(o, sr, .0006); },
+    shaker(sr) { const n = Math.floor(sr * .16), o = new Float32Array(n), r = rng(11); let lp = 0; for (let i = 0; i < n; i++) { const t = i / sr, x = r() * 2 - 1; lp += .35 * (x - lp); o[i] = (x - lp) * (1 - Math.exp(-t / .012)) * Math.exp(-t / .045); } return finish(o, sr); },
+    snare(sr) { const n = Math.floor(sr * .35), o = new Float32Array(n), r = rng(5); let lp = 0; for (let i = 0; i < n; i++) { const t = i / sr; lp += .3 * ((r() * 2 - 1) - lp); o[i] = lp * Math.exp(-t / .09) + .35 * Math.sin(2 * Math.PI * 185 * t) * Math.exp(-t / .04); } return finish(o, sr, .001); },
+    hat(sr) { const n = Math.floor(sr * .1), o = new Float32Array(n), r = rng(7); let lp = 0; for (let i = 0; i < n; i++) { const t = i / sr, x = r() * 2 - 1; lp += .6 * (x - lp); o[i] = (x - lp) * Math.exp(-t / .02); } return finish(o, sr, .0005); },
+    tamb(sr) { // a light tambourine shake: a few metal jingles and a little noise
+      const n = Math.floor(sr * .22), o = new Float32Array(n), r = rng(13), fq = [5400, 6700, 8100, 9600]; let lp = 0;
+      for (let i = 0; i < n; i++) { const t = i / sr, nz = r() * 2 - 1; let x = 0; for (const q of fq) x += Math.sin(2 * Math.PI * q * t + q); lp += .5 * (nz - lp); o[i] = (x * .15 + (nz - lp) * .8) * Math.exp(-t / .06) * (1 - Math.exp(-t / .002)); }
+      return finish(o, sr);
+    },
+    brush(sr) { // a soft brush swish on a snare
+      const n = Math.floor(sr * .35), o = new Float32Array(n), r = rng(9); let lp = 0, lp2 = 0;
+      for (let i = 0; i < n; i++) { const t = i / sr; lp += .35 * ((r() * 2 - 1) - lp); lp2 += .03 * (lp - lp2); o[i] = (lp - lp2) * (1 - Math.exp(-t / .018)) * Math.exp(-t / .09); }
+      return finish(o, sr);
+    },
+    crackle(sr) { // 5 s of faint record hiss and pops, looped quietly under the lo-fi track
+      const n = Math.floor(sr * 5), o = new Float32Array(n), r = rng(23); let lp = 0;
+      for (let i = 0; i < n; i++) { lp += .08 * ((r() * 2 - 1) - lp); o[i] = lp * .25; }
+      for (let k = 0; k < 28; k++) { const at = Math.floor(r() * (n - 200)), a = (.3 + r() * .7) * (r() < .5 ? -1 : 1); for (let j = 0; j < 40; j++) o[at + j] += a * Math.exp(-j / 6); }
+      return finish(o, sr);
+    },
+  };
+
+  /* ---------- instruments: level, reverb amount, release ---------- */
+  const INST = {
+    pizz: { gen: 'pizz', gain: .5, rev: .25, rel: .12 },
+    bass: { gen: 'bass', gain: .8, rev: .05, rel: .1 },
+    celesta: { gen: 'celesta', gain: .42, rev: .4 },
+    glock: { gen: 'glock', gain: .2, rev: .45 },
+    marimba: { gen: 'marimba', gain: .45, rev: .3 },
+    epiano: { gen: 'epiano', gain: .2, rev: .3, rel: .35, trem: true },
+    kick: { drum: 'kick', gain: .5, rev: 0 },
+    tock: { drum: 'tock', gain: .2, rev: .2 },
+    shaker: { drum: 'shaker', gain: .12, rev: .1 },
+    snare: { drum: 'snare', gain: .22, rev: .15 },
+    hat: { drum: 'hat', gain: .09, rev: .05 },
+    theremin: { live: 'theremin', gain: .17, rev: .45 },
+    chip: { live: 'chip', gain: .07, rev: .2 },
+    bubble: { live: 'bubble', gain: .07, rev: .35 },
+    drone: { live: 'drone', gain: .1, rev: .25 },
+    // soft woodwind (clarinet-like) for chords, tiptoes and the second time through the Cosy Spooky tune
+    reed: { live: 'reed', gain: .13, rev: .3 },
+    // round, puffy tuba for the oom-pah and the sneaky bass line
+    tuba: { live: 'tuba', gain: .34, rev: .08 },
+    // a warm, breathy flute for tunes
+    flute: { live: 'flute', gain: .3, rev: .4 },
+    // soft ghostly "ooh" voices holding the chords
+    choir: { live: 'choir', gain: .045, rev: .55 },
+    brush: { drum: 'brush', gain: .25, rev: .15 },
+    tamb: { drum: 'tamb', gain: .35, rev: .15 },
+  };
+
+  /* ---------- song builder: beats -> seconds, with swing and a little human looseness ---------- */
+  function builder(bpm, bars, swing, seed, bpb = 4) {
+    const ev = [], r = rng(seed), spb = 60 / bpm, roots = [];
+    const sw = b => { const w = Math.floor(b + 1e-9), f = b - w, ff = f < .5 ? f * swing / .5 : swing + (f - .5) * (1 - swing) / .5; return (w + ff) * spb; };
+    const S = {
+      bpm, bars, r, roots, length: bars * bpb * spb,
+      add(beat, i, note, dur, v = 1, p = 0, tight) {
+        const t0 = sw(beat), t1 = sw(beat + dur), jit = tight ? 0 : (r() - .5) * .012;
+        ev.push({ t: Math.max(0, t0 + jit), i, m: midi(note), d: Math.max(.02, t1 - t0), v: v * (tight ? 1 : .9 + r() * .2), p });
+      },
+      chord(beat, i, notes, dur, v, spread = .3, roll = 0) { notes.forEach((n, k) => S.add(beat + k * roll, i, n, dur, v, notes.length > 1 ? -spread + 2 * spread * k / (notes.length - 1) : 0)); },
+      // one string per bar, tokens NOTE:eighths (r = rest); each bar must add up to 8 eighths
+      mel(barsList, bar, i, o = {}) {
+        barsList.forEach((str, k) => {
+          let b = (bar + k) * bpb, sum = 0;
+          for (const tok of str.trim().split(/\s+/)) {
+            const [n, d] = tok.split(':'), beats = +d / 2;
+            if (n !== 'r' && (!o.minDur || +d >= o.minDur)) S.add(b + (o.delay || 0), i, midi(n) + 12 * (o.oct || 0), beats * (o.legato || .92), o.v ?? 1, o.p || 0);
+            b += beats; sum += +d;
+          }
+          if (sum !== bpb * 2) console.warn('bar', bar + k, 'of', i, 'has', sum, 'eighths');
+        });
+      },
+      done() { ev.sort((a, b) => a.t - b.t); return { events: ev, length: S.length, roots }; },
+    };
+    return S;
+  }
+  // the boss version: a touch faster, a low hum under each bar and a soft ticking clock
+  function bossLayer(S) {
+    for (let bar = 0; bar < S.bars; bar++) {
+      if (S.roots[bar] != null) S.add(bar * 4, 'drone', S.roots[bar] - 12 * Math.floor((S.roots[bar] - 36) / 12), 4, .9, 0, true);
+      for (let k = 0; k < 8; k++) S.add(bar * 4 + k * .5, 'hat', 0, .1, k % 2 ? .55 : .9, .35, true);
+      if (bar % 4 === 3) [3, 3.5].forEach(b => S.add(bar * 4 + b, 'kick', -5, .3, .6, 0, true));
+    }
+  }
+
+  /* =================== THE SONGS =================== */
+  const SONGS = {
+    /* 1. Cosy spooky: D minor, gentle swing. Tuba and clarinet oom-pah, celesta tune, glockenspiel sparkles. */
+    spooky: {
+      bpm: 100, bars: 32, gain: .21,
+      build(boss) {
+        const S = builder(this.bpm * (boss ? 1.06 : 1), this.bars, .62, 101);
+        const CH = {
+          Dm: { b: ['D2', 'A2'], s: ['A3', 'D4', 'F4'] }, Gm: { b: ['G2', 'D2'], s: ['G3', 'Bb3', 'D4'] },
+          A7: { b: ['A2', 'E2'], s: ['G3', 'C#4', 'E4'] }, Bb: { b: ['Bb2', 'F2'], s: ['Bb3', 'D4', 'F4'] },
+          F: { b: ['F2', 'C2'], s: ['A3', 'C4', 'F4'] }, C: { b: ['C2', 'G2'], s: ['G3', 'C4', 'E4'] },
+        };
+        const A = ['Dm', 'Dm', 'Gm', 'A7', 'Dm', 'Bb', 'Gm A7', 'Dm'], B = ['F', 'C', 'Dm', 'A7', 'Bb', 'F', 'Gm A7', 'Dm A7'];
+        const plan = [...A, ...A, ...B, ...A.slice(0, 7), 'Dm A7'];
+        plan.forEach((spec, bar) => {
+          const [c1, c2] = spec.split(' ').map(n => CH[n]), x = bar * 4, stab = bar >= 8 && bar < 16 ? .28 : .38;
+          S.roots[bar] = midi(c1.b[0]);
+          S.add(x, 'tuba', c1.b[0], .85, .95);
+          S.chord(x + 1, 'reed', c1.s, .5, stab);
+          S.add(x + 2, 'tuba', c2 ? c2.b[0] : c1.b[1], .85, .8);
+          S.chord(x + 3, 'reed', (c2 || c1).s, .5, stab * .9);
+          if (bar % 4 === 3) S.chord(x + 3.5, 'reed', (c2 || c1).s, .3, stab * .55);
+          for (let k = 0; k < 8; k++) S.add(x + k * .5, 'shaker', 0, .1, k % 2 ? .5 : .28, .25);
+          if (bar >= 8) [1, 3].forEach((b, j) => S.add(x + b, 'tock', j ? -5 : 0, .1, .4, -.35)); // tick... tock
+        });
+        const MA = [
+          'r:1 A4:1 D5:1 E5:1 F5:2 A5:2', 'G5:1 F5:1 E5:1 F5:1 D5:4', 'r:1 Bb4:1 D5:1 G5:1 Bb5:2 A5:2', 'G5:1 F5:1 E5:1 C#5:1 A4:4',
+          'r:1 A4:1 D5:1 E5:1 F5:2 A5:2', 'D6:2 C6:1 Bb5:1 A5:2 F5:2', 'G5:1 Bb5:1 A5:1 G5:1 F5:1 E5:1 C#5:1 E5:1', 'D5:2 A4:1 D5:1 r:4',
+        ];
+        const MB = [
+          'C5:1 F5:1 A5:1 C6:1 A5:2 F5:2', 'G5:1 E5:1 C5:1 E5:1 G5:4', 'F5:1 A5:1 D6:1 A5:1 F5:2 D5:2', 'E5:1 G5:1 C#6:1 A5:1 E5:4',
+          'D5:1 F5:1 Bb5:2 A5:1 Bb5:1 C6:2', 'A5:2 F5:2 C5:4', 'Bb4:1 D5:1 G5:1 Bb5:1 A5:1 G5:1 F5:1 E5:1', 'D5:2 F5:1 E5:1 C#5:2 E5:2',
+        ];
+        S.mel(MA, 0, 'celesta', { p: -.1 });
+        S.mel(MA, 8, 'reed', { v: 1.35, p: .1, legato: .97 });
+        S.mel(MA, 8, 'glock', { minDur: 2, v: .5, p: .3 });
+        S.mel(MB, 16, 'celesta', { p: -.1 });
+        S.mel(MB, 16, 'glock', { v: .38, p: .3 });
+        S.mel(MA, 24, 'celesta', { p: -.1 });
+        S.mel(MA, 24, 'glock', { minDur: 2, v: .45, p: .3 });
+        ['E5', 'G5', 'Bb5', 'C#6'].forEach((n, k) => S.add(31 * 4 + 2 + k * .5, 'glock', n, .5, .5, .35)); // little spooky run back to the top
+        if (boss) bossLayer(S);
+        return S.done();
+      },
+    },
+
+    /* 1a. Cosy Spooky, polished: "Monster Parade". Same tune, but it builds: light start, the clarinet takes the tune
+       while bells sparkle, a walking tuba and warm flute in the middle, then ghostly voices and a clarinet line at the end.
+       Soft brushes instead of the shaker and tick-tock. */
+    spookyB: {
+      bpm: 100, bars: 32, gain: .19, noBoss: true, swing: .6,
+      build() {
+        const S = builder(this.bpm, this.bars, this.swing, 121), E = !!this.energy;
+        const CH = {
+          Dm: { b: ['D2', 'A2'], s: ['A3', 'F4'], p: ['D4', 'F4', 'A4'] }, Gm: { b: ['G2', 'D2'], s: ['Bb3', 'D4'], p: ['D4', 'G4', 'Bb4'] },
+          A7: { b: ['A2', 'E2'], s: ['G3', 'C#4'], p: ['C#4', 'E4', 'G4'] }, Bb: { b: ['Bb2', 'F2'], s: ['Bb3', 'D4'], p: ['D4', 'F4', 'Bb4'] },
+          F: { b: ['F2', 'C2'], s: ['A3', 'C4'], p: ['C4', 'F4', 'A4'] }, C: { b: ['C2', 'G2'], s: ['G3', 'E4'], p: ['C4', 'E4', 'G4'] },
+        };
+        const A = ['Dm', 'Dm', 'Gm', 'A7', 'Dm', 'Bb', 'Gm A7', 'Dm'], B = ['F', 'C', 'Dm', 'A7', 'Bb', 'F', 'Gm A7', 'Dm A7'];
+        const plan = [...A, ...A, ...B, ...A.slice(0, 7), 'Dm A7'];
+        const WALK = ['F2 A2 C3 A2', 'C2 E2 G2 E2', 'D2 F2 A2 F2', 'A1 C#2 E2 G2', 'Bb1 D2 F2 D2', 'F2 A2 C3 A2', 'G2 Bb2 A2 E2', 'D2 F2 E2 C#2'];
+        plan.forEach((spec, bar) => {
+          const parts = spec.split(' ').map(n => CH[n]), [c1, c2] = parts, x = bar * 4, sec = Math.floor(bar / 8);
+          if (sec === 2) WALK[bar - 16].split(' ').forEach((n, k) => S.add(x + k, 'tuba', n, .7, k ? .7 : .85));
+          else {
+            S.add(x, 'tuba', c1.b[0], .85, .9); S.add(x + 2, 'tuba', c2 ? c2.b[0] : c1.b[1], .85, .75);
+            if (E) { const next = CH[plan[(bar + 1) % plan.length].split(' ')[0]]; S.add(x + 3.5, 'tuba', MusicEngine.midi(next.b[0]) - 1, .4, .6); } // a run-up note into the next chord
+          }
+          if (E) { S.add(x, 'kick', 0, .5, sec ? .6 : .45); S.add(x + 2, 'kick', 0, .5, sec ? .5 : .38); if (sec >= 2) { S.add(x + 1, 'tamb', 0, .3, .4, .3); S.add(x + 3, 'tamb', 0, .3, .4, .3); } }
+          const pv = sec === 0 ? .26 : .3;
+          S.chord(x + 1, 'reed', c1.s, .45, pv); S.chord(x + 3, 'reed', (c2 || c1).s, .45, pv * .9);
+          if (sec >= 1 || E) { const bv = E ? .7 : .5; S.add(x + 1, 'brush', 0, .2, bv, .2); S.add(x + 3, 'brush', 0, .2, bv, .2); S.add(x + 3.5, 'brush', 0, .1, bv * .45, .2); }
+          if (sec === 3) parts.forEach((c, k) => S.chord(x + k * 2, 'choir', c.p, (parts.length > 1 ? 2 : 4) - .15, 1, .4));
+        });
+        const MA = [
+          'r:1 A4:1 D5:1 E5:1 F5:2 A5:2', 'G5:1 F5:1 E5:1 F5:1 D5:4', 'r:1 Bb4:1 D5:1 G5:1 Bb5:2 A5:2', 'G5:1 F5:1 E5:1 C#5:1 A4:4',
+          'r:1 A4:1 D5:1 E5:1 F5:2 A5:2', 'D6:2 C6:1 Bb5:1 A5:2 F5:2', 'G5:1 Bb5:1 A5:1 G5:1 F5:1 E5:1 C#5:1 E5:1', 'D5:2 A4:1 D5:1 r:4',
+        ];
+        const MB = [
+          'C5:1 F5:1 A5:1 C6:1 A5:2 F5:2', 'G5:1 E5:1 C5:1 E5:1 G5:4', 'F5:1 A5:1 D6:1 A5:1 F5:2 D5:2', 'E5:1 G5:1 C#6:1 A5:1 E5:4',
+          'D5:1 F5:1 Bb5:2 A5:1 Bb5:1 C6:2', 'A5:2 F5:2 C5:4', 'Bb4:1 D5:1 G5:1 Bb5:1 A5:1 G5:1 F5:1 E5:1', 'D5:2 F5:1 E5:1 C#5:2 E5:2',
+        ];
+        const CM = ['F4:8', 'E4:4 F4:4', 'D4:8', 'C#4:4 E4:4', 'F4:8', 'F4:4 D4:4', 'Bb3:4 C#4:4', 'D4:4 E4:4'];
+        S.mel(MA, 0, 'celesta', { p: -.1 });
+        S.mel(MA, 8, 'reed', { v: 3, p: .1, legato: .97 });
+        S.mel(MA, 8, 'glock', { minDur: 2, v: .45, p: .3 });
+        S.mel(MB, 16, 'celesta', { p: -.1 });
+        S.mel(MB, 16, 'flute', { oct: -1, v: .7, p: .2, legato: .97 });
+        S.mel(MA, 24, 'celesta', { p: -.1 });
+        S.mel(CM, 24, 'reed', { v: 1.6, p: .25, legato: 1 });
+        ['E5', 'G5', 'Bb5', 'C#6'].forEach((n, k) => S.add(31 * 4 + 2 + k * .5, 'glock', n, .5, .45, .35));
+        return S.done();
+      },
+    },
+
+    /* 1c. Monster Parade with more energy: faster, a soft kick and brushes from the start, tuba run-ups, tambourine later on. */
+    spookyFast: {
+      bpm: 126, bars: 32, gain: .14, noBoss: true, swing: .58, energy: true,
+      build() { return SONGS.spookyB.build.call(this); },
+    },
+
+    /* 4. Zombie Jig: a quick, bouncy spooky dance in 6/8 (A minor). A lively clarinet tune, oom-pa tuba, tambourine,
+       a flute in the middle, ghostly voices at the end. Counted in eighth notes: 6 beats a bar, tunes in sixteenths. */
+    jig: {
+      bpm: 300, bars: 40, bpb: 6, gain: .17, noBoss: true,
+      build() {
+        const S = builder(this.bpm, this.bars, .5, 131, 6);
+        const CH = {
+          Am: { b: ['A2', 'E2'], s: ['C4', 'E4'], p: ['A3', 'C4', 'E4'] }, Dm: { b: ['D2', 'A2'], s: ['D4', 'F4'], p: ['A3', 'D4', 'F4'] },
+          E7: { b: ['E2', 'B1'], s: ['D4', 'G#4'], p: ['G#3', 'D4', 'E4'] }, F: { b: ['F2', 'C2'], s: ['C4', 'F4'], p: ['A3', 'C4', 'F4'] },
+          C: { b: ['C2', 'G2'], s: ['C4', 'E4'], p: ['G3', 'C4', 'E4'] }, G: { b: ['G2', 'D2'], s: ['B3', 'D4'], p: ['G3', 'B3', 'D4'] },
+        };
+        const A = ['Am', 'Am', 'Dm', 'E7', 'Am', 'F', 'Dm E7', 'Am'], B = ['C', 'G', 'Am', 'E7', 'F', 'C', 'Dm E7', 'Am E7'];
+        const plan = [...A, ...A, ...B, ...B, ...A.slice(0, 7), 'Am E7'];
+        plan.forEach((spec, bar) => {
+          const parts = spec.split(' ').map(n => CH[n]), [c1, c2] = parts, x = bar * 6, sec = Math.floor(bar / 8);
+          S.add(x, 'tuba', c1.b[0], 1.5, .95);
+          S.chord(x + 2, 'reed', c1.s, 1, .3, .3);
+          S.add(x + 3, 'tuba', c2 ? c2.b[0] : c1.b[1], 1.5, .8);
+          S.chord(x + 5, 'reed', (c2 || c1).s, 1, .27, .3);
+          S.add(x, 'tamb', 0, .5, .55, .3); S.add(x + 3, 'tamb', 0, .5, .45, .3); S.add(x + 5, 'tamb', 0, .5, .22, .3);
+          if (sec >= 1) { S.add(x, 'kick', 0, 1, .55); S.add(x + 3, 'kick', 0, 1, .45); }
+          if (sec >= 3) parts.forEach((c, k) => S.chord(x + k * 3, 'choir', c.p, (parts.length > 1 ? 3 : 6) - .3, .9, .4));
+        });
+        const MA = [
+          'E5:2 A5:2 B5:2 C6:4 B5:2', 'A5:2 G#5:2 A5:2 E5:6', 'F5:2 A5:2 D6:2 C6:4 A5:2', 'B5:2 G#5:2 E5:2 D5:6',
+          'C5:2 E5:2 A5:2 C6:4 B5:2', 'A5:2 F5:2 C5:2 A5:6', 'D5:2 F5:2 A5:2 G#5:2 B5:2 D6:2', 'C6:4 B5:2 A5:6',
+        ];
+        const MB = [
+          'G5:2 E5:2 G5:2 C6:6', 'B5:2 A5:2 G5:2 D5:6', 'C6:2 B5:2 A5:2 E5:6', 'G#5:2 A5:2 B5:2 E5:6',
+          'A5:2 G5:2 F5:2 C5:4 F5:2', 'E5:2 G5:2 C6:2 G5:6', 'F5:2 A5:2 D6:2 B5:2 G#5:2 E5:2', 'A5:6 r:2 E5:2 G#5:2',
+        ];
+        S.mel(MA, 0, 'reed', { v: 3, p: .1, legato: .8 });
+        S.mel(MA, 8, 'reed', { v: 3, p: .1, legato: .8 });
+        S.mel(MA, 8, 'celesta', { v: .55, p: -.25 });
+        S.mel(MB, 16, 'flute', { v: 1.3, p: .15, legato: .85 });
+        S.mel(MB, 16, 'celesta', { minDur: 6, v: .4, p: -.25 });
+        S.mel(MB, 24, 'reed', { oct: -1, v: 3, p: .1, legato: .8 });
+        S.mel(MB, 24, 'flute', { v: .6, p: .25, legato: .85 });
+        S.mel(MA, 32, 'reed', { v: 3, p: .1, legato: .8 });
+        S.mel(MA, 32, 'celesta', { v: .55, p: -.25 });
+        ['E5', 'G#5', 'B5', 'D6'].forEach((n, k) => S.add(39 * 6 + 3 + k * .75, 'glock', n, .7, .45, .35)); // a little spooky run back to the top
+        return S.done();
+      },
+    },
+
+    /* 1b. Cosy Spooky, polished: "Music-Box Waltz". A slow spooky lullaby in three: a music-box tune, a flute,
+       ghostly "ooh" voices, a gentle tuba and clarinet, and a grandfather clock ticking once a bar. */
+    spookyA: {
+      bpm: 112, bars: 32, bpb: 3, gain: .23, noBoss: true,
+      build() {
+        const S = builder(this.bpm, this.bars, .5, 111, 3);
+        const PAD = { Dm: ['D4', 'F4', 'A4'], Gm: ['D4', 'G4', 'Bb4'], Gm6: ['E4', 'G4', 'Bb4'], A7: ['C#4', 'E4', 'G4'], Bb: ['D4', 'F4', 'Bb4'], F: ['C4', 'F4', 'A4'], C7: ['C4', 'E4', 'Bb4'] };
+        const BASS = { Dm: ['D2', 'A2'], Gm: ['G2', 'D2'], Gm6: ['G2', 'E2'], A7: ['A2', 'E2'], Bb: ['Bb2', 'F2'], F: ['F2', 'C2'], C7: ['C2', 'G2'] };
+        const DYAD = { Dm: ['F4', 'A4'], Gm: ['G4', 'Bb4'], Gm6: ['E4', 'Bb4'], A7: ['E4', 'G4'], Bb: ['F4', 'Bb4'], F: ['F4', 'A4'], C7: ['E4', 'Bb4'] };
+        const plan = [
+          'Dm', 'Dm', 'Gm', 'Gm', 'A7', 'A7', 'Dm', 'A7',
+          'Dm', 'Dm', 'Gm', 'Bb', 'Gm6', 'A7', 'Dm', 'Dm',
+          'F', 'F', 'C7', 'C7', 'Bb', 'Gm', 'A7', 'A7',
+          'Dm', 'Dm', 'Gm', 'Gm', 'A7', 'A7', 'Dm', 'A7',
+        ];
+        plan.forEach((c, bar) => {
+          const x = bar * 3, sec = Math.floor(bar / 8), same = bar > 0 && plan[bar - 1] === c;
+          S.add(x, 'tuba', BASS[c][same ? 1 : 0], 1.4, .8);
+          S.chord(x + 1, 'reed', DYAD[c], 1.7, sec === 0 ? .2 : .26, .3);
+          if (sec > 0 && !same) { let len = 1; while (bar + len < plan.length && plan[bar + len] === c && len < 2) len++; S.chord(x, 'choir', PAD[c], len * 3 - .2, sec === 2 ? .9 : .75, .4); }
+          if (sec > 0) S.add(x, 'tock', bar % 2 ? -17 : -12, .1, .7, -.4);
+        });
+        const MA = ['A4:4 D5:2', 'F5:4 E5:2', 'D5:4 Bb4:2', 'G4:6', 'C#5:2 E5:2 G5:2', 'F5:4 E5:2', 'D5:6', 'r:2 A4:2 C#5:2'];
+        const MA2 = ['A4:4 D5:2', 'F5:4 A5:2', 'G5:4 F5:2', 'D5:6', 'E5:4 D5:2', 'C#5:4 E5:2', 'D5:6', 'r:4 C5:2'];
+        const MB = ['A5:4 G5:2', 'F5:4 C5:2', 'E5:4 D5:2', 'C5:4 Bb4:2', 'D5:4 F5:2', 'Bb5:4 A5:2', 'G5:2 F5:2 E5:2', 'C#5:4 E5:2'];
+        const MA3 = [...MA.slice(0, 7), 'r:2 E5:2 C#5:2'];
+        S.mel(MA, 0, 'celesta', { p: -.1 });
+        S.mel(MA2, 8, 'flute', { v: .9, p: .15, legato: .97 });
+        S.mel(MA2, 8, 'celesta', { oct: 1, v: .4, p: -.2 });
+        S.mel(MB, 16, 'flute', { p: .15, legato: .97 });
+        S.mel(MB, 16, 'celesta', { oct: 1, minDur: 4, v: .35, p: -.25 });
+        ['E5', 'G5', 'Bb5', 'C#6'].forEach((n, k) => S.add(23 * 3 + 1 + k * .5, 'glock', n, .5, .4, .35));
+        S.mel(MA3, 24, 'celesta', { p: -.1 });
+        S.mel(MA3, 24, 'glock', { minDur: 4, v: .35, p: .3 });
+        return S.done();
+      },
+    },
+
+    /* 2. Calm thinking: F major jazz chords, lazy lo-fi beat, soft marimba. */
+    puzzle: {
+      bpm: 74, bars: 16, gain: .34,
+      build(boss) {
+        const S = builder(this.bpm * (boss ? 1.06 : 1), this.bars, .57, 202);
+        const P = [
+          [['F2', ['A3', 'C4', 'E4', 'G4']]],
+          [['E2', ['G3', 'B3', 'D4', 'E4']], ['A2', ['G3', 'C#4', 'F#4']]],
+          [['D2', ['F3', 'A3', 'C4', 'E4']]],
+          [['G2', ['F3', 'Bb3', 'D4']], ['C2', ['E3', 'Bb3', 'D4']]],
+          [['Bb1', ['A3', 'D4', 'F4']]],
+          [['Bb1', ['G3', 'Db4', 'F4']]],
+          [['A2', ['G3', 'C4', 'E4']], ['D2', ['F#3', 'C4', 'E4']]],
+          [['G2', ['F3', 'Bb3', 'D4']], ['C2', ['Bb3', 'D4', 'F4']]],
+        ];
+        for (let bar = 0; bar < 16; bar++) {
+          const ch = P[bar % 8], x = bar * 4;
+          S.roots[bar] = midi(ch[0][0]);
+          if (ch.length === 1) {
+            const [root, v] = ch[0];
+            S.chord(x, 'epiano', v, 2.4, .5, .25, .03);
+            S.chord(x + 2.5, 'epiano', v, 1.3, .32, .25, .02);
+            S.add(x, 'bass', root, 1.7, .9);
+            S.add(x + 2.5, 'bass', midi(root) + 7, 1, .6);
+          } else {
+            S.chord(x, 'epiano', ch[0][1], 1.9, .5, .25, .03);
+            S.chord(x + 2, 'epiano', ch[1][1], 1.8, .45, .25, .03);
+            S.add(x, 'bass', ch[0][0], 1.7, .9);
+            S.add(x + 2, 'bass', ch[1][0], 1.7, .8);
+          }
+          if (bar < 8) { // first time round: a soft marimba pattern from the chord
+            const tones = ch[0][1].map(n => midi(n) + 12), last = ch[ch.length - 1][1].map(n => midi(n) + 12);
+            S.add(x + 1.5, 'marimba', tones[0], .5, .5, -.3);
+            S.add(x + 2, 'marimba', tones[1], .5, .42, .3);
+            S.add(x + 3, 'marimba', last[2] || last[1], .5, .45, -.2);
+            S.add(x + 3.5, 'marimba', last[last.length - 1], .5, .38, .25);
+          }
+          S.add(x, 'kick', 0, .5, .75); S.add(x + 2.5, 'kick', 0, .5, .5);
+          S.add(x + 1, 'snare', 0, .3, .4, -.15); S.add(x + 3, 'snare', 0, .3, .4, -.15);
+          for (let k = 0; k < 8; k++) S.add(x + k * .5, 'hat', 0, .1, k % 2 ? .45 : .7, .3);
+        }
+        S.mel([
+          'C5:2 A4:1 G4:1 A4:4', 'r:1 B4:1 D5:1 E5:1 C#5:2 A4:2', 'r:1 F4:1 A4:1 C5:1 E5:4', 'D5:2 Bb4:1 A4:1 G4:2 E4:2',
+          'F4:2 A4:1 D5:1 C5:4', 'Db5:2 C5:1 Bb4:1 G4:4', 'r:1 E4:1 G4:1 A4:1 C5:2 A4:2', 'Bb4:2 A4:1 G4:1 F4:4',
+        ], 8, 'marimba', { oct: 1, v: .85, p: .05 });
+        if (boss) bossLayer(S);
+        const song = S.done(); song.crackle = true; return song;
+      },
+    },
+
+    /* 3. Mad-scientist lab: E minor, tiptoe tuba and clarinet, bubbling beakers, a wobbly theremin and a little chiptune robot. */
+    lab: {
+      bpm: 108, bars: 24, gain: .27,
+      build(boss) {
+        const S = builder(this.bpm * (boss ? 1.06 : 1), this.bars, .5, 303);
+        const T = { Em: ['G3', 'B3', 'E4'], C: ['G3', 'C4', 'E4'], B7: ['F#3', 'A3', 'D#4'], Am: ['A3', 'C4', 'E4'], G: ['G3', 'B3', 'D4'], D: ['F#3', 'A3', 'D4'] };
+        const bassA = ['E2 B2 E2 G2', 'E2 B2 G2 Bb2', 'C2 G2 C3 G2', 'B1 D#2 F#2 A2', 'E2 B2 E2 G2', 'E2 B2 G2 Bb2', 'A1 E2 C2 G2', 'B1 C2 C#2 D#2'];
+        const bassB = ['G2 B2 D3 B2', 'D2 F#2 A2 F#2', 'E2 G2 B2 G2', 'B1 D#2 F#2 A2', 'C2 E2 G2 E2', 'G2 B2 D3 B2', 'A1 C2 E2 C2', 'B1 C2 C#2 D#2'];
+        const chA = ['Em', 'Em', 'C', 'B7', 'Em', 'Em', 'Am C', 'B7'], chB = ['G', 'D', 'Em', 'B7', 'C', 'G', 'Am', 'B7'];
+        const BUB = ['E5', 'G5', 'A5', 'B5', 'D6', 'E6', 'G6'].map(midi);
+        for (let bar = 0; bar < 24; bar++) {
+          const inB = bar >= 8 && bar < 16, x = bar * 4, bl = (inB ? bassB : bassA)[bar % 8].split(' '), chs = (inB ? chB : chA)[bar % 8].split(' ');
+          S.roots[bar] = midi(bl[0]);
+          bl.forEach((n, k) => S.add(x + k, 'tuba', n, .45, k === 0 ? .95 : .78));
+          [.5, 1.5, 2.5, 3.5].forEach((b, k) => { const t = T[chs[chs.length > 1 && b > 2 ? 1 : 0]]; S.chord(x + b, 'reed', k % 2 ? t.slice(1) : t.slice(0, 2), .3, .3, .35); });
+          S.add(x, 'kick', 0, .5, .6); S.add(x + 2, 'kick', 0, .5, .5);
+          S.add(x + 1, 'tock', -3, .1, .4, -.3); S.add(x + 3, 'tock', -8, .1, .4, -.3);
+          for (let k = 0; k < 4; k++) S.add(x + k + .5, 'hat', 0, .1, .5, .3);
+          const nb = inB ? 5 : 3;
+          for (let k = 0; k < nb; k++) S.add(x + Math.floor(S.r() * 16) / 4, 'bubble', BUB[Math.floor(S.r() * BUB.length)], .1, .5 + S.r() * .5, S.r() * 1.2 - .6);
+        }
+        const MEL = [
+          'B4:4 G4:2 E4:2', 'F#4:2 G4:2 A4:2 Bb4:2', 'B4:2 C5:2 E5:4', 'D#5:2 C5:2 B4:4',
+          'B4:4 G4:2 E4:2', 'F#4:2 G4:2 E5:2 D5:2', 'C5:2 B4:1 A4:1 G4:2 E4:2', 'F#4:2 A4:2 D#4:2 B3:2',
+        ];
+        S.mel(MEL, 0, 'theremin', { legato: 1, p: .1 });
+        S.mel([
+          'G4:1 B4:1 D5:1 r:1 D5:1 E5:1 D5:1 B4:1', 'A4:1 F#4:1 D4:1 r:1 A4:2 r:2', 'E5:1 D5:1 B4:1 G4:1 E4:2 r:2', 'F#4:1 A4:1 B4:1 D#5:1 F#5:2 r:2',
+          'E5:1 G5:1 E5:1 C5:1 r:1 G4:1 C5:2', 'B4:1 D5:1 B4:1 G4:1 D4:2 r:2', 'C5:1 E5:1 A5:1 E5:1 C5:1 A4:1 E4:2', 'B4:1 C#5:1 D#5:1 F5:1 G5:1 A5:1 B5:2',
+        ], 8, 'chip', { legato: .55, p: -.2 });
+        S.mel(MEL, 16, 'theremin', { legato: 1, p: .1 });
+        S.mel(MEL, 16, 'chip', { oct: 1, legato: .3, v: .45, delay: .5, p: -.3 }); // the little robot copies the doctor, a beat behind
+        if (boss) bossLayer(S);
+        return S.done();
+      },
+    },
+  };
+
+  /* =================== PLAYER =================== */
+  function create(ctx, dest) {
+    const sr = ctx.sampleRate, cache = {};
+    const input = ctx.createGain();
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -20; comp.knee.value = 12; comp.ratio.value = 3; comp.attack.value = .01; comp.release.value = .25;
+    const vol = ctx.createGain(); vol.gain.value = .6;
+    const duckG = ctx.createGain();
+    input.connect(comp); comp.connect(vol); vol.connect(duckG); duckG.connect(dest);
+    // a soft room
+    const conv = ctx.createConvolver(), revOut = ctx.createGain(); revOut.gain.value = .5;
+    {
+      const len = Math.floor(sr * 2.4), ir = ctx.createBuffer(2, len, sr), pre = Math.floor(sr * .015);
+      for (let ch = 0; ch < 2; ch++) {
+        const d = ir.getChannelData(ch), r = rng(41 + ch); let lp = 0;
+        for (let i = pre; i < len; i++) { const t = (i - pre) / sr, a = .08 + .7 * Math.exp(-t / .5); lp += a * ((r() * 2 - 1) - lp); d[i] = lp * Math.exp(-t / .38); }
+      }
+      conv.buffer = ir;
+    }
+    conv.connect(revOut); revOut.connect(input);
+    const pulse = (() => { const N = 14, re = new Float32Array(N + 1), im = new Float32Array(N + 1); for (let n = 1; n <= N; n++) re[n] = 2 / (n * Math.PI) * Math.sin(n * Math.PI * .25); return ctx.createPeriodicWave(re, im); })();
+    const ther = ctx.createPeriodicWave(new Float32Array([0, 0, 0, 0]), new Float32Array([0, 1, .18, .05]));
+    const waveReed = ctx.createPeriodicWave(new Float32Array(10), new Float32Array([0, 1, .05, .36, .04, .16, .02, .07, .01, .03]));
+    const waveTuba = ctx.createPeriodicWave(new Float32Array(7), new Float32Array([0, 1, .55, .28, .13, .06, .03]));
+    const waveFlute = ctx.createPeriodicWave(new Float32Array(5), new Float32Array([0, 1, .22, .06, .02]));
+    const songCache = {};
+    let S = null; // the playing session
+
+    function sample(name, m) {
+      const I = INST[name], key = I.drum ? I.drum : name + m;
+      if (!cache[key]) {
+        const g = I.drum ? { data: DRUM[I.drum](sr), rate: 1 } : GEN[I.gen](hz(m), sr);
+        const buf = ctx.createBuffer(1, g.data.length, sr); buf.getChannelData(0).set(g.data);
+        cache[key] = { buf, rate: g.rate };
+      }
+      return cache[key];
+    }
+    function voiceOut(sess, I, p, t) {
+      const g = ctx.createGain(); let tail = g;
+      if (p && ctx.createStereoPanner) { const pn = ctx.createStereoPanner(); pn.pan.value = p; g.connect(pn); tail = pn; }
+      tail.connect(I.trem ? sess.trem : sess.bus);
+      if (I.rev) { const s = ctx.createGain(); s.gain.value = I.rev; tail.connect(s); s.connect(sess.rev); }
+      return g;
+    }
+    function track(sess, node, stopAt) { sess.active.add(node); node.onended = () => sess.active.delete(node); node.stop(stopAt); }
+    function playEvent(sess, e, t) {
+      const I = INST[e.i], vol = I.gain * e.v;
+      if (I.gen || I.drum) {
+        const s = sample(e.i, e.m), src = ctx.createBufferSource(), g = voiceOut(sess, I, e.p, t);
+        src.buffer = s.buf; src.playbackRate.value = I.drum ? Math.pow(2, e.m / 12) : s.rate;
+        src.connect(g);
+        let end = t + s.buf.duration / src.playbackRate.value;
+        g.gain.setValueAtTime(vol, t);
+        if (I.rel && t + e.d + I.rel < end) { g.gain.setValueAtTime(vol, t + e.d); g.gain.linearRampToValueAtTime(0, t + e.d + I.rel); end = t + e.d + I.rel + .02; }
+        src.start(t); track(sess, src, end);
+        return;
+      }
+      const f = hz(e.m), g = voiceOut(sess, I, e.p, t), o = ctx.createOscillator();
+      o.connect(g);
+      if (I.live === 'theremin') {
+        o.setPeriodicWave(ther);
+        const prev = sess.lastTher;
+        if (prev && t - prev.end < .06) { o.frequency.setValueAtTime(prev.f, t); o.frequency.exponentialRampToValueAtTime(f, t + .09); }
+        else o.frequency.setValueAtTime(f, t);
+        sess.lastTher = { f, end: t + e.d };
+        const lfo = ctx.createOscillator(), lg = ctx.createGain();
+        lfo.frequency.value = 5.6; lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(f * .013, t + Math.min(.45, e.d));
+        lfo.connect(lg); lg.connect(o.frequency);
+        g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .06);
+        g.gain.setValueAtTime(vol, t + e.d); g.gain.linearRampToValueAtTime(0, t + e.d + .14);
+        lfo.start(t); track(sess, lfo, t + e.d + .16);
+        o.start(t); track(sess, o, t + e.d + .16);
+      } else if (I.live === 'chip') {
+        o.setPeriodicWave(pulse); o.frequency.value = f;
+        g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .004);
+        g.gain.setTargetAtTime(vol * .45, t + .004, .05); g.gain.setTargetAtTime(0, t + e.d, .02);
+        o.start(t); track(sess, o, t + e.d + .15);
+      } else if (I.live === 'bubble') {
+        o.type = 'sine'; o.frequency.setValueAtTime(f * .7, t); o.frequency.exponentialRampToValueAtTime(f * 1.4, t + .08);
+        g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .004); g.gain.setTargetAtTime(0, t + .012, .03);
+        o.start(t); track(sess, o, t + .22);
+      } else if (I.live === 'reed' || I.live === 'tuba') {
+        const reed = I.live === 'reed', lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass'; lp.Q.value = .5; lp.frequency.value = reed ? Math.min(4200, f * 6) : Math.min(1100, f * 4.5);
+        o.disconnect(); o.connect(lp); lp.connect(g);
+        o.setPeriodicWave(reed ? waveReed : waveTuba);
+        if (reed) o.frequency.setValueAtTime(f, t);
+        else { o.frequency.setValueAtTime(f * .97, t); o.frequency.exponentialRampToValueAtTime(f, t + .05); } // a little brassy scoop up
+        const atk = reed ? .025 : .035, rel = reed ? .07 : .09, end = t + e.d + rel;
+        g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + atk);
+        g.gain.setTargetAtTime(vol * .8, t + atk, .15);
+        g.gain.setValueAtTime(vol * .8 + (vol * .2) * Math.exp(-Math.max(0, e.d - atk) / .15), t + e.d);
+        g.gain.linearRampToValueAtTime(0, end);
+        if (e.d > .35) { // longer notes get a gentle wobble, like a real player
+          const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 5; lg.gain.setValueAtTime(0, t); lg.gain.setValueAtTime(0, t + .2); lg.gain.linearRampToValueAtTime(f * .005, t + .5);
+          lfo.connect(lg); lg.connect(o.frequency); lfo.start(t); track(sess, lfo, end + .02);
+        }
+        o.start(t); track(sess, o, end + .02);
+      } else if (I.live === 'flute') {
+        o.setPeriodicWave(waveFlute); o.frequency.setValueAtTime(f, t);
+        const end = t + e.d + .14;
+        g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .07); g.gain.setTargetAtTime(vol * .85, t + .07, .2);
+        g.gain.setValueAtTime(vol * .85 + vol * .15 * Math.exp(-Math.max(0, e.d - .07) / .2), t + e.d); g.gain.linearRampToValueAtTime(0, end);
+        if (e.d > .3) { const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 5.2; lg.gain.setValueAtTime(0, t); lg.gain.setValueAtTime(0, t + .22); lg.gain.linearRampToValueAtTime(f * .006, t + .6); lfo.connect(lg); lg.connect(o.frequency); lfo.start(t); track(sess, lfo, end + .02); }
+        o.start(t); track(sess, o, end + .02);
+      } else if (I.live === 'choir') {
+        const o2 = ctx.createOscillator(), lp = ctx.createBiquadFilter(), lfo = ctx.createOscillator(), lg = ctx.createGain();
+        lp.type = 'lowpass'; lp.frequency.value = 1100; lp.Q.value = 2;
+        o.disconnect(); o.type = o2.type = 'triangle'; o.frequency.value = o2.frequency.value = f; o.detune.value = 9; o2.detune.value = -9;
+        o.connect(lp); o2.connect(lp); lp.connect(g);
+        lfo.frequency.value = 4.6; lg.gain.value = f * .004; lfo.connect(lg); lg.connect(o.frequency); lg.connect(o2.frequency);
+        const end = t + e.d + .9;
+        g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .45);
+        g.gain.setValueAtTime(vol, t + e.d); g.gain.linearRampToValueAtTime(0, end);
+        [o, o2, lfo].forEach(n => { n.start(t); track(sess, n, end + .02); });
+      } else if (I.live === 'drone') {
+        const o2 = ctx.createOscillator(), lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass'; lp.frequency.value = 330; lp.Q.value = .8;
+        o.disconnect(); o.type = o2.type = 'sawtooth'; o.frequency.value = f; o2.frequency.value = f; o.detune.value = 7; o2.detune.value = -7;
+        o.connect(lp); o2.connect(lp); lp.connect(g);
+        g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 1.2);
+        g.gain.setValueAtTime(vol, t + e.d); g.gain.linearRampToValueAtTime(0, t + e.d + 1.2);
+        o.start(t); o2.start(t); track(sess, o, t + e.d + 1.3); track(sess, o2, t + e.d + 1.3);
+      }
+    }
+    function pump(sess, until) {
+      const ev = sess.song.events;
+      while (true) {
+        const e = ev[sess.idx], at = sess.start + sess.loop * sess.song.length + e.t;
+        if (at > until) break;
+        if (at >= ctx.currentTime - .03) playEvent(sess, e, Math.max(at, ctx.currentTime));
+        if (++sess.idx >= ev.length) { sess.idx = 0; sess.loop++; }
+      }
+    }
+    function songFor(id, boss) {
+      const key = id + (boss ? ':boss' : '');
+      if (!songCache[key]) songCache[key] = SONGS[id].build(!!boss);
+      return songCache[key];
+    }
+    function warm(song) { for (const e of song.events) { const I = INST[e.i]; if (I.gen || I.drum) sample(e.i, e.m); } }
+    function stop(fade = .4) {
+      if (!S) return;
+      const sess = S, now = ctx.currentTime; S = null;
+      clearInterval(sess.timer);
+      [sess.bus.gain, sess.rev.gain].forEach(p => { p.cancelScheduledValues(now); p.setValueAtTime(p.value, now); p.linearRampToValueAtTime(0, now + fade); });
+      setTimeout(() => { sess.active.forEach(n => { try { n.stop(); } catch (e) { /* already stopped */ } }); sess.bus.disconnect(); }, fade * 1000 + 120);
+    }
+    function play(id, o = {}) {
+      stop(o.fade ?? .3);
+      const song = songFor(id, o.boss);
+      warm(song);
+      const bus = ctx.createGain(), rev = ctx.createGain(), norm = ctx.createGain(), trem = ctx.createGain();
+      norm.gain.value = SONGS[id].gain; bus.connect(norm); norm.connect(input); rev.connect(conv);
+      trem.gain.value = .85; trem.connect(bus);
+      const sess = { id, boss: !!o.boss, song, bus, rev, trem, active: new Set(), idx: 0, loop: 0, start: o.at ?? ctx.currentTime + .08, lastTher: null };
+      const t0 = Math.max(sess.start, ctx.currentTime);
+      bus.gain.setValueAtTime(0, Math.max(0, t0 - .05)); bus.gain.linearRampToValueAtTime(1, t0 + .02);
+      const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 4.2; lg.gain.value = .13; lfo.connect(lg); lg.connect(trem.gain); lfo.start(t0); sess.active.add(lfo);
+      if (song.crackle) { const c = ctx.createBufferSource(), cg = ctx.createGain(); c.buffer = sample('crackleLoop', 0).buf; c.loop = true; cg.gain.value = .012; c.connect(cg); cg.connect(bus); c.start(t0); sess.active.add(c); }
+      S = sess;
+      if (o.manual) return sess; // offline rendering: the caller pumps
+      pump(sess, ctx.currentTime + 1.2);
+      sess.timer = setInterval(() => { if (S === sess) pump(sess, ctx.currentTime + 1.2); }, 150);
+      return sess;
+    }
+    INST.crackleLoop = { drum: 'crackle' };
+    return {
+      songs: SONGS,
+      play, stop,
+      pumpUntil(t) { if (S) pump(S, t); },
+      get playing() { return S ? S.id : null; },
+      get boss() { return S ? S.boss : false; },
+      position() { return S ? (((ctx.currentTime - S.start) % S.song.length) + S.song.length) % S.song.length : 0; },
+      loopLength(id, boss) { return songFor(id, boss).length; },
+      setVolume(v) { vol.gain.setTargetAtTime(v, ctx.currentTime, .05); },
+      // sound effects call this: the music dips for a moment, then comes back
+      duck(depth = .45, hold = .35) {
+        const p = duckG.gain, now = ctx.currentTime;
+        p.cancelScheduledValues(now); p.setValueAtTime(p.value, now);
+        p.setTargetAtTime(depth, now, .03); p.setTargetAtTime(1, now + hold, .3);
+      },
+    };
+  }
+  return { create, SONGS, midi };
+})();
+
+/* =====================================================================
+   PREVIEW PAGE
+   ===================================================================== */
+const TRACKS = [
+  { id: 'spookyFast', title: 'Cosy Spooky · Faster', name: '“Monster Parade”, with more energy', face: '../src/assets/zombie_face.webp', tag: 'New',
+    vibe: 'The polished Cosy Spooky, sped up: a soft kick drum and brushes from the first beat, a bouncier tuba, a tambourine later on, the clarinet and bells taking turns, and ghostly voices at the end.' },
+  { id: 'jig', title: 'Zombie Jig', name: 'a brand-new tune', face: '../src/assets/home_zombie.webp', tag: 'New',
+    vibe: 'A quick, bouncy spooky dance with a galloping one-two-three rhythm: a lively clarinet tune, oom-pa tuba, tambourine and a flute. The baby zombies dancing in the graveyard.' },
+  { id: 'spookyB', hidden: true, title: 'Cosy Spooky · Polished 1', name: '“Monster Parade”', face: '../src/assets/zombie_face.webp', tag: 'New',
+    vibe: 'The same tune, now with more going on: it starts light, the clarinet and bells take turns, a walking tuba and warm flute in the middle, and soft ghostly “ooh” voices at the end. Gentle brushes instead of the ticking.' },
+  { id: 'spookyA', hidden: true, title: 'Cosy Spooky · Polished 2', name: '“Music-Box Waltz”', face: '../src/assets/zombie_face.webp', tag: 'New',
+    vibe: 'A slower, sleepier take: a spooky little waltz with a music-box tune, a soft flute, ghostly “ooh” voices and a grandfather clock ticking. Like a bedtime story in the graveyard.' },
+  { id: 'spooky', title: 'Cosy Spooky · Before', name: '“Graveyard Lullaby”', face: '../src/assets/zombie_face.webp', hidden: true,
+    vibe: 'A puffy tuba oom-pah, a soft clarinet and a twinkly celesta with a gentle swing: a friendly Halloween lullaby that says “cute little zombies”.' },
+  { id: 'puzzle', hidden: true, title: 'Calm Thinking', name: '“Quiet Fences”', face: '../src/assets/robot_face.webp',
+    vibe: 'Mellow piano chords, soft marimba and a lazy lo-fi beat: easy-going background music that stays out of your way while you think.' },
+  { id: 'lab', tag: 'In the game', title: 'Mad-Scientist Lab', name: '“Brainstein’s Bubbling Beakers”', face: '../src/assets/dr_brainstein_face.webp',
+    vibe: 'A sneaky tiptoe tuba and clarinet, bubbling beakers, a wobbly spooky “oo-ee-oo” lead and a beeping robot: playful and a little mischievous.' },
+];
+const PLAY_ICON = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15a1 1 0 0 0 1.5 .86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></svg>';
+const STOP_ICON = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg>';
+let ctx = null, music = null, sfxOut = null;
+const $ = s => document.querySelector(s);
+const fmt = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+
+function audio() {
+  if (!ctx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    ctx = new AC();
+    music = MusicEngine.create(ctx, ctx.destination);
+    music.setVolume(+$('#vol').value);
+    sfxOut = ctx.createGain(); sfxOut.gain.value = .55; sfxOut.connect(ctx.destination);
+    const b = ctx.createBufferSource(); b.buffer = ctx.createBuffer(1, 1, ctx.sampleRate); b.connect(ctx.destination); b.start(); // wakes older iPhones
+  }
+  if (ctx.state !== 'running') ctx.resume();
+  return ctx;
+}
+
+/* the game's own sound effects (copied from src/game.js) so you can hear the mix */
+const Sfx = (() => {
+  function tone(freq, dur, o = {}) {
+    const c = audio(), t = c.currentTime + (o.at || 0), osc = c.createOscillator(), g = c.createGain();
+    osc.type = o.type || 'sine'; osc.frequency.setValueAtTime(freq, t);
+    if (o.slide) osc.frequency.exponentialRampToValueAtTime(Math.max(30, freq * o.slide), t + dur);
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(o.vol || .2, t + (o.attack || .006)); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    osc.connect(g); g.connect(sfxOut); osc.start(t); osc.stop(t + dur + .03);
+  }
+  function noise(dur, o = {}) {
+    const c = audio(), t = c.currentTime + (o.at || 0), len = Math.max(1, Math.floor(c.sampleRate * dur));
+    const buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2);
+    const s = c.createBufferSource(); s.buffer = buf;
+    const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = o.freq || 3000; f.Q.value = o.q || 1;
+    const g = c.createGain(); g.gain.value = o.vol || .1;
+    s.connect(f); f.connect(g); g.connect(sfxOut); s.start(t);
+  }
+  const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21];
+  const duck = (d, h) => music && music.duck(d, h);
+  return {
+    fence(n) { duck(); const f = 392 * Math.pow(2, SCALE[Math.max(0, Math.min(n, SCALE.length - 1))] / 12); tone(f, .17, { type: 'triangle', vol: .2 }); tone(f * 2, .09, { vol: .05 }); noise(.07, { vol: .05, freq: 5200, q: 2 }); },
+    erase() { duck(); tone(330, .12, { type: 'triangle', vol: .13, slide: .6 }); },
+    x() { duck(); tone(210, .07, { vol: .16 }); noise(.03, { vol: .05, freq: 1500 }); },
+    step() { tone(620, .035, { vol: .025 }); },
+    chime() { duck(); tone(1318.5, .4, { vol: .11 }); tone(1975.5, .5, { vol: .07, at: .07 }); },
+    win() {
+      duck(.3, 1.6);
+      [[392, 0], [523.25, .1], [659.25, .2], [783.99, .3]].forEach(([f, t]) => { tone(f, .14, { type: 'triangle', vol: .15, at: t }); tone(f / 2, .14, { type: 'square', vol: .025, at: t }); });
+      [523.25, 659.25, 783.99, 1046.5].forEach(f => { tone(f, 1.1, { type: 'triangle', vol: .11, at: .42 }); tone(f * 1.003, 1.1, { type: 'sawtooth', vol: .012, at: .42 }); });
+      tone(130.8, .9, { type: 'triangle', vol: .16, at: .42 });
+      noise(1.1, { vol: .05, freq: 8000, q: .5, at: .42 });
+      [1568, 2093, 2637].forEach((f, i) => tone(f, .35, { vol: .04, at: .6 + i * .09 }));
+    },
+    star(i) { duck(.4, .6); const f = [783.99, 987.77, 1318.5][i] || 1318.5; tone(f, .45, { type: 'triangle', vol: .15 }); tone(f * 2, .3, { vol: .05, at: .02 }); tone(f * 1.5, .5, { vol: .035, at: .07 }); tone(110, .16, { vol: .18, slide: .5 }); noise(.25, { vol: .035, freq: 9000, q: 1, at: .04 }); },
+  };
+})();
+
+let fenceN = 0, fenceTimer = 0, demoTimers = [];
+function fenceTap() { Sfx.fence(fenceN); fenceN = Math.min(fenceN + 1, 9); clearTimeout(fenceTimer); fenceTimer = setTimeout(() => { fenceN = 0; }, 1500); }
+function pretendLevel() {
+  demoTimers.forEach(clearTimeout); demoTimers = [];
+  const at = (s, fn) => demoTimers.push(setTimeout(fn, s * 1000));
+  [0, 1, 2, 3].forEach(k => at(.6 + k * .75, () => Sfx.fence(k)));
+  at(3.8, () => Sfx.step());
+  at(4.6, () => Sfx.erase());
+  at(5.6, () => Sfx.x());
+  [4, 5, 6].forEach((n, k) => at(6.6 + k * .7, () => Sfx.fence(n)));
+  at(8.6, () => Sfx.chime());
+  at(9.8, () => Sfx.win());
+  [0, 1, 2].forEach(i => at(11.6 + i * .55, () => Sfx.star(i)));
+}
+
+function render() {
+  $('#cards').innerHTML = TRACKS.filter(t => !t.hidden).map(t => `
+    <section class="card" data-id="${t.id}">
+      ${t.tag ? `<span class="pick">${t.tag}</span>` : ''}
+      <div class="head"><img class="face" src="${t.face}" alt="" onerror="this.style.visibility='hidden'">
+        <h2>${t.title}<small>${t.name}</small></h2></div>
+      <p class="vibe">${t.vibe}</p>
+      <button class="play" data-play="${t.id}">${PLAY_ICON}<span>Play</span></button>
+      <div class="prog"><i></i></div>
+      <div class="meta"><span class="pos">0:00</span><span class="len">repeats every ${fmt(MusicEngine.SONGS[t.id].bars * (MusicEngine.SONGS[t.id].bpb || 4) * 60 / MusicEngine.SONGS[t.id].bpm)}</span></div>
+      <div class="sfxrow"><p>Hear it with a game sound:</p>
+        <div class="sfx">
+          <button data-sfx="fence">Fence (tap again)</button>
+          <button data-sfx="erase">Erase</button>
+          <button data-sfx="x">X mark</button>
+          <button data-sfx="win">Win</button>
+          <button data-sfx="demo" class="demo">Pretend level</button>
+        </div></div>
+    </section>`).join('');
+}
+function startTrack(id) { audio(); music.play(id, { boss: $('#boss').checked }); sync(); }
+function stopTrack() { if (music) music.stop(); demoTimers.forEach(clearTimeout); sync(); }
+function sync() {
+  document.querySelectorAll('.card').forEach(c => {
+    const on = !!music && music.playing === c.dataset.id;
+    c.classList.toggle('playing', on);
+    c.querySelector('.play').innerHTML = (on ? STOP_ICON : PLAY_ICON) + `<span>${on ? 'Stop' : 'Play'}</span>`;
+    const L = MusicEngine.SONGS[c.dataset.id], boss = $('#boss').checked, len = L.bars * (L.bpb || 4) * 60 / (L.bpm * (boss && !L.noBoss ? 1.06 : 1));
+    c.querySelector('.len').textContent = 'repeats every ' + fmt(len);
+    if (!on) { c.querySelector('.prog i').style.width = '0'; c.querySelector('.pos').textContent = '0:00'; }
+  });
+}
+render(); sync();
+document.addEventListener('click', e => {
+  const p = e.target.closest('[data-play]'), s = e.target.closest('[data-sfx]');
+  if (p) { const id = p.dataset.play; if (music && music.playing === id) stopTrack(); else startTrack(id); }
+  if (s) {
+    const id = s.closest('.card').dataset.id;
+    if (!music || music.playing !== id) startTrack(id);
+    const k = s.dataset.sfx;
+    if (k === 'fence') fenceTap(); else if (k === 'demo') pretendLevel(); else Sfx[k]();
+  }
+});
+$('#vol').addEventListener('input', e => { if (music) music.setVolume(+e.target.value); });
+$('#boss').addEventListener('change', () => { if (music && music.playing) startTrack(music.playing); else sync(); });
+setInterval(() => {
+  if (!music || !music.playing) return;
+  const c = document.querySelector(`.card[data-id="${music.playing}"]`), pos = music.position(), len = music.loopLength(music.playing, music.boss);
+  c.querySelector('.prog i').style.width = (pos / len * 100).toFixed(1) + '%';
+  c.querySelector('.pos').textContent = fmt(pos);
+}, 200);
+// pause when the page is hidden (phone locked, app switched), carry on when it comes back
+document.addEventListener('visibilitychange', () => {
+  if (!ctx) return;
+  if (document.hidden) ctx.suspend(); else if (music && music.playing) ctx.resume();
+});
+</script>
+</body>
+</html>

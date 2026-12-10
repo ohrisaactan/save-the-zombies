@@ -40,7 +40,8 @@
     <button class="rbtn lg" id="undoBtn" title="Undo (Z)" aria-label="Undo"><i data-ico="undo"></i></button>
     <div id="mode" role="group" aria-label="What a tap does">
       <button id="modeFence" class="sel" title="Tap to build fences" aria-label="Fence"><i data-ico="fence"></i></button>
-      <button id="modeX" title="Tap to mark an X (or press and hold)" aria-label="X mark"><i data-ico="x"></i></button>
+      <button id="modeMaybe" title="Maybe fence: a yellow note for a guess (M)" aria-label="Maybe fence"><i data-ico="maybe"></i></button>
+      <button id="modeX" title="Tap to mark an X (or press and hold)" aria-label="X mark"><i data-ico="nofence"></i></button>
     </div>
     <button class="rbtn lg" id="hintBtn" title="Hint (H)" aria-label="Hint"><i data-ico="bulb"></i><svg class="nudge-hand" viewBox="-25 -46 46 52" aria-hidden="true"><g transform="rotate(180)"><g class="hand-move"></g></g></svg></button>
   </div>
@@ -74,14 +75,12 @@
     <h2 class="cartoon">Paused</h2>
     <div class="subline" id="pauseLvl"></div>
     <button class="pill main" id="resumeBtn">Resume</button>
-    <button class="pill" id="pauseRestart">Restart</button>
+    <button class="pill" id="pauseMaker" hidden>Back to Level Maker</button>
     <button class="pill" id="pauseLevels">Levels</button>
     <button class="pill" id="pauseHow">How to play</button>
+    <!-- sound, music and the other options: the same Settings page as on the home screen (no Restart here: the board has its own button) -->
+    <button class="pill" id="pauseSettings">Settings</button>
     <button class="pill" id="pauseHome">Home</button>
-    <div class="rrow">
-      <label class="rlab"><button class="rbtn" data-toggle="sound" aria-label="Sound"><i data-ico="volume"></i></button>Sound</label>
-      <label class="rlab"><button class="rbtn" data-toggle="music" aria-label="Music"><i data-ico="music"></i></button>Music</label>
-    </div>
   </div>
 </div>
 
@@ -121,11 +120,11 @@
   <button class="rbtn xbtn" data-back aria-label="Close"><i data-ico="x"></i></button>
   <div class="inner">
     <h2 class="cartoon">Settings</h2>
-    <div class="rrow" style="margin:1rem 0">
-      <label class="rlab"><button class="rbtn" data-toggle="sound" aria-label="Sound"><i data-ico="volume"></i></button>Sound</label>
-      <label class="rlab"><button class="rbtn" data-toggle="music" aria-label="Music"><i data-ico="music"></i></button>Music</label>
-    </div>
+    <!-- the round button switches it on or off; the slider sets how loud -->
+    <div class="volrow"><button class="rbtn" data-toggle="sound" aria-label="Sound"><i data-ico="volume"></i></button><label>Sound effects<input type="range" class="vol" data-vol="sfx" min="0" max="100" step="5"></label></div>
+    <div class="volrow"><button class="rbtn" data-toggle="music" aria-label="Music"><i data-ico="music"></i></button><label>Music<input type="range" class="vol" data-vol="music" min="0" max="100" step="5"></label></div>
     <div class="setrow"><span>Show bolt numbers<small>Fences used / fences needed</small></span><button class="switch" role="switch" id="optNums" aria-label="Show bolt numbers"></button></div>
+    <div class="setrow"><span>Share play data<small>Anonymous level results (time, moves, hints) help make the puzzles better. No names or personal details.</small></span><button class="switch" role="switch" id="optShare" aria-label="Share play data"></button></div>
     <div class="setrow dev-only"><span>Unlock all levels<small>For playtesting</small></span><button class="switch" role="switch" id="optUnlock" aria-label="Unlock all levels"></button></div>
     <div class="setrow dev-only"><span>Developer mode</span><button class="switch" role="switch" id="optDev" aria-label="Developer mode"></button></div>
     <div class="setrow"><span>Saved progress<small>Finished levels, stars and hint lessons</small></span><button class="pill small" id="resetProgress">Reset</button></div>
