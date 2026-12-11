@@ -67,7 +67,7 @@ const WORDS = {
   "Brain Teaser": { say: "My gears will turn your head! Mwahaha!",
     tips: ["Tap the gear to turn its iron. Turn it until the iron joins your fence.","Turning the gear is a move too: the walkers take a step.","Iron that turns onto your fence knocks it off."], focus: ["spin"] },
   "Busy Lab": { say: "Welcome to my busy lab! Mwahaha!",
-    tips: ["Solve the fence from the bolts first, then time the walkers.","A gear’s iron uses no bolts."], focus: [] },
+    tips: ["Iron fences use no bolts, so they can touch a crossed-out bolt.","Solve the fence from the bolts first, then time the walkers."], focus: [] },
   "Patrol Panic": { say: "Panic! My patrol bot is on the loose! Mwahaha!",
     tips: ["Close the last gap when the baby is in and the robot is out.","Need more time? Add a spare fence, then take it off: everyone walks two more steps."], focus: [] },
   "Robot Parade": { say: "Robots, march! Find that zombie! Mwahaha!",
