@@ -2560,6 +2560,8 @@ const Rec = (() => {
   if (!player) { player = Array.from({ length: 10 }, () => 'abcdefghijkmnpqrstuvwxyz23456789'[Math.floor(Math.random() * 32)]).join(''); store.set('player', player); }
   const tag = (new URLSearchParams(location.search).get('t') || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 20);
   if (tag) store.set('tester', tag);
+  // plays on itch.io (its games run from an itch.zone address) are marked in the tester column, unless a nickname is set
+  const tester = () => store.get('tester', '') || (/(^|\.)itch\.(zone|io)$/.test(location.hostname) ? 'itch.io' : '');
   const device = () => {
     const touch = navigator.maxTouchPoints > 0 || 'ontouchstart' in window, short = Math.min(screen.width, screen.height);
     const ua = navigator.userAgent, os = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && touch) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac/.test(ua) ? 'Mac' : 'other';
@@ -2594,7 +2596,7 @@ const Rec = (() => {
   function send(rec) {
     if (!remote()) return;
     post({
-      kind: 'try', id: rec.id, player, tester: store.get('tester', ''), day: day(), ...device(),
+      kind: 'try', id: rec.id, player, tester: tester(), day: day(), ...device(),
       sound: Sfx.enabled ? 'on' : 'off', music: musicOn ? 'on' : 'off',
       level: rec.level, n: rec.n, name: rec.name || '', try: rec.try, result: rec.result, moves: rec.moves, hints: rec.hints,
       stars: rec.stars == null ? '' : rec.stars, ...sums(rec), events: JSON.stringify(rec.ev.slice(0, 3000)),
@@ -2604,7 +2606,7 @@ const Rec = (() => {
   window.addEventListener('error', e => {
     if (!remote() || errors >= 5) return;
     errors++;
-    post({ kind: 'error', id: session + '-err' + errors, player, tester: store.get('tester', ''), day: day(), ...device(),
+    post({ kind: 'error', id: session + '-err' + errors, player, tester: tester(), day: day(), ...device(),
       level: G.level ? G.level.id : '', n: G.level ? G.idx + 1 : '', result: String(e.message || 'error').slice(0, 200),
       where: ((e.filename || '').split('/').pop() + ':' + (e.lineno || '') + ':' + (e.colno || '')).slice(0, 100) });
   });

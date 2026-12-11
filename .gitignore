@@ -13,3 +13,6 @@ browser-test-shots/
 
 # play-test recordings from the game (tools/serve.js), kept on this computer only
 playtests/
+
+# itch.io upload files made by tools/itchpack.js and tools/itchshots.js
+itch/

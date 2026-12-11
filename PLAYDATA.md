@@ -12,7 +12,7 @@ Each try at a level sends one row when it ends, or when the player's phone hides
 - the kind of **device** (phone, tablet or computer, and iOS, Android, Windows or Mac)
 - whether **sound** and **music** are switched on
 - a **random player code** made in that browser (like `n59bn4jpny`), so you can tell when the same player comes back
-- a **tester nickname**, only if they opened a tester link (see below)
+- a **tester nickname**, only if they opened a tester link (see below); players on itch.io get the tester name **itch.io** instead
 - the list of taps, so a try can be replayed in detail later
 
 Game **errors** (bugs) are sent too, up to five per visit.
@@ -53,7 +53,7 @@ Open `Play_Results.html` (from this folder, or on the live site at `…/save-the
 - **Levels table:** how many players reached each level, what share finished it, how many stopped there for good, the typical time, moves and longest think, how many needed a hint, wrong fences and stars. Levels where fewer than 70% finished or more than 40% needed a hint get a **⚠ look at this** label. Hover over a row to see the most common wrong fence.
 - **Devices and switches**, and the latest **game errors**.
 
-Use **Players** to look at one tester or only the anonymous public, and **From** to ignore older data after you change a level.
+Use **Players** to look at one tester, only itch.io players, or only the anonymous public on the GitHub link, and **From** to ignore older data after you change a level.
 
 You can also open the Google Sheet itself to see every row.
 

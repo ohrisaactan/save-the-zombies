@@ -112,7 +112,7 @@ async function load() {
     rows = [...byId.values()];
     const testers = [...new Set(rows.map(x => x.tester).filter(Boolean))].sort();
     const sel = $('#tester'), was = sel.value;
-    sel.innerHTML = '<option value="*">Everyone</option><option value="">No tester name</option>' + testers.map(t => '<option></option>').join('');
+    sel.innerHTML = '<option value="*">Everyone</option><option value="">No tester name (GitHub link)</option>' + testers.map(t => '<option></option>').join('');
     testers.forEach((t, i) => { sel.options[i + 2].value = t; sel.options[i + 2].textContent = t; });
     sel.value = [...sel.options].some(o => o.value === was) ? was : '*';
     $('#status').textContent = 'Loaded ' + rows.length + ' rows at ' + new Date().toLocaleTimeString() + '.';
