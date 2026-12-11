@@ -69,6 +69,7 @@ button:focus-visible,input:focus-visible{outline:.3rem solid #fff;outline-offset
 /* the board area sits low enough to leave room for the tip card under the top buttons, and clear of Dr. Brainstein's speech bubble */
 #stage{position:absolute;left:.8rem;right:.8rem;top:calc(15.5rem + env(safe-area-inset-top));bottom:calc(21rem + env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:center}
 #stage{touch-action:none}
+#app,#app *{touch-action:none} /* the play screen: the browser never pans or zooms the page, so two fingers anywhere pinch the board */
 /* zoomed in, the board fills the whole column from top to bottom, under the buttons, tips and Dr. Brainstein
    (game.js sets its place and size); on a wide screen it fades out softly at the column's sides */
 #stage.zoomed{z-index:-1}
@@ -410,8 +411,8 @@ button:focus-visible,input:focus-visible{outline:.3rem solid #fff;outline-offset
 .rbtn.corner{position:absolute;left:1.8rem;top:calc(2rem + env(safe-area-inset-top));z-index:2}
 .big-ico{width:6.4rem;height:6.4rem;border-radius:50%;background:#fff;color:var(--icon);display:grid;place-items:center;border:.3rem solid var(--plum)}
 .big-ico svg{width:62%;height:62%}
-#resetOv .rrow{gap:1.2rem}
-#resetOv .pill{min-width:12rem}
+#resetOv .rrow,#hintOv .rrow{gap:1.2rem}
+#resetOv .pill,#hintOv .pill{min-width:12rem}
 #resetOv .did,#resetOv.done .ask{display:none}
 #resetOv.done .did{display:block}
 /* lesson animations */
@@ -726,6 +727,15 @@ body:not(.dev) .dev-only{display:none}
     <div class="how-text ask">Start over from level 1? Your finished levels and stars will be cleared.</div>
     <div class="how-text did">All clear. Back to level 1!</div>
     <div class="rrow ask"><button class="pill" data-back>Keep</button><button class="pill main" id="resetYes">Start over</button></div>
+  </div>
+</div>
+
+<!-- hint warning: asks before the hint that would lose the hint star (askHint in game.js) -->
+<div class="overlay popup" id="hintOv">
+  <div class="card">
+    <div class="big-ico"><i data-ico="bulb"></i></div>
+    <div class="how-text" id="hintAskText">A hint loses the hint star. Use one anyway?</div>
+    <div class="rrow"><button class="pill" data-back>No thanks</button><button class="pill main" id="hintYes">Use a hint</button></div>
   </div>
 </div>
 
@@ -1594,7 +1604,7 @@ ART.doctor = ART.homeDoctor;
   const levels = [
     { // 1
       id: 'S01', name: "Fence Them In", difficulty: 'Chapter 1', tutorial: true,
-      seen: 'played', taunt: "Robot! Catch that baby zombie! Mwahaha!",
+      seen: 'played', taunt: "Robot! Catch that baby zombie! Mwahaha!", time: 15, starHints: 1, starMoves: 8,
       tips: [], focus: ["robot"],
       cells: custom([[-1, 0, 1], [0, 0], [1, 0]]),
       actors: [still('z1', 'zombie', 1), still('r1', 'robot', 2)],
@@ -1603,7 +1613,7 @@ ART.doctor = ART.homeDoctor;
     },
     { // 2
       id: 'S02', name: "Robot Next Door", difficulty: 'Chapter 1', tutorial: true,
-      seen: 'made', taunt: "My robot lives right next door! Mwahaha!",
+      seen: 'made', taunt: "My robot lives right next door! Mwahaha!", time: 15, starMoves: 12,
       tips: ["Robots must stay outside the fence. Put a fence between the baby and the robot."], focus: ["robot"],
       cells: custom([[3, -5], [2, -4], [3, -4], [2, -3, 2]]),
       actors: [still('r1', 'robot', 0), still('z1', 'zombie', 2)],
@@ -1612,7 +1622,7 @@ ART.doctor = ART.homeDoctor;
     },
     { // 3
       id: 'S03', name: "Power Up", difficulty: 'Chapter 1', tutorial: true,
-      seen: 'played', taunt: "I’ll lock you in my lab, little zombie! Mwahaha!",
+      seen: 'played', taunt: "I’ll lock you in my lab, little zombie! Mwahaha!", time: 15, starMoves: 14,
       tips: ["The number of bolts shows how many fences a tile needs. Use them all!"], focus: ["5"],
       cells: custom([[-1, 0, 1], [0, 0], [1, 0, 5], [0, 1]]),
       actors: [still('z1', 'zombie', 1), still('r1', 'robot', 3)],
@@ -1621,7 +1631,7 @@ ART.doctor = ART.homeDoctor;
     },
     { // 4
       id: 'S04', name: "Double Bolt", difficulty: 'Chapter 1',
-      seen: 'made', taunt: "Two bolts won’t save you! Mwahaha!",
+      seen: 'made', taunt: "Two bolts won’t save you! Mwahaha!", time: 15, starMoves: 18,
       tips: ["Start with the 5: it needs a fence on every side but one.","Two tiles on the same side of the fence never have a fence between them."], focus: ["5"],
       cells: custom([[-1, -1, 5], [0, -1], [-1, 0, 4], [0, 0], [-1, 1]]),
       actors: [still('r1', 'robot', 1), still('z1', 'zombie', 3)],
@@ -1630,7 +1640,7 @@ ART.doctor = ART.homeDoctor;
     },
     { // 5
       id: 'S05', name: "Side by Side", difficulty: 'Chapter 1',
-      seen: 'made', taunt: "Side by side, you can’t hide! Mwahaha!",
+      seen: 'made', taunt: "Side by side, you can’t hide! Mwahaha!", time: 25, starMoves: 20,
       tips: ["A bolt tile can be outside the fence too. Its fences still count."], focus: ["outside"],
       cells: custom([[-1, -1, 2], [0, -1], [1, -1], [-1, 0], [0, 0], [1, 0, 1], [-1, 1], [0, 1]]),
       actors: [still('z1', 'zombie', 4), still('r1', 'robot', 6)],
@@ -1639,7 +1649,7 @@ ART.doctor = ART.homeDoctor;
     },
     { // 6
       id: 'S06', name: "Zero Zone", difficulty: 'Chapter 1',
-      seen: 'made', taunt: "No power for you here! Mwahaha!",
+      seen: 'made', taunt: "No power for you here! Mwahaha!", time: 15, starMoves: 7,
       tips: ["No fence can touch a crossed-out bolt. Mark its sides with an X."], focus: ["zero"],
       cells: custom([[-1, -1, 0], [0, -1], [1, -1, 1], [-1, 0], [0, 0], [-1, 1]]),
       actors: [still('z1', 'zombie', 4), still('r1', 'robot', 5)],
@@ -1648,7 +1658,7 @@ ART.doctor = ART.homeDoctor;
     },
     { // 7
       id: 'S07', name: "Zero to Five", difficulty: 'Chapter 1',
-      seen: 'made', taunt: "From zero to five, I’ll get you! Mwahaha!",
+      seen: 'made', taunt: "From zero to five, I’ll get you! Mwahaha!", time: 15, starMoves: 16,
       tips: ["A 5 needs fences on five of its six sides.","No fence can touch a crossed-out bolt."], focus: ["5","zero"],
       cells: custom([[1, -2, 0], [0, -1], [1, -1], [-1, 0, 5], [0, 0], [1, 0, 5], [-1, 1], [0, 1]]),
       actors: [still('z1', 'zombie', 4), still('r1', 'robot', 6)],
@@ -1657,7 +1667,7 @@ ART.doctor = ART.homeDoctor;
     },
     { // 8
       id: 'S08', name: "No Power Here", difficulty: 'Chapter 1',
-      seen: 'played', taunt: "Two of them? Grab them both! Mwahaha!",
+      seen: 'played', taunt: "Two of them? Grab them both! Mwahaha!", time: 15, starMoves: 14,
       tips: ["No fence can touch a crossed-out bolt.","One fence goes around both babies."], focus: ["zero"],
       cells: custom([[2, -1], [0, 0], [1, 0], [2, 0], [-1, 1, 0], [0, 1], [1, 1, 2], [2, 1]]),
       actors: [still('z1', 'zombie', 0), still('z2', 'zombie', 2), still('r1', 'robot', 5)],
@@ -1666,7 +1676,7 @@ ART.doctor = ART.homeDoctor;
     },
     { // 9
       id: 'S09', name: "Corner Path", difficulty: 'Chapter 1',
-      seen: 'made', taunt: "Round the corner, robot! Mwahaha!",
+      seen: 'made', taunt: "Round the corner, robot! Mwahaha!", time: 20, starMoves: 18,
       tips: ["Fences never stop or split at a corner."], focus: ["corner"],
       cells: custom([[0, -1], [1, -1], [-2, 0], [-1, 0, 1], [0, 0], [1, 0, 3], [2, 0, 0], [-1, 1], [0, 1]]),
       actors: [still('r1', 'robot', 2), still('z1', 'zombie', 4)],
@@ -1675,7 +1685,7 @@ ART.doctor = ART.homeDoctor;
     },
     { // 10 (boss)
       id: 'S10', name: "Mind the Corners", difficulty: 'Chapter 1',
-      seen: 'made', taunt: "Three robots on guard! You’ll never get past! Mwahaha!",
+      seen: 'made', taunt: "Three robots on guard! You’ll never get past! Mwahaha!", time: 50, starHints: 1, starMoves: 33,
       tips: ["Fences never stop or split at a corner."], focus: ["corner"],
       cells: custom([[0, 0], [1, 0, 0], [2, 0], [3, 0], [0, 1], [1, 1, 3], [2, 1], [-1, 2], [0, 2, 4], [1, 2, 1], [2, 2], [-1, 3], [0, 3], [1, 3], [0, 4]]),
       actors: [still('r1', 'robot', 0), still('r2', 'robot', 3), still('z1', 'zombie', 12), still('r3', 'robot', 14)],
@@ -1684,7 +1694,7 @@ ART.doctor = ART.homeDoctor;
     },
     { // 11
       id: 'S11', name: "First Rescue", difficulty: 'Chapter 2',
-      seen: 'made', taunt: "Two babies, far apart? I’ll grab one for sure! Mwahaha!",
+      seen: 'made', taunt: "Two babies, far apart? I’ll grab one for sure! Mwahaha!", time: 40, starMoves: 28,
       tips: ["Iron fences are already built. Join your fence to them and reach around both babies.","One fence has to reach around both babies."], focus: ["3"],
       cells: custom([[0, 0], [1, 0], [2, 0], [0, 1], [1, 1, 3], [2, 1], [-1, 2], [0, 2], [1, 2], [2, 2]]),
       actors: [still('r1', 'robot', 0), still('z1', 'zombie', 6), still('z2', 'zombie', 8)],
@@ -1694,7 +1704,7 @@ ART.doctor = ART.homeDoctor;
     },
     { // 12
       id: 'S12', name: "In or Out?", difficulty: 'Chapter 2',
-      seen: 'new', taunt: "In or out, I’ll catch you! Mwahaha!",
+      seen: 'new', taunt: "In or out, I’ll catch you! Mwahaha!", time: 15, starMoves: 19,
       tips: ["Work out which tiles must be inside, then fence around them."], focus: ["inside"],
       cells: custom([[-1, 0, 0], [0, 0], [1, 0], [2, 0], [-2, 1], [-1, 1, 2], [0, 1, 4], [1, 1], [-2, 2], [-1, 2], [0, 2], [1, 2]]),
       actors: [still('z1', 'zombie', 2), still('z2', 'zombie', 3), still('r1', 'robot', 11)],
@@ -1704,7 +1714,7 @@ ART.doctor = ART.homeDoctor;
     },
     { // 13
       id: 'S13', name: "High Fives", difficulty: 'Chapter 2',
-      seen: 'new', taunt: "High five, robots! Mwahaha!",
+      seen: 'new', taunt: "High five, robots! Mwahaha!", time: 70, starMoves: 28,
       tips: ["A 5 has only one side without a fence."], focus: ["5"],
       cells: custom([[-1, 0], [0, 0], [1, 0], [2, 0], [-2, 1], [-1, 1, 1], [0, 1], [1, 1, 5], [2, 1], [-2, 2], [-1, 2], [0, 2], [1, 2, 5]]),
       actors: [still('r1', 'robot', 0), still('z1', 'zombie', 2), still('z2', 'zombie', 8), still('r2', 'robot', 9)],
@@ -1714,17 +1724,17 @@ ART.doctor = ART.homeDoctor;
     },
     { // 14
       id: 'S14', name: "Inside Job", difficulty: 'Chapter 2',
-      seen: 'new', taunt: "Zero means zero! Not one spark for you! Mwahaha!",
+      seen: 'new', taunt: "Zero means zero! Not one spark for you! Mwahaha!", time: 40, starMoves: 23,
       tips: ["A crossed-out bolt has no fence on any side. Mark its sides with an X first."], focus: ["zero"],
-      cells: custom([[-2, 0], [-1, 0], [0, 0, 1], [1, 0, 3], [2, 0], [-3, 1], [-2, 1, 0], [-1, 1], [0, 1], [1, 1, 1], [2, 1], [-3, 2], [-2, 2], [-1, 2], [0, 2], [1, 2]]),
-      actors: [still('r1', 'robot', 0), still('z1', 'zombie', 10), still('r2', 'robot', 11), still('z2', 'zombie', 13)],
-      fixed: [[4, 5]],
+      cells: custom([[1, -2], [2, -2], [3, -2], [0, -1], [1, -1, 3], [2, -1, 1], [3, -1], [0, 0, 1], [1, 0], [2, 0], [-1, 1], [0, 1], [1, 1], [2, 1], [-1, 2, 0], [0, 2], [1, 2, 1]]),
+      actors: [still('z1', 'zombie', 2), still('r1', 'robot', 10), still('z2', 'zombie', 12)],
+      fixed: [[1, 4]],
       rules: null,
-      solution: [4, 8, 9, 10, 13, 14, 15],
+      solution: [1, 2, 5, 6, 8, 9, 12],
     },
     { // 15
       id: 'S15', name: "Zero Power", difficulty: 'Chapter 2', guess: true,
-      seen: 'played', taunt: "You’ve got nowhere to hide this time! Mwahaha!",
+      seen: 'played', taunt: "You’ve got nowhere to hide this time! Mwahaha!", time: 50, starMoves: 29,
       tips: ["Flip the switch at the bottom to X to mark sides where no fence can go, like around a zero.","Stuck? Try one way. If it goes wrong, undo and try the other."], focus: ["zero"],
       cells: custom([[0, -2], [1, -2], [2, -2], [-1, -1], [0, -1, 2], [1, -1, 1], [2, -1], [-2, 0], [-1, 0], [0, 0], [1, 0, 1], [2, 0], [-2, 1], [-1, 1], [0, 1], [1, 1], [-2, 2, 0], [-1, 2], [0, 2]]),
       actors: [still('r1', 'robot', 14), still('z1', 'zombie', 18)],
@@ -1734,57 +1744,56 @@ ART.doctor = ART.homeDoctor;
     },
     { // 16
       id: 'S16', name: "First Steps", difficulty: 'Chapter 2', moving: true,
-      seen: 'made', taunt: "A walking one! What an easy catch! Mwahaha!",
+      seen: 'made', taunt: "A walking one! What an easy catch! Mwahaha!", time: 55, starMoves: 25,
       tips: ["The baby takes one step every time you place or remove a fence.","Close the last gap once the baby is inside."], focus: [],
       cells: custom([[0, -1, 4], [-2, 0], [-1, 0], [0, 0], [1, 0], [2, 0], [-1, 1]]),
-      actors: [still('r1', 'robot', 1), walk('zw1', 'zombie', [6, 3], 6, 'pingpong')],
+      actors: [still('r1', 'robot', 1), walk('zw1', 'zombie', [3, 6], 3, 'pingpong')],
       fixed: [[2, 2], [5, 2]],
       rules: null,
       solution: [0, 2, 3, 4, 5],
     },
     { // 17
       id: 'S17', name: "Wait for It", difficulty: 'Chapter 2', moving: true,
-      seen: 'made', taunt: "Wait all you like! My robot is waiting too! Mwahaha!",
+      seen: 'made', taunt: "Wait all you like! My robot is waiting too! Mwahaha!", time: 40, starMoves: 19,
       tips: ["Close the last gap when the baby is inside.","Need more time? Add a spare fence, then take it off: everyone walks two more steps."], focus: [],
-      cells: custom([[-1, 0], [0, 0], [1, 0], [-2, 1, 0], [-1, 1], [0, 1], [-1, 2], [0, 2, 1]]),
-      actors: [still('r1', 'robot', 0), walk('zw1', 'zombie', [5, 4], 5, 'pingpong')],
-      fixed: [[1, 2], [2, 3]],
+      cells: custom([[-1, 0], [0, 0], [1, 0, 4], [-2, 1], [-1, 1], [0, 1], [1, 1], [-2, 2, 0], [-1, 2], [0, 2, 2]]),
+      actors: [still('r1', 'robot', 0), walk('zw1', 'zombie', [4, 5, 6], 4, 'pingpong')],
       rules: null,
-      solution: [5],
+      solution: [2, 5, 6],
     },
     { // 18
       id: 'S18', name: "Round and Round", difficulty: 'Chapter 2', moving: true,
-      seen: 'made', taunt: "Round and round it goes! Mwahaha!",
+      seen: 'made', taunt: "Round and round it goes! Mwahaha!", time: 55, starMoves: 25,
       tips: ["Close the last gap when the baby is inside."], focus: [],
       cells: custom([[0, -2], [1, -2, 2], [-2, -1], [-1, -1], [0, -1], [1, -1], [-2, 0], [-1, 0], [0, 0], [1, 0, 4], [-2, 1, 1], [-1, 1], [0, 1], [-1, 2, 1], [0, 2]]),
-      actors: [still('r1', 'robot', 2), walk('zw1', 'zombie', [8, 4, 7], 8, 'loop')],
+      actors: [still('r1', 'robot', 2), walk('zw1', 'zombie', [8, 5, 4], 8, 'loop')],
       fixed: [[3, 1], [8, 3]],
       rules: null,
       solution: [0, 4, 7, 8, 9, 12],
     },
     { // 19
       id: 'S19', name: "Little Wanderer", difficulty: 'Chapter 2', moving: true,
-      seen: 'played', taunt: "Wander off, little one, right to my robot! Mwahaha!",
+      seen: 'played', taunt: "Wander off, little one, right to my robot! Mwahaha!", time: 60, starMoves: 27,
       tips: ["Close the last gap when the baby is inside.","Need more time? Add a spare fence, then take it off: everyone walks two more steps."], focus: [],
       cells: custom([[0, 0], [1, 0], [2, 0], [0, 1, 2], [1, 1], [2, 1], [3, 1], [-1, 2], [0, 2], [1, 2], [-1, 3, 0], [0, 3], [1, 3, 1], [2, 3], [-2, 4], [-1, 4], [0, 4]]),
-      actors: [still('r1', 'robot', 0), still('z1', 'zombie', 6), still('r2', 'robot', 15), walk('zw1', 'zombie', [8, 9], 8, 'pingpong')],
+      actors: [still('r1', 'robot', 0), still('z1', 'zombie', 6), still('r2', 'robot', 15), walk('zw1', 'zombie', [8, 9, 11], 8, 'pingpong')],
       fixed: [[2, 1]],
       rules: null,
       solution: [1, 2, 4, 5, 6, 9],
     },
     { // 20 (boss)
       id: 'S20', name: "Power Grid", difficulty: 'Chapter 2', moving: true, guess: true,
-      seen: 'played', taunt: "My power grid is switched on! Mwahaha!",
+      seen: 'played', taunt: "My power grid is switched on! Mwahaha!", time: 80, starHints: 1, starMoves: 35,
       tips: ["Start from the 5 and the zeros, then follow the fence around.","Leave the gap on the baby’s path until it walks inside.","Stuck? Try one way. If it goes wrong, undo and try the other."], focus: ["5","zero"],
       cells: custom([[0, 0], [1, 0], [2, 0], [3, 0], [0, 1], [1, 1], [2, 1, 3], [-1, 2], [0, 2, 1], [1, 2, 0], [2, 2], [-1, 3], [0, 3], [1, 3], [-2, 4], [-1, 4, 2], [0, 4], [1, 4], [-2, 5], [-1, 5, 1], [0, 5, 5], [-3, 6], [-2, 6, 0], [-1, 6], [0, 6]]),
-      actors: [still('r1', 'robot', 1), still('r2', 'robot', 21), walk('zw1', 'zombie', [12, 13, 10], 12, 'pingpong')],
+      actors: [still('r1', 'robot', 1), still('r2', 'robot', 21), walk('zw1', 'zombie', [12, 13, 16], 12, 'loop'), walk('zw2', 'zombie', [4, 5], 4, 'pingpong')],
       fixed: [[7, 3]],
       rules: null,
       solution: [5, 6, 7, 8, 9, 10, 11, 12, 13, 17, 20],
     },
     { // 21
       id: 'S21', name: "Robot on Patrol", difficulty: 'Chapter 3', moving: true,
-      seen: 'new', taunt: "My patrol bot never sleeps! Mwahaha!",
+      seen: 'new', taunt: "My patrol bot never sleeps! Mwahaha!", time: 30, starMoves: 14,
       tips: ["Patrol robots walk too. Close the last gap when the robot is outside."], focus: [],
       cells: custom([[0, -1], [1, -1], [2, -1], [0, 0, 2], [1, 0], [0, 1], [1, 1], [0, 2, 0]]),
       actors: [still('z1', 'zombie', 1), walk('rw1', 'robot', [6, 4], 6, 'pingpong')],
@@ -1794,7 +1803,7 @@ ART.doctor = ART.homeDoctor;
     },
     { // 22
       id: 'S22', name: "Nap Time", difficulty: 'Chapter 3', moving: true,
-      seen: 'new', taunt: "Nap time is over! Mwahaha!",
+      seen: 'new', taunt: "Nap time is over! Mwahaha!", time: 35, starMoves: 16,
       tips: ["Get the baby in first, then shut the robot out."], focus: [],
       cells: custom([[0, -2], [1, -2], [2, -2, 2], [0, -1], [1, -1], [2, -1], [-1, 0], [0, 0], [1, 0], [2, 0, 0], [-1, 1, 0], [0, 1]]),
       actors: [still('z1', 'zombie', 0), walk('zw1', 'zombie', [7, 4], 7, 'pingpong'), walk('rw2', 'robot', [8, 11], 8, 'pingpong')],
@@ -1804,37 +1813,37 @@ ART.doctor = ART.homeDoctor;
     },
     { // 23
       id: 'S23', name: "Back and Forth", difficulty: 'Chapter 3', moving: true,
-      seen: 'new', taunt: "Back and forth, back and forth! Mwahaha!",
+      seen: 'new', taunt: "Back and forth, back and forth! Mwahaha!", time: 45, starMoves: 21,
       tips: ["Close the last gap when the robot is outside.","Need more time? Add a spare fence, then take it off: everyone walks two more steps."], focus: [],
       cells: custom([[-1, 0], [0, 0], [1, 0, 4], [-2, 1], [-1, 1], [0, 1], [1, 1], [-2, 2], [-1, 2, 0], [0, 2]]),
-      actors: [still('z1', 'zombie', 1), still('r1', 'robot', 7), walk('rw1', 'robot', [6, 5], 5, 'pingpong')],
+      actors: [still('r1', 'robot', 7), walk('rw1', 'robot', [6, 5], 5, 'pingpong'), walk('zw2', 'zombie', [1, 4], 1, 'pingpong')],
       fixed: [[0, 3]],
       rules: null,
       solution: [0, 1, 2, 6],
     },
     { // 24
-      id: 'S24', name: "Think Twice", difficulty: 'Chapter 3', moving: true,
-      seen: 'new', taunt: "Think twice, little zombie! Mwahaha!",
+      id: 'S24', name: "Think Twice", difficulty: 'Chapter 3', moving: true, guess: true,
+      seen: 'new', taunt: "Think twice, little zombie! Mwahaha!", time: 55, starMoves: 23,
       tips: ["Solve the fence from the bolts first.","Close the last gap when the robot is outside."], focus: [],
-      cells: custom([[1, -3], [2, -3], [0, -2, 0], [1, -2], [2, -2], [0, -1], [1, -1, 3], [2, -1, 3], [0, 0], [1, 0]]),
-      actors: [still('r1', 'robot', 1), still('z1', 'zombie', 9), walk('rw1', 'robot', [4, 3], 4, 'pingpong')],
-      fixed: [[8, 4]],
+      cells: custom([[2, -4], [1, -3], [2, -3], [0, -2, 0], [1, -2], [2, -2], [0, -1], [1, -1, 3], [2, -1, 3], [0, 0, 2], [1, 0], [0, 1]]),
+      actors: [still('r1', 'robot', 2), walk('rw1', 'robot', [5, 4], 5, 'pingpong'), walk('zw2', 'zombie', [10, 11], 10, 'pingpong')],
+      fixed: [[9, 4]],
       rules: null,
-      solution: [4, 6, 8, 9],
+      solution: [5, 7, 9, 10, 11],
     },
     { // 25
       id: 'S25', name: "Crowded Street", difficulty: 'Chapter 3', moving: true,
-      seen: 'new', taunt: "The street is full of my robots! Mwahaha!",
+      seen: 'new', taunt: "The street is full of my robots! Mwahaha!", time: 70, starMoves: 30,
       tips: ["Leave the gaps on the walkers’ paths until last. Close each when its walker is on the right side."], focus: [],
-      cells: custom([[-2, 0, 0], [-1, 0], [0, 0], [1, 0], [2, 0, 2], [-3, 1], [-2, 1], [-1, 1], [0, 1, 1], [1, 1], [2, 1], [-3, 2, 0], [-2, 2], [-1, 2, 1], [0, 2], [1, 2], [-4, 3], [-3, 3], [-2, 3], [-1, 3], [0, 3], [1, 3, 0]]),
-      actors: [still('z1', 'zombie', 3), still('r1', 'robot', 20), walk('zw1', 'zombie', [9, 15, 14], 15, 'pingpong'), walk('rw2', 'robot', [12, 7, 6], 7, 'loop'), walk('rw3', 'robot', [17, 16], 16, 'pingpong')],
-      fixed: [[4, 1]],
+      cells: custom([[-2, -2], [-1, -2], [0, -2, 0], [1, -2], [2, -2], [-3, -1], [-2, -1, 0], [-1, -1], [0, -1], [1, -1, 0], [-3, 0], [-2, 0], [-1, 0], [0, 0], [1, 0], [-4, 1], [-3, 1, 4], [-2, 1, 1], [-1, 1, 1], [0, 1], [-4, 2], [-3, 2, 3], [-2, 2], [-1, 2], [0, 2, 2], [-5, 3], [-4, 3], [-3, 3], [-2, 3], [-1, 3], [-5, 4, 0], [-4, 4], [-3, 4, 0], [-2, 4, 1], [-1, 4]]),
+      actors: [still('r1', 'robot', 27), walk('zw1', 'zombie', [23, 28, 22], 28, 'pingpong'), walk('rw2', 'robot', [11, 12, 7], 12, 'loop'), walk('rw3', 'robot', [10, 5], 5, 'pingpong'), walk('zw4', 'zombie', [19, 13], 19, 'pingpong')],
+      fixed: [[24, 2]],
       rules: null,
-      solution: [3, 4, 7, 8, 9, 10, 13, 14, 18, 19],
+      solution: [12, 16, 17, 18, 19, 21, 22, 23, 24, 29],
     },
     { // 26
       id: 'S26', name: "Brain Teaser", difficulty: 'Chapter 3', moving: true,
-      seen: 'new', taunt: "My gears will turn your head! Mwahaha!",
+      seen: 'new', taunt: "My gears will turn your head! Mwahaha!", time: 40, starMoves: 16,
       tips: ["Tap the gear to turn its iron. Turn it until the iron joins your fence.","Turning the gear is a move too: the walkers take a step.","Iron that turns onto your fence knocks it off."], focus: ["spin"],
       cells: custom([[-1, 0, 0], [0, 0], [1, 0], [-2, 1], [-1, 1], [0, 1, 3], [1, 1], [-2, 2], [-1, 2, 2], [0, 2]]),
       actors: [walk('rw1', 'robot', [3, 4, 7], 3, 'pingpong'), walk('zw2', 'zombie', [1, 2, 6], 1, 'pingpong')],
@@ -1844,21 +1853,21 @@ ART.doctor = ART.homeDoctor;
     },
     { // 27
       id: 'S27', name: "Busy Lab", difficulty: 'Chapter 3', moving: true,
-      seen: 'new', taunt: "Welcome to my busy lab! Mwahaha!",
+      seen: 'new', taunt: "Welcome to my busy lab! Mwahaha!", time: 80, starMoves: 32,
       tips: ["Iron fences use no bolts, so they can touch a crossed-out bolt.","Solve the fence from the bolts first, then time the walkers."], focus: [],
-      cells: custom([[-2, 0], [-1, 0, 1], [0, 0], [1, 0], [2, 0], [-3, 1, 1], [-2, 1], [-1, 1], [0, 1, 1], [1, 1], [2, 1, 2], [-4, 2], [-3, 2], [-2, 2], [-1, 2, 0], [0, 2], [1, 2], [2, 2], [-4, 3, 0], [-3, 3], [-2, 3, 2], [-1, 3], [0, 3], [1, 3, 0], [-4, 4], [-3, 4], [-2, 4], [-1, 4], [0, 4]]),
-      actors: [still('r1', 'robot', 17), still('z1', 'zombie', 25), walk('zw1', 'zombie', [12, 6, 13], 12, 'pingpong'), walk('rw2', 'robot', [22, 15, 16], 16, 'loop'), walk('rw3', 'robot', [4, 3, 2], 2, 'pingpong')],
-      fixed: [[21, 2]],
-      spinners: [{ cell: 7, pattern: [5], start: 4 }],
+      cells: custom([[-2, -1, 2], [-1, -1], [0, -1, 1], [1, -1], [-2, 0], [-1, 0], [0, 0], [-3, 1], [-2, 1, 0], [-1, 1, 1], [0, 1], [-3, 2], [-2, 2], [-1, 2], [-4, 3, 1], [-3, 3], [-2, 3], [-1, 3, 1]]),
+      actors: [still('r1', 'robot', 3), walk('rw1', 'robot', [15, 12, 16], 16, 'loop'), walk('zw2', 'zombie', [1, 4], 1, 'pingpong'), walk('zw3', 'zombie', [10, 6], 10, 'pingpong')],
+      fixed: [[11, 4]],
+      spinners: [{ cell: 5, pattern: [0], start: 1 }],
       rules: null,
-      solution: [3, 4, 6, 7, 8, 9, 13, 14, 15, 20, 21, 25],
+      solution: [1, 4, 5, 7, 8, 9, 10, 11, 12, 13],
     },
     { // 28
       id: 'S28', name: "Patrol Panic", difficulty: 'Chapter 3', moving: true,
-      seen: 'played', taunt: "Panic! My patrol bot is on the loose! Mwahaha!",
+      seen: 'played', taunt: "Panic! My patrol bot is on the loose! Mwahaha!", time: 90, starMoves: 37,
       tips: ["Close the last gap when the baby is in and the robot is out.","Need more time? Add a spare fence, then take it off: everyone walks two more steps."], focus: [],
       cells: custom([[0, -2, 1], [1, -2], [2, -2], [-1, -1, 2], [0, -1], [1, -1], [2, -1, 1], [-2, 0], [-1, 0], [0, 0, 4], [1, 0], [2, 0], [-2, 1], [-1, 1, 1], [0, 1], [1, 1], [-2, 2], [-1, 2, 2], [0, 2]]),
-      actors: [still('r1', 'robot', 1), still('z1', 'zombie', 12), walk('zw1', 'zombie', [7, 8], 7, 'pingpong'), walk('rw2', 'robot', [10, 11, 15], 11, 'loop')],
+      actors: [still('r1', 'robot', 1), walk('zw1', 'zombie', [7, 8], 7, 'pingpong'), walk('rw2', 'robot', [10, 11, 15], 11, 'loop'), walk('zw3', 'zombie', [12, 16], 12, 'pingpong')],
       fixed: [[10, 3]],
       spinners: [{ cell: 4, pattern: [0, 1], start: 2 }],
       rules: null,
@@ -1866,17 +1875,17 @@ ART.doctor = ART.homeDoctor;
     },
     { // 29
       id: 'S29', name: "Robot Parade", difficulty: 'Chapter 3', moving: true, guess: true,
-      seen: 'played', taunt: "Robots, march! Find that zombie! Mwahaha!",
+      seen: 'played', taunt: "Robots, march! Find that zombie! Mwahaha!", time: 80, starMoves: 32,
       tips: ["Close each robot’s gap when it is outside.","Stuck? Try one way. If it goes wrong, undo and try the other.","Need more time? Add a spare fence, then take it off: everyone walks two more steps."], focus: [],
-      cells: custom([[0, -2, 5], [1, -2, 1], [2, -2], [-1, -1], [0, -1], [1, -1, 1], [2, -1], [-2, 0], [-1, 0], [0, 0], [1, 0, 1], [2, 0], [-2, 1], [-1, 1, 0], [0, 1], [1, 1], [-2, 2], [-1, 2, 3], [0, 2]]),
-      actors: [still('z1', 'zombie', 7), walk('rw1', 'robot', [3, 4, 8], 3, 'loop'), walk('rw2', 'robot', [11, 15, 14], 14, 'pingpong'), walk('rw3', 'robot', [2, 6], 2, 'pingpong')],
-      spinners: [{ cell: 16, pattern: [2, 4], start: 3 }, { cell: 9, pattern: [1, 5], start: 4 }],
+      cells: custom([[1, -3], [2, -3], [0, -2, 5], [1, -2, 1], [2, -2], [-1, -1], [0, -1], [1, -1, 1], [2, -1], [-2, 0], [-1, 0], [0, 0], [1, 0, 1], [2, 0], [-2, 1], [-1, 1, 0], [0, 1], [1, 1], [-2, 2], [-1, 2], [0, 2], [-2, 3], [-1, 3, 1]]),
+      actors: [still('z1', 'zombie', 9), walk('rw1', 'robot', [5, 6, 10], 5, 'loop'), walk('rw2', 'robot', [13, 17, 16], 16, 'pingpong'), walk('rw3', 'robot', [4, 8], 4, 'pingpong'), walk('zw4', 'zombie', [19, 20], 19, 'pingpong')],
+      spinners: [{ cell: 18, pattern: [2, 4], start: 3 }, { cell: 11, pattern: [1, 5], start: 4 }],
       rules: null,
-      solution: [0, 3, 7, 8, 9, 12, 13, 14, 16, 17],
+      solution: [2, 5, 9, 10, 11, 14, 15, 16, 18, 19],
     },
     { // 30 (boss)
       id: 'S30', name: "Rush Hour", difficulty: 'Chapter 3', moving: true,
-      seen: 'played', taunt: "Everybody out! Catch them ALL! Mwahaha!",
+      seen: 'played', taunt: "Everybody out! Catch them ALL! Mwahaha!", time: 120, starHints: 1, starMoves: 39,
       tips: ["Leave the gaps on the walkers’ paths until last, then close them one by one."], focus: [],
       cells: custom([[0, -3], [1, -3, 1], [2, -3], [3, -3], [-1, -2], [0, -2], [1, -2], [2, -2], [3, -2, 0], [-2, -1], [-1, -1, 2], [0, -1, 0], [1, -1], [2, -1], [3, -1], [-3, 0], [-2, 0, 0], [-1, 0], [0, 0], [1, 0], [2, 0, 0], [3, 0], [-3, 1], [-2, 1], [-1, 1], [0, 1], [1, 1], [2, 1], [-3, 2], [-2, 2], [-1, 2, 0], [0, 2, 3], [1, 2], [-3, 3, 4], [-2, 3], [-1, 3], [0, 3]]),
       actors: [still('z1', 'zombie', 12), walk('zw1', 'zombie', [3, 7, 6], 3, 'pingpong'), walk('zw2', 'zombie', [25, 26], 26, 'pingpong'), walk('rw3', 'robot', [22, 23, 28], 22, 'loop'), walk('rw4', 'robot', [0, 4, 9], 9, 'pingpong'), walk('rw5', 'robot', [32, 36], 32, 'pingpong')],
@@ -1887,7 +1896,7 @@ ART.doctor = ART.homeDoctor;
     },
     { // 31
       id: 'S31', name: "Brainstein’s Lair", difficulty: 'Genius', moving: true, bonus: true,
-      seen: 'played', taunt: "You found my lair? You’ll never escape! Mwahaha!",
+      seen: 'played', taunt: "You found my lair? You’ll never escape! Mwahaha!", time: 895, starHints: 5, starMoves: 296,
       tips: ["Solve the fence from the bolts first. Good luck!"], focus: [],
       cells: custom([[0, -4], [1, -4, 3], [2, -4], [3, -4], [4, -4], [-1, -3, 2], [0, -3], [1, -3, 3], [2, -3, 3], [3, -3, 2], [4, -3, 4], [-2, -2], [-1, -2], [0, -2], [1, -2], [2, -2], [3, -2, 1], [4, -2, 3], [-3, -1], [-2, -1, 1], [-1, -1], [0, -1, 4], [1, -1], [2, -1], [3, -1], [4, -1], [-4, 0], [-3, 0], [-2, 0], [-1, 0], [0, 0], [1, 0], [2, 0], [3, 0], [4, 0, 1], [-4, 1, 3], [-3, 1], [-2, 1, 2], [-1, 1, 2], [0, 1], [1, 1, 2], [2, 1, 3], [3, 1, 4], [-4, 2, 3], [-3, 2, 5], [-2, 2, 3], [-1, 2], [0, 2], [1, 2], [2, 2], [-4, 3], [-3, 3], [-2, 3, 1], [-1, 3], [0, 3], [1, 3], [-4, 4], [-3, 4], [-2, 4], [-1, 4], [0, 4, 0]]),
       actors: [still('r1', 'robot', 14), still('z1', 'zombie', 18), still('z2', 'zombie', 22), still('r2', 'robot', 32), still('z3', 'zombie', 39), still('r3', 'robot', 53), still('r4', 'robot', 56), walk('zw1', 'zombie', [6, 12, 20], 20, 'pingpong'), walk('zw2', 'zombie', [49, 55], 55, 'pingpong'), walk('rw3', 'robot', [24, 25, 33], 24, 'loop'), walk('rw4', 'robot', [58, 57, 51], 51, 'pingpong')],
@@ -2693,7 +2702,8 @@ function loadLevel(i) {
   const fences = G.solSt ? G.solSt.reduce((n, v, e) => n + (v === 1 && !G.goalIron.has(e) ? 1 : 0), 0) - G.fixed.size + G.board.spinners.reduce((n, sp) => n + spinTaps(sp.i), 0) : 20; // the fences the player builds, and taps on gears
   // time is generous: it only catches players who take far too long. A level can set its own (time, in seconds,
   // from tools/importlevels.js); the default is 1 minute plus 10 seconds per fence, rounded up to a half minute
-  G.par = { moves: Math.ceil(fences * 1.3) + (L.moving ? 6 : 2), secs: L.time || Math.ceil((60 + fences * 10) / 30) * 30 };
+  G.par = { moves: L.starMoves || Math.ceil(fences * 1.3) + (L.moving ? 6 : 2), // starMoves: set per level in tools/importlevels.js
+    secs: L.time || Math.ceil((60 + fences * 10) / 30) * 30, hints: L.starHints || 0 }; // starHints: hints allowed for the hint star
   G.trace = null; G.fx = { knocks: [] };
   buildBoardSVG();
   refresh(true);
@@ -3428,41 +3438,68 @@ function setupZoom(area) {
     const f = Math.exp(-Math.max(-300, Math.min(300, d)) * (ev.ctrlKey ? .01 : .0018)); // ctrl: a trackpad pinch
     zoomAt(ev.clientX, ev.clientY, Z.z * f);
   }, { passive: false });
-  // two fingers: these listeners run before the drawing ones and keep them out of a pinch
-  const pts = Z.touches, two = () => [...pts.values()].slice(0, 2);
+  // Two fingers anywhere on the play screen (not only over the board: on a phone the second finger often lands near
+  // the buttons) make a pinch. These listeners catch the touches on the way down to the board and the buttons, so a
+  // pinch never draws, and a button touched as part of a pinch is not pressed.
+  const app = $('#app'), pts = Z.touches, two = () => [...pts.values()].slice(0, 2);
+  const canPinch = () => G.level && !G.solved && !overlayOpen();
   const startPinch = () => {
     const [a, b] = two();
     Z.pinch = { d: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)), z: Z.z, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
   };
-  area.addEventListener('pointerdown', ev => {
+  // At the zoom limits (and on small levels, which don't zoom), the board still stretches or squeezes a little with
+  // the fingers and springs back when they lift, so a pinch always shows it was felt.
+  const svg = $('#board');
+  const stretch = (k, mx, my) => {
+    if (Math.abs(k - 1) < .002) { svg.style.transform = ''; return; }
+    const r = svg.getBoundingClientRect();
+    svg.style.transition = 'none';
+    svg.style.transformOrigin = (mx - r.left).toFixed(0) + 'px ' + (my - r.top).toFixed(0) + 'px';
+    svg.style.transform = 'scale(' + k.toFixed(3) + ')';
+  };
+  const springBack = () => {
+    if (!svg.style.transform) return;
+    svg.style.transition = 'transform .25s cubic-bezier(.3,1.5,.5,1)'; svg.style.transform = '';
+    setTimeout(() => { if (!Z.lock) svg.style.transition = ''; }, 300);
+  };
+  let eatClicks = 0; // after a pinch, the lifted fingers' clicks press nothing
+  app.addEventListener('pointerdown', ev => {
     if (ev.pointerType !== 'touch') return;
+    if (ev.isPrimary) { pts.clear(); Z.lock = false; Z.pinch = null; } // a new first finger: nothing is left over from before
     pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
-    if (pts.size >= 2 && G.level && !G.solved) {
+    if (pts.size >= 2 && canPinch()) {
       ev.preventDefault(); ev.stopImmediatePropagation();
-      try { area.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
-      cancelStroke(); Z.lock = true; startPinch();
-    } else if (Z.lock) { ev.stopImmediatePropagation(); } // a finger left over from a pinch draws nothing until all are up
-  });
-  area.addEventListener('pointermove', ev => {
+      if (!Z.lock) { cancelStroke(); Sfx.unlock(); }
+      Z.lock = true; startPinch();
+    } else if (Z.lock) { ev.preventDefault(); ev.stopImmediatePropagation(); } // a finger left over from a pinch draws nothing until all are up
+  }, true);
+  app.addEventListener('pointermove', ev => {
     if (!pts.has(ev.pointerId)) return;
     pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
     if (!Z.lock) return;
     ev.stopImmediatePropagation();
-    if (!Z.pinch || pts.size < 2 || G.solved) return;
+    if (!Z.pinch || pts.size < 2 || !canPinch()) return;
     const [a, b] = two(), d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    const want = Z.pinch.z * d / Z.pinch.d;
     zoomPan(mx - Z.pinch.mx, my - Z.pinch.my);
-    zoomAt(mx, my, Z.pinch.z * d / Z.pinch.d);
+    zoomAt(mx, my, want);
     Z.pinch.mx = mx; Z.pinch.my = my;
-    if (Z.z === 1 || Z.z === Z.max) startPinch(); // at a limit: the next spread or squeeze works straight away
-  });
+    // past a limit: stretch by part of the extra pinch (at most 20% bigger or 15% smaller)
+    const over = want / Z.z, k = over > 1 ? Math.min(1.2, 1 + (over - 1) * .35) : Math.max(.85, 1 - (1 - over) * .35);
+    stretch(k, mx, my);
+    // fully stretched: count from here, so turning the pinch around answers at once
+    const top = 1 + .2 / .35, bottom = 1 - .15 / .35;
+    if (over > top || over < bottom) { Z.pinch.z = Z.z * (over > top ? top : bottom); Z.pinch.d = Math.max(20, d); }
+  }, true);
   const up = ev => {
     if (!pts.delete(ev.pointerId)) return;
     if (pts.size >= 2) startPinch(); else Z.pinch = null;
-    if (Z.lock) ev.stopImmediatePropagation();
+    if (Z.lock) { ev.stopImmediatePropagation(); springBack(); eatClicks = performance.now() + 400; }
     if (!pts.size) Z.lock = false;
   };
-  area.addEventListener('pointerup', up);
-  area.addEventListener('pointercancel', up);
+  app.addEventListener('pointerup', up, true);
+  app.addEventListener('pointercancel', up, true);
+  app.addEventListener('click', ev => { if (Z.lock || performance.now() < eatClicks) { ev.preventDefault(); ev.stopImmediatePropagation(); } }, true);
   area.addEventListener('gesturestart', e => e.preventDefault()); // older iPhones: no page zoom on the board
   window.addEventListener('resize', () => setTimeout(applyZoom)); // after the layout has settled
 }
@@ -3795,8 +3832,10 @@ function timingMove() {
 }
 // Hint button: one edge at a time, shown by the hand. The player makes the move.
 // free: the tutorial helper (not counted as a hint): it simply carries the fence on around the loop.
-function hint(free) {
+// sure: the player already said yes to losing the hint star (see askHint)
+function hint(free, sure) {
   if (G.solved || !G.level) return;
+  if (!free && !sure && G.solSt && G.hints === G.par.hints) { askHint(); return; } // this hint would lose the hint star: ask first
   Sfx.unlock();
   const sol = G.solSt;
   if (!sol) { toast('No unique solution: no hints available'); return; }
@@ -3927,17 +3966,24 @@ function loopOrder() {
   } while (cur !== order[0] && guard++ < 1000);
   return order;
 }
+// The hint that would go over the level's allowance (G.par.hints, usually 0) asks first: a pop-up over the board
+// (the level clock stops while it is open). Yes gives the hint and loses the star; No keeps it. Later hints don't ask.
+function askHint() {
+  const n = G.par.hints;
+  $('#hintAskText').textContent = n ? 'You have used your ' + (n === 1 ? 'free hint' : n + ' free hints') + '. Another hint loses the hint star. Use one anyway?' : 'A hint loses the hint star. Use one anyway?';
+  Sfx.click(); openOv('hintOv');
+}
 // Stars: one each, left to right, for finishing within the time target, within the move target and without a hint
 // (the time, moves and hints numbers sit under them in the same order). A win can have 0 stars.
-function starsGot(secs) { return [secs <= G.par.secs, G.moves <= G.par.moves, !G.hints]; }
+function starsGot(secs) { return [secs <= G.par.secs, G.moves <= G.par.moves, G.hints <= G.par.hints]; }
 // the panel under the stars that lists what was missed; a hover or tap on an empty star stops it hiding by itself
 // the three star goals, in star order (time, moves, no hint), each with the icon of its number on the win screen
-function goalLines() { const t = G.par.secs; return [[icon('clock'), 'Win within ' + (t < 60 ? t + ' seconds' : fmtTime(t))], [icon('hand'), 'Win in ' + G.par.moves + ' moves or fewer'], [icon('bulb'), 'Win without a hint']]; }
+function goalLines() { const t = G.par.secs; return [[icon('clock'), 'Win within ' + (t < 60 ? t + ' seconds' : fmtTime(t))], [icon('hand'), 'Win in ' + G.par.moves + ' moves or fewer'], [icon('bulb'), G.par.hints ? 'Win with ' + G.par.hints + ' hint' + (G.par.hints > 1 ? 's' : '') + ' or fewer' : 'Win without a hint']]; }
 // the star button at the top during play: lists the goals, greying out any already lost
 function goalTip(on) {
   const t = $('#goalTip'); if (!t) return;
   if (on) {
-    const now = G.pausedAt || performance.now(), lost = [(now - G.t0) / 1000 > G.par.secs, G.moves > G.par.moves, G.hints > 0];
+    const now = G.pausedAt || performance.now(), lost = [(now - G.t0) / 1000 > G.par.secs, G.moves > G.par.moves, G.hints > G.par.hints];
     t.innerHTML = goalLines().map(([ic, x], k) => '<div' + (lost[k] ? ' class="lost"' : '') + '>' + ic + '<span>' + x + '</span></div>').join('');
   }
   t.classList.toggle('show', on); $('#goalBtn').setAttribute('aria-expanded', on);
@@ -5127,6 +5173,7 @@ function wire() {
   on('#undoBtn', undo);
   on('#resetBtn', resetLevel);
   on('#hintBtn', hint);
+  on('#hintYes', () => { closeOv(); hint(false, true); });
   on('#tipnext', () => { Sfx.click(); showTip(G.tipIdx + 1); });
   on('#tipclose', () => { Sfx.click(); hideTip(); });
   // play screen menu button opens the pause menu

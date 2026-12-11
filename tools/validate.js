@@ -74,6 +74,7 @@ function validateMovement(level, board, solInside, goalIron) {
   while (seen.get(k)) { path.push(seen.get(k).label); k = seen.get(k).from; }
   path.reverse();
   log('- Rescue is reachable. Shortest verified finish (' + path.length + ' more moves): ' + compress(path).join(', ') + '.');
+  level.bestMoves = offRoute + path.length; // fewest moves to win (fences plus waiting), for the star-moves check
   // soft-lock check: every reachable state can still reach a goal state
   const rev = new Map();
   for (const [x, ns] of edgesFwd) for (const y of ns) { if (!rev.has(y)) rev.set(y, []); rev.get(y).push(x); }
@@ -161,6 +162,14 @@ for (const level of LEVELS.concat(LEVELS.tests || [])) {
       if (!a.route.some(c => inside[c] === (a.type === 'zombie'))) fail(level.id + ': ' + a.id + ' can never reach its required side');
     }
     validateMovement(level, board, inside, goalIron);
+  }
+  // the moves star: the level's own number (tools/importlevels.js) must leave room for a perfect solve
+  if (level.starMoves) {
+    const built = solSt.reduce((n, v, e) => n + (v === E.ON && !goalIron.has(e) ? 1 : 0), 0) - fixed.length;
+    const taps = board.spinners.reduce((n, sp, i) => n + E.spinTaps(sp, sp.start, sol.rots[0][i]), 0);
+    const best = (level.moving && level.bestMoves != null ? level.bestMoves : built) + taps;
+    if (level.starMoves < best) fail(level.id + ': star moves ' + level.starMoves + ' is below the fewest moves to win (' + best + ')');
+    else log('- Moves star: ' + level.starMoves + ' moves or fewer (fewest to win: ' + best + ').');
   }
   log('');
 }

@@ -787,7 +787,8 @@ function loadLevel(i) {
   const fences = G.solSt ? G.solSt.reduce((n, v, e) => n + (v === 1 && !G.goalIron.has(e) ? 1 : 0), 0) - G.fixed.size + G.board.spinners.reduce((n, sp) => n + spinTaps(sp.i), 0) : 20; // the fences the player builds, and taps on gears
   // time is generous: it only catches players who take far too long. A level can set its own (time, in seconds,
   // from tools/importlevels.js); the default is 1 minute plus 10 seconds per fence, rounded up to a half minute
-  G.par = { moves: Math.ceil(fences * 1.3) + (L.moving ? 6 : 2), secs: L.time || Math.ceil((60 + fences * 10) / 30) * 30 };
+  G.par = { moves: L.starMoves || Math.ceil(fences * 1.3) + (L.moving ? 6 : 2), // starMoves: set per level in tools/importlevels.js
+    secs: L.time || Math.ceil((60 + fences * 10) / 30) * 30, hints: L.starHints || 0 }; // starHints: hints allowed for the hint star
   G.trace = null; G.fx = { knocks: [] };
   buildBoardSVG();
   refresh(true);
@@ -1522,41 +1523,68 @@ function setupZoom(area) {
     const f = Math.exp(-Math.max(-300, Math.min(300, d)) * (ev.ctrlKey ? .01 : .0018)); // ctrl: a trackpad pinch
     zoomAt(ev.clientX, ev.clientY, Z.z * f);
   }, { passive: false });
-  // two fingers: these listeners run before the drawing ones and keep them out of a pinch
-  const pts = Z.touches, two = () => [...pts.values()].slice(0, 2);
+  // Two fingers anywhere on the play screen (not only over the board: on a phone the second finger often lands near
+  // the buttons) make a pinch. These listeners catch the touches on the way down to the board and the buttons, so a
+  // pinch never draws, and a button touched as part of a pinch is not pressed.
+  const app = $('#app'), pts = Z.touches, two = () => [...pts.values()].slice(0, 2);
+  const canPinch = () => G.level && !G.solved && !overlayOpen();
   const startPinch = () => {
     const [a, b] = two();
     Z.pinch = { d: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)), z: Z.z, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
   };
-  area.addEventListener('pointerdown', ev => {
+  // At the zoom limits (and on small levels, which don't zoom), the board still stretches or squeezes a little with
+  // the fingers and springs back when they lift, so a pinch always shows it was felt.
+  const svg = $('#board');
+  const stretch = (k, mx, my) => {
+    if (Math.abs(k - 1) < .002) { svg.style.transform = ''; return; }
+    const r = svg.getBoundingClientRect();
+    svg.style.transition = 'none';
+    svg.style.transformOrigin = (mx - r.left).toFixed(0) + 'px ' + (my - r.top).toFixed(0) + 'px';
+    svg.style.transform = 'scale(' + k.toFixed(3) + ')';
+  };
+  const springBack = () => {
+    if (!svg.style.transform) return;
+    svg.style.transition = 'transform .25s cubic-bezier(.3,1.5,.5,1)'; svg.style.transform = '';
+    setTimeout(() => { if (!Z.lock) svg.style.transition = ''; }, 300);
+  };
+  let eatClicks = 0; // after a pinch, the lifted fingers' clicks press nothing
+  app.addEventListener('pointerdown', ev => {
     if (ev.pointerType !== 'touch') return;
+    if (ev.isPrimary) { pts.clear(); Z.lock = false; Z.pinch = null; } // a new first finger: nothing is left over from before
     pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
-    if (pts.size >= 2 && G.level && !G.solved) {
+    if (pts.size >= 2 && canPinch()) {
       ev.preventDefault(); ev.stopImmediatePropagation();
-      try { area.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
-      cancelStroke(); Z.lock = true; startPinch();
-    } else if (Z.lock) { ev.stopImmediatePropagation(); } // a finger left over from a pinch draws nothing until all are up
-  });
-  area.addEventListener('pointermove', ev => {
+      if (!Z.lock) { cancelStroke(); Sfx.unlock(); }
+      Z.lock = true; startPinch();
+    } else if (Z.lock) { ev.preventDefault(); ev.stopImmediatePropagation(); } // a finger left over from a pinch draws nothing until all are up
+  }, true);
+  app.addEventListener('pointermove', ev => {
     if (!pts.has(ev.pointerId)) return;
     pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
     if (!Z.lock) return;
     ev.stopImmediatePropagation();
-    if (!Z.pinch || pts.size < 2 || G.solved) return;
+    if (!Z.pinch || pts.size < 2 || !canPinch()) return;
     const [a, b] = two(), d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    const want = Z.pinch.z * d / Z.pinch.d;
     zoomPan(mx - Z.pinch.mx, my - Z.pinch.my);
-    zoomAt(mx, my, Z.pinch.z * d / Z.pinch.d);
+    zoomAt(mx, my, want);
     Z.pinch.mx = mx; Z.pinch.my = my;
-    if (Z.z === 1 || Z.z === Z.max) startPinch(); // at a limit: the next spread or squeeze works straight away
-  });
+    // past a limit: stretch by part of the extra pinch (at most 20% bigger or 15% smaller)
+    const over = want / Z.z, k = over > 1 ? Math.min(1.2, 1 + (over - 1) * .35) : Math.max(.85, 1 - (1 - over) * .35);
+    stretch(k, mx, my);
+    // fully stretched: count from here, so turning the pinch around answers at once
+    const top = 1 + .2 / .35, bottom = 1 - .15 / .35;
+    if (over > top || over < bottom) { Z.pinch.z = Z.z * (over > top ? top : bottom); Z.pinch.d = Math.max(20, d); }
+  }, true);
   const up = ev => {
     if (!pts.delete(ev.pointerId)) return;
     if (pts.size >= 2) startPinch(); else Z.pinch = null;
-    if (Z.lock) ev.stopImmediatePropagation();
+    if (Z.lock) { ev.stopImmediatePropagation(); springBack(); eatClicks = performance.now() + 400; }
     if (!pts.size) Z.lock = false;
   };
-  area.addEventListener('pointerup', up);
-  area.addEventListener('pointercancel', up);
+  app.addEventListener('pointerup', up, true);
+  app.addEventListener('pointercancel', up, true);
+  app.addEventListener('click', ev => { if (Z.lock || performance.now() < eatClicks) { ev.preventDefault(); ev.stopImmediatePropagation(); } }, true);
   area.addEventListener('gesturestart', e => e.preventDefault()); // older iPhones: no page zoom on the board
   window.addEventListener('resize', () => setTimeout(applyZoom)); // after the layout has settled
 }
@@ -1889,8 +1917,10 @@ function timingMove() {
 }
 // Hint button: one edge at a time, shown by the hand. The player makes the move.
 // free: the tutorial helper (not counted as a hint): it simply carries the fence on around the loop.
-function hint(free) {
+// sure: the player already said yes to losing the hint star (see askHint)
+function hint(free, sure) {
   if (G.solved || !G.level) return;
+  if (!free && !sure && G.solSt && G.hints === G.par.hints) { askHint(); return; } // this hint would lose the hint star: ask first
   Sfx.unlock();
   const sol = G.solSt;
   if (!sol) { toast('No unique solution: no hints available'); return; }
@@ -2021,17 +2051,24 @@ function loopOrder() {
   } while (cur !== order[0] && guard++ < 1000);
   return order;
 }
+// The hint that would go over the level's allowance (G.par.hints, usually 0) asks first: a pop-up over the board
+// (the level clock stops while it is open). Yes gives the hint and loses the star; No keeps it. Later hints don't ask.
+function askHint() {
+  const n = G.par.hints;
+  $('#hintAskText').textContent = n ? 'You have used your ' + (n === 1 ? 'free hint' : n + ' free hints') + '. Another hint loses the hint star. Use one anyway?' : 'A hint loses the hint star. Use one anyway?';
+  Sfx.click(); openOv('hintOv');
+}
 // Stars: one each, left to right, for finishing within the time target, within the move target and without a hint
 // (the time, moves and hints numbers sit under them in the same order). A win can have 0 stars.
-function starsGot(secs) { return [secs <= G.par.secs, G.moves <= G.par.moves, !G.hints]; }
+function starsGot(secs) { return [secs <= G.par.secs, G.moves <= G.par.moves, G.hints <= G.par.hints]; }
 // the panel under the stars that lists what was missed; a hover or tap on an empty star stops it hiding by itself
 // the three star goals, in star order (time, moves, no hint), each with the icon of its number on the win screen
-function goalLines() { const t = G.par.secs; return [[icon('clock'), 'Win within ' + (t < 60 ? t + ' seconds' : fmtTime(t))], [icon('hand'), 'Win in ' + G.par.moves + ' moves or fewer'], [icon('bulb'), 'Win without a hint']]; }
+function goalLines() { const t = G.par.secs; return [[icon('clock'), 'Win within ' + (t < 60 ? t + ' seconds' : fmtTime(t))], [icon('hand'), 'Win in ' + G.par.moves + ' moves or fewer'], [icon('bulb'), G.par.hints ? 'Win with ' + G.par.hints + ' hint' + (G.par.hints > 1 ? 's' : '') + ' or fewer' : 'Win without a hint']]; }
 // the star button at the top during play: lists the goals, greying out any already lost
 function goalTip(on) {
   const t = $('#goalTip'); if (!t) return;
   if (on) {
-    const now = G.pausedAt || performance.now(), lost = [(now - G.t0) / 1000 > G.par.secs, G.moves > G.par.moves, G.hints > 0];
+    const now = G.pausedAt || performance.now(), lost = [(now - G.t0) / 1000 > G.par.secs, G.moves > G.par.moves, G.hints > G.par.hints];
     t.innerHTML = goalLines().map(([ic, x], k) => '<div' + (lost[k] ? ' class="lost"' : '') + '>' + ic + '<span>' + x + '</span></div>').join('');
   }
   t.classList.toggle('show', on); $('#goalBtn').setAttribute('aria-expanded', on);
@@ -3221,6 +3258,7 @@ function wire() {
   on('#undoBtn', undo);
   on('#resetBtn', resetLevel);
   on('#hintBtn', hint);
+  on('#hintYes', () => { closeOv(); hint(false, true); });
   on('#tipnext', () => { Sfx.click(); showTip(G.tipIdx + 1); });
   on('#tipclose', () => { Sfx.click(); hideTip(); });
   // play screen menu button opens the pause menu

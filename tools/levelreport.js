@@ -18,7 +18,7 @@ const rows = [];
 LEVELS.forEach((level, li) => {
   const m = LS.measure(level);
   const walkers = level.actors.filter(a => a.mode !== 'static');
-  const parMoves = m.fences != null ? Math.ceil(m.fences * 1.3) + (level.moving ? 6 : 2) : null;
+  const parMoves = level.starMoves ? level.starMoves : m.fences != null ? Math.ceil(m.fences * 1.3) + (level.moving ? 6 : 2) : null;
   const rowsInBoard = new Set(level.cells.map(c => c.r)).size;
   const widest = Math.max(...[...new Set(level.cells.map(c => c.r))].map(r => level.cells.filter(c => c.r === r).length));
   rows.push({

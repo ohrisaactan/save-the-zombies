@@ -11,9 +11,40 @@ const src = JSON.parse(fs.readFileSync(path.join(root, 'maker-levels.json'), 'ut
 // robot, zero = an X beside a zero, 5/4/... = a fence of a tile with that many bolts, shared = a fence between two bolt
 // tiles, outside = a fence of a bolt tile outside the fence, corner = a fence a corner rule decides, inside = a fence
 // from working out which tiles are inside. Walker levels need no focus: their hints already save the timing for last.
+// name -> the most moves that still earn the moves star (set 2026-12-12 with the designer): levels 1-3 by hand;
+// levels with play data from their current version: the middle (median) player's moves + 10%, rounded up; levels
+// changed since testing: fewest moves to win + 10%, plus the extra their tested neighbours in the chapter get (at
+// least 2). A level missing here uses the old rule in src/game.js (G.par). tools/validate.js fails a number below
+// the fewest moves to win, so re-check these after changing a level in the Level Maker.
+const STAR_MOVES = {
+  "Fence Them In": 8, "Robot Next Door": 12, "Power Up": 14, "Double Bolt": 18, "Side by Side": 20,
+  "Zero Zone": 7, "Zero to Five": 16, "No Power Here": 14, "Corner Path": 18, "Mind the Corners": 33,
+  "First Rescue": 28, "In or Out?": 19, "High Fives": 28, "Inside Job": 23, "Zero Power": 29,
+  "First Steps": 25, "Wait for It": 19, "Round and Round": 25, "Little Wanderer": 27, "Power Grid": 35,
+  "Robot on Patrol": 14, "Nap Time": 16, "Back and Forth": 21, "Think Twice": 23, "Crowded Street": 30,
+  "Brain Teaser": 16, "Busy Lab": 32, "Patrol Panic": 37, "Robot Parade": 32, "Rush Hour": 39,
+  "Brainstein’s Lair": 296,
+};
+
+// name -> the time star in seconds (set 2026-12-12 with the designer): twice the middle (median) player's time on
+// the level's current version, rounded up to 5 s, at least 15 s; levels changed since testing: their fewest moves x the
+// seconds per move of their tested chapter neighbours' middle player, doubled. A level missing here uses the old rule.
+const STAR_TIME = {
+  "Fence Them In": 15, "Robot Next Door": 15, "Power Up": 15, "Double Bolt": 15, "Side by Side": 25,
+  "Zero Zone": 15, "Zero to Five": 15, "No Power Here": 15, "Corner Path": 20, "Mind the Corners": 50,
+  "First Rescue": 40, "In or Out?": 15, "High Fives": 70, "Inside Job": 40, "Zero Power": 50,
+  "First Steps": 55, "Wait for It": 40, "Round and Round": 55, "Little Wanderer": 60, "Power Grid": 80,
+  "Robot on Patrol": 30, "Nap Time": 35, "Back and Forth": 45, "Think Twice": 55, "Crowded Street": 70,
+  "Brain Teaser": 40, "Busy Lab": 80, "Patrol Panic": 90, "Robot Parade": 80, "Rush Hour": 120,
+  "Brainstein’s Lair": 895,
+};
+// name -> hints a player may use and still get the hint star (the designer's picks, 2026-12-12); every other level 0.
+// The game asks before the hint that would lose the star.
+const STAR_HINTS = { "Fence Them In": 1, "Mind the Corners": 1, "Power Grid": 1, "Rush Hour": 1, "Brainstein’s Lair": 5 };
+
 const WORDS = {
-  // optional  time: <seconds>  sets the level's 3-star time by hand (e.g. from play data); without it the game
-  // uses a generous default, see G.par in src/game.js
+  // optional  time: <seconds>  sets the level's star time by hand when it is not in STAR_TIME above; without
+  // either the game uses a generous default, see G.par in src/game.js
   "Fence Them In": { say: "Robot! Catch that baby zombie! Mwahaha!",
     tips: [], focus: ["robot"] },
   "Robot Next Door": { say: "My robot lives right next door! Mwahaha!",
@@ -141,7 +172,7 @@ function toLevel(state, n) {
     code: `    { // ${n}${n % 10 === 0 ? ' (boss)' : ''}\n` +
       `      id: 'S${String(n).padStart(2, '0')}', name: ${JSON.stringify(name)}, difficulty: '${CHAPTER(n)}',` +
       (TUTORIAL.has(n) ? ' tutorial: true,' : '') + (nw ? ' moving: true,' : '') + (n === 31 ? ' bonus: true,' : !hs.solved ? ' guess: true,' : '') + '\n' +
-      `      seen: '${seenOf(name)}', taunt: ${JSON.stringify(words.say)},${words.time ? ' time: ' + words.time + ',' : ''}\n      tips: ${JSON.stringify(words.tips)}, focus: ${JSON.stringify(words.focus)},\n` +
+      `      seen: '${seenOf(name)}', taunt: ${JSON.stringify(words.say)},${(STAR_TIME[name] || words.time) ? ' time: ' + (STAR_TIME[name] || words.time) + ',' : ''}${STAR_HINTS[name] ? ' starHints: ' + STAR_HINTS[name] + ',' : ''}${STAR_MOVES[name] ? ' starMoves: ' + STAR_MOVES[name] + ',' : ''}\n      tips: ${JSON.stringify(words.tips)}, focus: ${JSON.stringify(words.focus)},\n` +
       `      cells: custom([${list.map((t, i) => '[' + t.q + ', ' + t.r + (clues[i] != null ? ', ' + clues[i] : '') + ']').join(', ')}]),\n` +
       `      actors: [${actors.join(', ')}],\n` +
       (fixed.length ? `      fixed: ${JSON.stringify(fixed).replace(/,/g, ', ')},\n` : '') +
@@ -192,3 +223,5 @@ ${levels.map(l => l.code).join('\n')}
 fs.writeFileSync(path.join(root, 'src', 'levels.js'), out);
 console.log('wrote src/levels.js: ' + levels.length + ' levels' + (levels.filter(l => l.guess).length ? ', guess levels: ' + levels.filter(l => l.guess).map(l => l.n).join(', ') : ''));
 if (missing.length) console.log('no tip or taunt written yet for: ' + missing.join('; '));
+const noStar = levels.filter(l => !STAR_MOVES[l.name]).map(l => l.n + '. ' + l.name);
+if (noStar.length) console.log('no star moves set (the game uses the old rule) for: ' + noStar.join('; '));

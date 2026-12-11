@@ -60,6 +60,7 @@ button:focus-visible,input:focus-visible{outline:.3rem solid #fff;outline-offset
 /* the board area sits low enough to leave room for the tip card under the top buttons, and clear of Dr. Brainstein's speech bubble */
 #stage{position:absolute;left:.8rem;right:.8rem;top:calc(15.5rem + env(safe-area-inset-top));bottom:calc(21rem + env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:center}
 #stage{touch-action:none}
+#app,#app *{touch-action:none} /* the play screen: the browser never pans or zooms the page, so two fingers anywhere pinch the board */
 /* zoomed in, the board fills the whole column from top to bottom, under the buttons, tips and Dr. Brainstein
    (game.js sets its place and size); on a wide screen it fades out softly at the column's sides */
 #stage.zoomed{z-index:-1}
@@ -401,8 +402,8 @@ button:focus-visible,input:focus-visible{outline:.3rem solid #fff;outline-offset
 .rbtn.corner{position:absolute;left:1.8rem;top:calc(2rem + env(safe-area-inset-top));z-index:2}
 .big-ico{width:6.4rem;height:6.4rem;border-radius:50%;background:#fff;color:var(--icon);display:grid;place-items:center;border:.3rem solid var(--plum)}
 .big-ico svg{width:62%;height:62%}
-#resetOv .rrow{gap:1.2rem}
-#resetOv .pill{min-width:12rem}
+#resetOv .rrow,#hintOv .rrow{gap:1.2rem}
+#resetOv .pill,#hintOv .pill{min-width:12rem}
 #resetOv .did,#resetOv.done .ask{display:none}
 #resetOv.done .did{display:block}
 /* lesson animations */

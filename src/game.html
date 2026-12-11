@@ -107,6 +107,15 @@
   </div>
 </div>
 
+<!-- hint warning: asks before the hint that would lose the hint star (askHint in game.js) -->
+<div class="overlay popup" id="hintOv">
+  <div class="card">
+    <div class="big-ico"><i data-ico="bulb"></i></div>
+    <div class="how-text" id="hintAskText">A hint loses the hint star. Use one anyway?</div>
+    <div class="rrow"><button class="pill" data-back>No thanks</button><button class="pill main" id="hintYes">Use a hint</button></div>
+  </div>
+</div>
+
 <!-- level select (not designed yet: plain version in the menu style) -->
 <div class="overlay" id="levelsOv">
   <button class="rbtn xbtn" data-back aria-label="Close"><i data-ico="x"></i></button>
