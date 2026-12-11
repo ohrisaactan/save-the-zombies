@@ -30,6 +30,12 @@ button:focus-visible,input:focus-visible{outline:.3rem solid #fff;outline-offset
 .cartoon{color:#fff;font-weight:700;-webkit-text-stroke:.75rem var(--plum);paint-order:stroke fill;text-shadow:0 .35rem 0 var(--plum);letter-spacing:.02em;line-height:1.1}
 #lvl{position:absolute;left:2.2rem;top:calc(2.8rem + env(safe-area-inset-top));font-size:2.8rem;-webkit-text-stroke-width:.6rem;white-space:nowrap}
 #topbtns{position:absolute;right:1.6rem;top:calc(2rem + env(safe-area-inset-top));display:flex;gap:.8rem}
+/* the star button's goals panel: same white look as the win screen's, hanging under the buttons */
+#goalTip{position:absolute;right:1.6rem;top:calc(7rem + env(safe-area-inset-top));display:flex;flex-direction:column;gap:.35rem;padding:.8rem 1.4rem;border-radius:1.4rem;background:#fff;color:var(--plum);font-size:1.45rem;font-weight:700;line-height:1.25;white-space:nowrap;opacity:0;visibility:hidden;transform:translateY(-.6rem) scale(.9);transform-origin:top right;pointer-events:none;transition:opacity .25s ease-out,transform .3s cubic-bezier(.3,1.4,.5,1),visibility 0s .3s;z-index:5}
+#goalTip.show{opacity:1;visibility:visible;transform:none;transition-delay:0s}
+#goalTip div{display:flex;align-items:center;gap:.6rem}
+#goalTip svg{width:1.8rem;height:1.8rem;flex:none}
+#goalTip div.lost{opacity:.4;text-decoration:line-through}
 .rbtn{width:4rem;height:4rem;border-radius:50%;background:#fff;color:var(--icon);display:grid;place-items:center;box-shadow:var(--btn-edge);flex:none;position:relative}
 .rbtn svg{width:58%;height:58%}
 #hintBtn > svg:first-child{width:66%;height:66%}
@@ -54,6 +60,12 @@ button:focus-visible,input:focus-visible{outline:.3rem solid #fff;outline-offset
 /* the board area sits low enough to leave room for the tip card under the top buttons, and clear of Dr. Brainstein's speech bubble */
 #stage{position:absolute;left:.8rem;right:.8rem;top:calc(15.5rem + env(safe-area-inset-top));bottom:calc(21rem + env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:center}
 #stage{touch-action:none}
+/* zoomed in, the board fills the whole column from top to bottom, under the buttons, tips and Dr. Brainstein
+   (game.js sets its place and size); on a wide screen it fades out softly at the column's sides */
+#stage.zoomed{z-index:-1}
+#stage.zoomed #board{position:absolute;max-width:none!important;max-height:none!important;overflow:hidden}
+#stage.zoomed #board.fade{-webkit-mask-image:linear-gradient(to right,transparent,#000 1.4rem,#000 calc(100% - 1.4rem),transparent);
+  mask-image:linear-gradient(to right,transparent,#000 1.4rem,#000 calc(100% - 1.4rem),transparent)}
 #board{width:100%;height:100%;touch-action:none;overflow:visible;display:block}
 #board.shake{animation:boardShake .45s}
 @keyframes boardShake{15%{transform:translate(-.5rem,.1rem)}30%{transform:translate(.5rem,-.1rem)}45%{transform:translate(-.35rem,0)}60%{transform:translate(.35rem,.1rem)}80%{transform:translate(-.15rem,0)}}
@@ -203,6 +215,47 @@ button:focus-visible,input:focus-visible{outline:.3rem solid #fff;outline-offset
 .maybe-f .mo{stroke:var(--ink);stroke-width:7.4;stroke-linecap:round}
 .maybe-f .mi{stroke:var(--maybe);stroke-width:4.2;stroke-linecap:round;stroke-dasharray:6 5}
 .won .maybe-f{opacity:0!important}
+/* old fences: gray iron rods with rivets and square iron posts, built before the level starts. No power of their
+   own: once the level is won, the power runs into them (a blue glow behind and a current running along). */
+.iron line{stroke-linecap:butt;fill:none}
+.iron .io{stroke:var(--ink);stroke-width:10}
+.iron .ir{stroke:#A2AEB8;stroke-width:6.4}
+.iron .is{stroke:#5E6872;stroke-width:2.4}
+.iron .ih{stroke:#EEF3F6;stroke-width:1.4}
+.iron .icur{stroke:#DFF6FF;stroke-width:2.4;stroke-linecap:round;stroke-dasharray:3 10;opacity:0}
+.won .iron .icur{opacity:1;animation:icur .6s linear infinite}
+@keyframes icur{to{stroke-dashoffset:-13}}
+.iron .irv{fill:#E2E8EC;stroke:var(--ink);stroke-width:1.3}
+.ipost rect{fill:#6B7580;stroke:var(--ink);stroke-width:1.8}
+.ipost circle{fill:#C3CDD4}
+.iglow{stroke:var(--fence-glow);stroke-linecap:butt;stroke-width:24;opacity:0;transition:opacity .3s}
+.won .iglow,.won.closed .iglow{opacity:.6;stroke-width:20}
+/* a closed loop (right or wrong): the power runs into the iron like into the player's fence */
+.closed .iglow{opacity:.3;stroke-width:13}
+.flicker .iglow{animation:flick .5s steps(2,jump-none) 2}
+.iron.wob{animation:wob .38s ease-in-out}
+@keyframes wob{0%,100%{transform:translate(0,0)}20%{transform:translate(-2.2px,1px)}40%{transform:translate(2.2px,-1px)}60%{transform:translate(-1.4px,.6px)}80%{transform:translate(1px,0)}}
+/* gears: an iron cog on an ordinary tile, carrying iron fences on some of the tile's sides. A tap lifts the cog and
+   its iron, turns them 60° clockwise and drops them back (see spinTurn in game.js). */
+.spin-g{transform-box:view-box;transform-origin:0 0}
+.spinner{cursor:pointer}
+.spinner.hov .spin-g{filter:brightness(1.1)}
+.spin-shadow{fill:#020D11;opacity:0;pointer-events:none}
+.cog-hole{fill:#0B3841;opacity:.55;pointer-events:none}
+.cog-teeth{fill:#A2AEB8;stroke:var(--ink);stroke-width:2;stroke-linejoin:round}
+.cog-disc{fill:#8994A0;stroke:var(--ink);stroke-width:1.6}
+.cog-shine{fill:none;stroke:#EEF3F6;stroke-width:1.6;stroke-linecap:round;opacity:.8}
+.cog-rivet{fill:#E2E8EC;stroke:var(--ink);stroke-width:1}
+.cog-hub{fill:#6B7580;stroke:var(--ink);stroke-width:1.6}
+.cog-pin{fill:#C3CDD4}
+.puff{fill:#D3E6E8;opacity:.8;pointer-events:none}
+/* the little padlock that pops up over a tapped old fence */
+.padlock{animation:padlock 1s ease-out forwards;pointer-events:none}
+@keyframes padlock{0%{opacity:0;transform:translateY(4px) scale(.6)}18%{opacity:1;transform:translateY(-6px) scale(1.1)}30%{transform:translateY(-6px) scale(1)}75%{opacity:1}100%{opacity:0;transform:translateY(-12px)}}
+.pl-shackle-o{fill:none;stroke:var(--ink);stroke-width:4.4}
+.pl-shackle{fill:none;stroke:#E8E1D0;stroke-width:2}
+.pl-body{fill:var(--yellow);stroke:var(--ink);stroke-width:2}
+.pl-hole{fill:var(--ink)}
 @keyframes shake{20%{transform:translateX(-3px)}40%{transform:translateX(3px)}60%{transform:translateX(-2px)}80%{transform:translateX(2px)}}
 .zero-bolt{fill:var(--bolt-used);stroke:var(--ink);stroke-width:2.6;stroke-linejoin:round;paint-order:stroke fill}
 .zero-out{fill:none;stroke:var(--ink);stroke-width:6.2;stroke-linecap:round}
@@ -250,6 +303,13 @@ button:focus-visible,input:focus-visible{outline:.3rem solid #fff;outline-offset
 .overlay.open{opacity:1;pointer-events:auto;visibility:visible;transition:opacity .2s}
 .inner{position:absolute;top:0;bottom:0;left:50%;width:var(--col);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.6rem;overflow-y:auto;
   padding:calc(2.4rem + env(safe-area-inset-top)) 2rem calc(2.4rem + env(safe-area-inset-bottom));color:var(--soft)}
+/* scroll bar on menu screens (Levels list etc.): chunky yellow thumb in a dark rounded track, like the volume sliders */
+.inner::-webkit-scrollbar{width:max(1.3rem,12px)}
+/* plain: one yellow with the game's purple outline, no shading, in a dark rounded track */
+.inner::-webkit-scrollbar-track{background:#1A1640;border-radius:2rem;margin:1.4rem 0}
+.inner::-webkit-scrollbar-thumb{background:var(--yellow);border-radius:2rem;min-height:6rem;border:max(.28rem,3px) solid var(--plum)}
+.inner::-webkit-scrollbar-button{display:none;height:0}
+@supports not selector(::-webkit-scrollbar){.inner{scrollbar-width:auto;scrollbar-color:var(--yellow) #1B1740}}
 .inner h2{margin:0;font-size:4.2rem}
 .subline{font-size:1.8rem;color:var(--soft);font-weight:600;margin-top:-.6rem}
 .xbtn{position:absolute;right:1.8rem;top:calc(2rem + env(safe-area-inset-top));z-index:2}
@@ -446,7 +506,8 @@ button:focus-visible,input:focus-visible{outline:.3rem solid #fff;outline-offset
 .star.on .shine{fill:none;stroke:var(--yellow-shine);stroke-width:1.5;stroke-linecap:round}
 .hero{position:relative;width:30rem;height:30rem;flex:none;display:grid;place-items:center}
 .hero::before{content:"";position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.2) 0 42%,rgba(255,255,255,.07) 42.5% 70%,transparent 70.5%)}
-.hero img{position:relative;width:17rem;height:auto;z-index:1}
+.hero .bod{position:relative;display:block;width:17rem;z-index:1;line-height:0}
+.hero .bod img{display:block;width:100%;height:auto}
 /* under the zombie's feet (they sit left of the picture's middle, from 15% to 70% of its width) */
 .hero .gshadow{position:absolute;left:50%;bottom:2.3rem;width:11rem;height:2rem;margin-left:-6.7rem;border-radius:50%;background:#1B1740;opacity:.7}
 /* white sparkles around the zombie (the stars above are yellow), twinkling big and small */
@@ -456,19 +517,55 @@ button:focus-visible,input:focus-visible{outline:.3rem solid #fff;outline-offset
 .hero .rays{position:absolute;inset:-12%;border-radius:50%;background:repeating-conic-gradient(rgba(255,255,255,.13) 0 9deg,transparent 9deg 22.5deg);-webkit-mask:radial-gradient(circle,#000 25%,transparent 68%);mask:radial-gradient(circle,#000 25%,transparent 68%);animation:spin 14s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 /* the zombie bounces with a squash and stretch, and its shadow shrinks as it goes up */
-.hero img{transform-origin:50% 100%}
-#winOv.open .hero img{animation:squash .62s ease-in-out 1.3s infinite alternate}
+.hero .bod{transform-origin:50% 100%}
+#winOv.open .hero .bod{animation:squash .62s ease-in-out 1.3s infinite alternate}
 @keyframes squash{from{transform:translateY(0) scale(1.045,.955)}to{transform:translateY(-4%) scale(.975,1.03)}}
 #winOv.open .hero .gshadow{animation:squashShade .62s ease-in-out 1.3s infinite alternate}
 @keyframes squashShade{from{transform:scale(1.03)}to{transform:scale(.88);opacity:.55}}
 .stats{display:flex;justify-content:space-around;width:30rem;font-size:2rem;color:#E4DEFF}
 .stats div{display:flex;align-items:center;gap:.7rem}
 .stats svg{width:2.6rem;height:2.6rem;color:#9F96D2}
+/* stars, left to right: time, moves, hints (the numbers sit below the zombie in the same order). Short of 3 stars, the empty stars shake now and then; hovering or tapping one shows a white panel listing what was missed. Its middle sits on the bottom of the word "Level" (top:-1.78rem = that line, measured from the stars), however many lines it has */
+.starbox{position:relative;display:flex;flex-direction:column;align-items:center;gap:.4rem}
+#starTip{position:absolute;top:-1.78rem;left:50%;transform:translate(-50%,-50%) scale(.6);width:max-content;max-width:calc(100vw - 2rem);display:flex;flex-direction:column;gap:.35rem;padding:.8rem 1.4rem;border-radius:1.4rem;background:#fff;color:var(--plum);font-size:1.45rem;font-weight:700;line-height:1.25;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .35s ease-out,transform .4s cubic-bezier(.3,1.4,.5,1),visibility 0s .4s;z-index:4}
+/* once faded out it is hidden outright: some screens left a sliver of its top edge painted otherwise */
+#starTip.show{opacity:1;visibility:visible;transform:translate(-50%,-50%);transition-delay:0s}
+#starTip div{display:flex;align-items:center;gap:.6rem}
+#starTip svg{width:1.8rem;height:1.8rem;flex:none;color:var(--plum)}
+.stars > svg.ask{cursor:pointer}
+#winOv.open .stars > svg.ask.wiggle{animation:starWiggle .8s ease-in-out}
+/* rocks left and right on the spot, no growing; big enough tilts to notice on a dark empty star */
+@keyframes starWiggle{15%{transform:rotate(-22deg)}35%{transform:rotate(20deg)}55%{transform:rotate(-14deg)}75%{transform:rotate(8deg)}100%{transform:none}}
+/* after the Genius level: gold title, and a crown that drops onto the back of the zombie's head (it faces left, so
+   the crown leans right), then rides the bounce with a little lag so it hops on the head */
+#winOv.genius #winTitle{color:var(--yellow)}
+.hero .crown{display:none;position:absolute;width:7rem;height:auto;left:calc(64% - 3.5rem);top:calc(21% - 5rem);transform:rotate(18deg);transform-origin:50% 100%;filter:drop-shadow(0 0 .8rem rgba(255,210,63,.7))}
+#winOv.genius .hero .crown{display:block}
+#winOv.genius.open .hero .crown{animation:crownDrop .5s cubic-bezier(.3,1.6,.5,1) 1.3s both,crownHop .62s cubic-bezier(.3,0,.4,1) 2.02s infinite alternate}
+@keyframes crownDrop{from{opacity:0;transform:translateY(-9rem) rotate(50deg)}to{opacity:1;transform:rotate(18deg)}}
+@keyframes crownHop{from{transform:translateY(0) rotate(18deg)}to{transform:translateY(-.9rem) rotate(23deg)}}
+/* Dr. Brainstein (facing left, toward the zombie) swoops in from the right into the empty space by the third star,
+   says his line in a bubble above him, then zooms back off to the right. On a narrow phone he stays inside the screen. */
+#winDoc{position:absolute;right:max(-5rem,calc((30rem - 100vw) / 2 + .6rem));top:-4.2rem;width:10.5rem;z-index:3;pointer-events:none;visibility:hidden;transform:translateX(45rem) rotate(-20deg)}
+#winDoc img{display:block;width:100%;height:auto}
+#winDoc.in{visibility:visible;transform:none;transition:transform .6s cubic-bezier(.3,1.35,.5,1)}
+#winDoc.in img{animation:docHover 1s ease-in-out infinite alternate}
+@keyframes docHover{from{transform:translateY(0) rotate(-3deg)}to{transform:translateY(-.8rem) rotate(3deg)}}
+#winDoc.out{visibility:visible;transform:translate(45rem,-6rem) rotate(20deg);transition:transform .55s ease-in}
+#winDocSay{position:absolute;right:0;bottom:calc(100% + 3rem);width:max-content;max-width:24rem;white-space:nowrap;background:#fff;color:var(--plum);border:.26rem solid var(--plum);border-radius:2rem;padding:1rem 1.4rem;font-size:1.8rem;font-weight:700;line-height:1.2;text-align:center;transform:scale(0);transform-origin:calc(100% - 5.2rem) calc(100% + 3.5rem);transition:transform .15s ease-in}
+#winDoc.talk #winDocSay{transform:scale(1);transition:transform .18s cubic-bezier(.3,1.6,.5,1)}
+#winDocSay::before,#winDocSay::after{content:"";position:absolute;right:5.2rem;top:100%;border:1.1rem solid transparent;border-bottom:0;margin-right:-1.1rem}
+#winDocSay::before{border-top:1.9rem solid var(--plum)}
+#winDocSay::after{border-top:1.9rem solid #fff;margin-top:-.4rem;transform:scale(.8);transform-origin:50% 0}
 #winOv .rrow{gap:1rem;margin-top:1.6rem}
 #winOv .pill{min-width:10.6rem;padding-left:1rem;padding-right:1rem}
 
 /* levels */
 #levelsOv .inner,#settingsOv .inner{justify-content:flex-start;padding-top:calc(3rem + env(safe-area-inset-top))}
+/* Levels and Settings: the scroll bar sits one tile gap (1.3rem, as between level tiles) right of the level grid
+   (4 tiles = 33.5rem) on every screen. The left padding also allows for the bar's width so the grid stays centred */
+#levelsOv .inner,#settingsOv .inner{--sb:max(1.3rem,12px);width:min(100%, calc(36.1rem + 2 * var(--sb)));padding-left:calc(1.3rem + var(--sb));padding-right:1.3rem}
+#levelsOv .inner::-webkit-scrollbar-track,#settingsOv .inner::-webkit-scrollbar-track{margin:calc(7.4rem + env(safe-area-inset-top)) 0 2.4rem}
 .levels{display:grid;grid-template-columns:repeat(4,7.4rem);gap:1.3rem;margin-top:1rem}
 .lvl{width:7.4rem;height:8.2rem;border-radius:1.8rem;background:#fff;border:.3rem solid var(--plum);box-shadow:inset 0 -.5rem 0 var(--band),0 .3rem 0 rgba(18,14,46,.35);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.2rem;font-size:2.6rem;font-weight:700;color:var(--plum);padding-bottom:.4rem}
 .lvl:disabled{background:#4A448C;box-shadow:inset 0 -.5rem 0 #3D3780;color:#8C85C8;cursor:not-allowed}

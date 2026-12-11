@@ -15,8 +15,10 @@
   <div id="col">
     <div id="lvl" class="cartoon"></div>
     <div id="topbtns">
+      <button class="rbtn" id="goalBtn" title="Star goals" aria-label="Star goals" aria-expanded="false"><i data-ico="star"></i></button>
       <button class="rbtn" id="resetBtn" title="Restart level" aria-label="Restart level"><i data-ico="restart"></i></button>
       <button class="rbtn" id="menuBtn" title="Menu" aria-label="Menu"><i data-ico="menu"></i></button>
+      <div id="goalTip" role="status"></div>
     </div>
 
     <main id="stage">
@@ -140,11 +142,17 @@
     <h2 class="cartoon" id="winTitle">Zombies saved!</h2>
     <div class="subline" id="winOf"></div>
     <div id="winNote"></div>
-    <div class="stars" id="winStars"></div>
+    <div class="starbox">
+      <div class="stars" id="winStars"></div>
+      <div id="starTip" role="status"></div>
+    </div>
     <div class="hero">
       <span class="rays"></span>
       <span class="gshadow"></span>
-      <img data-art="zombieFull" alt="">
+      <!-- the zombie and (only after the Genius level) a gold crown on the back of its head bounce together -->
+      <span class="bod"><img data-art="zombieFull" alt=""><svg class="crown" viewBox="0 0 60 44" aria-hidden="true"><path d="M6 38 L2 10 L18 22 L30 3 L42 22 L58 10 L54 38 Z" fill="#FFD23F" stroke="#2A2250" stroke-width="3.5" stroke-linejoin="round"/><path d="M7 31 H53" stroke="#E3A81B" stroke-width="3"/><circle cx="30" cy="27" r="4" fill="#ff7fa6" stroke="#2A2250" stroke-width="2.5"/><circle cx="16" cy="29" r="2.6" fill="#7fd6ff" stroke="#2A2250" stroke-width="2"/><circle cx="44" cy="29" r="2.6" fill="#7fd6ff" stroke="#2A2250" stroke-width="2"/></svg></span>
+      <!-- only after the Genius level: Dr. Brainstein flies in from the left, swears he'll be back, and flies off -->
+      <div id="winDoc" aria-hidden="true"><div id="winDocSay"></div><img data-art="doctor" alt=""></div>
       <svg class="spark" style="left:3.6rem;top:6rem" viewBox="-10 -10 20 20"><path d="M0 -10 L2.4 -2.4 L10 0 L2.4 2.4 L0 10 L-2.4 2.4 L-10 0 L-2.4 -2.4z"/></svg>
       <svg class="spark" style="right:3rem;top:4rem;width:3rem;height:3rem;animation-delay:-.4s" viewBox="-10 -10 20 20"><path d="M0 -10 L2.4 -2.4 L10 0 L2.4 2.4 L0 10 L-2.4 2.4 L-10 0 L-2.4 -2.4z"/></svg>
       <svg class="spark" style="right:2.2rem;bottom:8.6rem;width:2.1rem;height:2.1rem;animation-delay:-.7s" viewBox="-10 -10 20 20"><path d="M0 -10 L2.4 -2.4 L10 0 L2.4 2.4 L0 10 L-2.4 2.4 L-10 0 L-2.4 -2.4z"/></svg>

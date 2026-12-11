@@ -28,6 +28,7 @@ const PIP_LAYOUT = {
 const ICONS = {
   restart: '<path d="M19.95 11a8 8 0 1 0 -.5 4m.5 5v-5h-5"/>',
   menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  star: '<path d="M12 17.75l-6.172 3.245l1.179 -6.873l-5 -4.867l6.9 -1l3.086 -6.253l3.086 6.253l6.9 1l-5 4.867l1.179 6.873z"/>',
   undo: '<path d="M9 14l-4 -4l4 -4"/><path d="M5 10h11a4 4 0 1 1 0 8h-1"/>',
   bulb: '<path d="M3 12h1m8 -9v1m8 8h1m-15.4 -6.4l.7 .7m12.1 -.7l-.7 .7"/><path class="glass" d="M9 16a5 5 0 1 1 6 0a3.5 3.5 0 0 0 -1 3a2 2 0 0 1 -4 0a3.5 3.5 0 0 0 -1 -3"/><path d="M9.7 17h4.6"/>',
   x: '<path d="M18 6l-12 12M6 6l12 12"/>',
@@ -159,6 +160,12 @@ const Sfx = (() => {
     wrong() { tone(233, .22, { type: 'square', vol: .06 }); tone(175, .5, { type: 'square', vol: .06, at: .26, slide: .85 }); tone(117, .5, { type: 'triangle', vol: .1, at: .26 }); },
     buzz() { tone(110, .2, { type: 'sawtooth', vol: .07 }); tone(117, .2, { type: 'square', vol: .035 }); },
     step() { tone(620, .035, { vol: .025 }); },
+    clunk() { tone(150, .2, { type: 'triangle', vol: .2, slide: .47 }); noise(.05, { vol: .05, freq: 900, q: 1.2 }); }, // tapping an old fence
+    // a gear: it lifts, ratchets round and drops back; knock: its iron knocks a fence off
+    knock() { noise(.08, { vol: .1, freq: 2600, q: .9 }); tone(520, .22, { type: 'triangle', vol: .1, slide: .4 }); },
+    spinLift() { tone(330, .12, { type: 'triangle', vol: .14, slide: 1.58 }); },
+    whirr() { [0, .035, .07].forEach(t => tone(1400, .025, { type: 'square', vol: .03, slide: .79, at: t })); },
+    spinClunk() { tone(160, .16, { vol: .3, slide: .44 }); tone(1200, .06, { type: 'square', vol: .04, slide: .42 }); },
     giggle() { [0, .09, .18, .27, .36].forEach((t, i) => tone(950 + i * 110, .08, { vol: .07, at: t, slide: 1.35 })); },
     laugh() { [0, .2, .4].forEach((t, i) => { tone(230 - i * 22, .17, { type: 'square', vol: .045, at: t, slide: .7 }); tone(345 - i * 30, .17, { type: 'triangle', vol: .05, at: t, slide: .75 }); }); },
     // the victory fanfare: a quick run up, then a big held chord with a cymbal
@@ -758,20 +765,30 @@ function loadLevel(i) {
   i = Math.max(0, Math.min(i, list.length - 1));
   const L = list[i];
   G.idx = i; G.level = L;
-  G.board = Engine.buildBoard(L.cells);
-  G.st = new Int8Array(G.board.edges.length);
+  G.board = Engine.levelBoard(L.cells, L.fixed, L.spinners); // a bolt tile's number counts only the fences the player builds
+  G.fixed = new Set(Engine.fixedEdges(G.board, L.fixed)); // old fences: built from the start, never removed
+  G.st = Engine.startState(G.board, L.fixed);
+  // gears: G.rot holds each one's turn; G.iron the edges its iron is on now (built into G.st). The player builds the
+  // gear tile's other sides; iron never counts for a bolt
+  G.rot = G.board.spinners.map(sp => sp.start); G.spinQ = 0;
+  Engine.spinState(G.board, G.st, G.rot); G.iron = Engine.ironSet(G.board, G.rot);
   G.actors = L.actors.map(a => { const s = Engine.moverStart(a); return { ...a, idx: s.idx, dir: s.dir, cell: a.startCell, anim: null }; });
   G.undo = []; G.moves = 0; G.turns = 0; G.hints = 0; G.solved = false; G.t0 = performance.now(); G.pausedAt = 0;
+  goalTip(false);
   G.prevClue = null; G.wasClosedKey = ''; G.tipIdx = 0; G.tipShown = false; G.hintTarget = null;
   G.fxToken++; G.loadToken++; // cancel effects and delayed win steps from a previous level
   lastInputAt = performance.now(); setNudge(false);
-  const sol = Engine.solve(G.board, { zombies: staticOf('zombie'), robots: staticOf('robot'), limit: 2 });
+  const sol = Engine.solve(G.board, { zombies: staticOf('zombie'), robots: staticOf('robot'), fixed: [...G.fixed], limit: 2 });
   G.solInfo = sol;
   G.solSt = sol.count >= 1 ? Engine.edgesFromInside(G.board, sol.solutions[0].map(x => x === 1)) : null;
+  G.solRot = sol.count >= 1 && sol.rots ? sol.rots[0] : null; // the gears' turns in the answer
+  G.goalIron = G.solRot ? Engine.ironSet(G.board, G.solRot) : new Set(); // where their iron goes
   // targets for the third star
-  const fences = G.solSt ? G.solSt.reduce((n, v) => n + (v === 1 ? 1 : 0), 0) : 20;
-  G.par = { moves: Math.ceil(fences * 1.3) + (L.moving ? 6 : 2), secs: 20 + fences * 6 };
-  G.trace = null;
+  const fences = G.solSt ? G.solSt.reduce((n, v, e) => n + (v === 1 && !G.goalIron.has(e) ? 1 : 0), 0) - G.fixed.size + G.board.spinners.reduce((n, sp) => n + spinTaps(sp.i), 0) : 20; // the fences the player builds, and taps on gears
+  // time is generous: it only catches players who take far too long. A level can set its own (time, in seconds,
+  // from tools/importlevels.js); the default is 1 minute plus 10 seconds per fence, rounded up to a half minute
+  G.par = { moves: Math.ceil(fences * 1.3) + (L.moving ? 6 : 2), secs: L.time || Math.ceil((60 + fences * 10) / 30) * 30 };
+  G.trace = null; G.fx = { knocks: [] };
   buildBoardSVG();
   refresh(true);
   $('#lvl').textContent = levelTitle(L, i);
@@ -857,6 +874,8 @@ function drawTuft(parent, c) {
 }
 // the bolts (or the crossed-out bolt) of one energy tile; used = how many bolts are already spent
 function drawClue(parent, c, defsId) {
+  const shown = c.shown !== undefined ? c.shown : c.clue; // old fences use no bolts
+  c = { ...c, clue: shown };
   const g = el('g', { class: 'clue', transform: `translate(${(c.x * S).toFixed(1)} ${(c.y * S).toFixed(1)})` }, parent);
   const inner = el('g', {}, g);
   let pips = [];
@@ -892,6 +911,49 @@ function drawFace(parent, type) {
 function fenceLines(A, B, layers) {
   const at = { x1: (A.x * S).toFixed(1), y1: (A.y * S).toFixed(1), x2: (B.x * S).toFixed(1), y2: (B.y * S).toFixed(1) };
   return ['fglow', 'fout', 'fcore', 'fmid'].map((cls, k) => el('line', { ...at, class: 'f ' + cls }, layers[k]));
+}
+// An old fence: an iron rod with two rivets, already built when the level starts. It has no power of its own:
+// once the level is won the power runs into it from the player's fence (a blue glow and a running current).
+// The square iron posts at its ends are drawn by drawPost. glowLayer gets the win glow (behind every fence).
+function drawOld(parent, A, B, glowLayer) {
+  const at = { x1: (A.x * S).toFixed(1), y1: (A.y * S).toFixed(1), x2: (B.x * S).toFixed(1), y2: (B.y * S).toFixed(1) };
+  if (glowLayer) el('line', { ...at, class: 'iglow' }, glowLayer);
+  const g = el('g', { class: 'iron' }, parent);
+  // the shine sits on the rod's upper side and the shade on its lower side, measured across the rod, so a
+  // straight-up rod is lit the same way as a slanted one (its "upper" side is the left one)
+  const dx = (B.x - A.x) * S, dy = (B.y - A.y) * S, len = Math.hypot(dx, dy);
+  let nx = dy / len, ny = -dx / len;
+  if (ny > 1e-6 || (Math.abs(ny) <= 1e-6 && nx > 0)) { nx = -nx; ny = -ny; }
+  const off = d => ({ x1: (A.x * S + nx * d).toFixed(1), y1: (A.y * S + ny * d).toFixed(1), x2: (B.x * S + nx * d).toFixed(1), y2: (B.y * S + ny * d).toFixed(1) });
+  el('line', { ...at, class: 'io' }, g); el('line', { ...at, class: 'ir' }, g);
+  el('line', { ...off(-1.8), class: 'is' }, g); el('line', { ...off(1.6), class: 'ih' }, g);
+  el('line', { ...at, class: 'icur' }, g);
+  [.28, .72].forEach(t => el('circle', { cx: ((A.x + (B.x - A.x) * t) * S).toFixed(1), cy: ((A.y + (B.y - A.y) * t) * S).toFixed(1), r: 2.1, class: 'irv' }, g));
+  return g;
+}
+function drawPost(parent, V) {
+  const x = V.x * S, y = V.y * S, g = el('g', { class: 'ipost' }, parent);
+  el('rect', { x: (x - 4.8).toFixed(1), y: (y - 4.8).toFixed(1), width: 9.6, height: 9.6, rx: 1.8 }, g);
+  el('circle', { cx: x.toFixed(1), cy: y.toFixed(1), r: 2.1 }, g);
+  return g;
+}
+// Tapping an old fence: it wobbles, a little padlock pops up over it and it clunks. Nothing changes and no move counts.
+function oldNudge(e) {
+  const g = G.oldEls && G.oldEls.get(e);
+  if (!g) return;
+  g.classList.remove('wob'); void g.getBoundingClientRect(); g.classList.add('wob');
+  const E = G.board.edges[e], A = G.board.verts[E.a], B = G.board.verts[E.b];
+  drawPadlock(G.layers.gFx, (A.x + B.x) / 2 * S, (A.y + B.y) / 2 * S);
+  Sfx.clunk();
+}
+function drawPadlock(parent, x, y) {
+  const k = el('g', { transform: `translate(${x.toFixed(1)} ${(y - 16).toFixed(1)})` }, parent), inner = el('g', { class: 'padlock' }, k);
+  el('path', { d: 'M-4.5 -1 v-4 a4.5 4.5 0 0 1 9 0 v4', class: 'pl-shackle-o' }, inner);
+  el('path', { d: 'M-4.5 -1 v-4 a4.5 4.5 0 0 1 9 0 v4', class: 'pl-shackle' }, inner);
+  el('rect', { x: -7.5, y: -2, width: 15, height: 12, rx: 2.5, class: 'pl-body' }, inner);
+  el('circle', { cx: 0, cy: 3.4, r: 1.6, class: 'pl-hole' }, inner);
+  setTimeout(() => k.remove(), 1000);
+  return k;
 }
 // the yellow "maybe" fence: a dashed note line, shown only while the edge is marked maybe
 function drawMaybe(parent, A, B) {
@@ -940,6 +1002,64 @@ function drawTrack(parent, pts, closed) {
   return g;
 }
 
+// A gear: a chunky iron cog in the middle of an ordinary tile, carrying iron fences on some of the tile's sides. A tap
+// turns the cog and its iron (the tile stays put). pattern: the sides with iron at turn 0; rot: its turn now.
+// glowL: the blurred glow layer, where the iron's win glow turns along with it.
+function drawSpinner(sockL, spinL, c, pattern, rot, glowL) {
+  const x = c.x * S, y = c.y * S, at = `translate(${x.toFixed(1)} ${y.toFixed(1)})`;
+  el('circle', { r: 24.5, class: 'cog-hole', transform: at }, sockL);
+  const shadow = el('circle', { r: 22, class: 'spin-shadow', transform: `translate(${x.toFixed(1)} ${(y + 5).toFixed(1)})` }, sockL);
+  const holder = el('g', { transform: at, class: 'spinner' }, spinL), g = el('g', { class: 'spin-g' }, holder);
+  const gg = el('g', { class: 'spin-g' }, el('g', { transform: at }, glowL));
+  const teeth = 10, pts = [];
+  for (let i = 0; i < teeth * 4; i++) { const a = i / (teeth * 4) * Math.PI * 2, r = i % 4 < 2 ? 22.5 : 18.5; pts.push((Math.cos(a) * r).toFixed(1) + ',' + (Math.sin(a) * r).toFixed(1)); }
+  el('polygon', { points: pts.join(' '), class: 'cog-teeth' }, g);
+  el('circle', { r: 14.5, class: 'cog-disc' }, g);
+  el('path', { d: 'M-10 -6 A12 12 0 0 1 6 -11', class: 'cog-shine' }, g);
+  for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + i * Math.PI / 2; el('circle', { cx: (Math.cos(a) * 9.5).toFixed(1), cy: (Math.sin(a) * 9.5).toFixed(1), r: 1.8, class: 'cog-rivet' }, g); }
+  el('circle', { r: 5, class: 'cog-hub' }, g); el('circle', { r: 2, class: 'cog-pin' }, g);
+  const iron = el('g', {}, g), posts = new Set();
+  const P = k => { const [px, py] = Engine.cornerOf(0, 0, k % 6); return { x: px, y: py }; };
+  for (const k of pattern) { drawOld(iron, P(k), P(k + 1), gg); posts.add(k % 6); posts.add((k + 1) % 6); }
+  posts.forEach(k => drawPost(iron, P(k)));
+  g.style.transform = gg.style.transform = `rotate(${rot * 60}deg)`;
+  return { g, gg, shadow, holder, cell: c.i, fx: spinL, x, y, vis: rot, q: 0 };
+}
+// One turn of a gear (0.35 s): the cog and its iron lift, turn 60° clockwise with a little overshoot, and drop back
+// with a clunk and puffs of dust (land() runs then). Taps during a turn queue up and play faster. done() runs once
+// it has landed.
+function spinTurn(s, sfx, done, land) {
+  const from = s.vis * 60, to = from + 60, dur = 350 * (s.q > 1 ? .55 : 1); // 0.35 s (designer, 11 Dec); the lifted moments stay short
+  sfx('spinLift'); setTimeout(() => sfx('whirr'), dur * .13);
+  const anim = s.g.animate([
+    { transform: `translateY(0px) scale(1) rotate(${from}deg)`, easing: 'cubic-bezier(.2,.7,.4,1)' },
+    { transform: `translateY(-12px) scale(1.14) rotate(${from}deg)`, offset: .13, easing: 'cubic-bezier(.5,0,.3,1)' },
+    { transform: `translateY(-12px) scale(1.14) rotate(${to + 5}deg)`, offset: .66, easing: 'ease-out' },
+    { transform: `translateY(-12px) scale(1.14) rotate(${to}deg)`, offset: .71, easing: 'cubic-bezier(.6,0,1,1)' },
+    { transform: `translateY(1.5px) scale(1.05,.93) rotate(${to}deg)`, offset: .85, easing: 'ease-out' },
+    { transform: `translateY(0px) scale(1) rotate(${to}deg)` },
+  ], { duration: dur, fill: 'forwards' });
+  const ganim = s.gg.animate(anim.effect.getKeyframes(), { duration: dur, fill: 'forwards' });
+  s.shadow.animate([{ opacity: 0 }, { opacity: .6, offset: .13 }, { opacity: .6, offset: .71 }, { opacity: 0, offset: .85 }, { opacity: 0 }], { duration: dur });
+  s.anim = anim; s.ganim = ganim;
+  const landT = setTimeout(() => {
+    sfx('spinClunk');
+    if (land) land();
+    for (let k = 0; k < 6; k++) {
+      const [cx, cy] = Engine.cornerOf(0, 0, k), p = el('circle', { cx: (s.x + cx * S * 1.02).toFixed(1), cy: (s.y + cy * S * 1.02 + 3).toFixed(1), r: 3.5, class: 'puff' }, s.fx);
+      p.animate([{ transform: 'translate(0,0) scale(1)', opacity: .85 }, { transform: `translate(${(cx * S * .35).toFixed(1)}px,${(cy * S * .35).toFixed(1)}px) scale(1.8)`, opacity: 0 }], { duration: 260, easing: 'ease-out' }).onfinish = () => p.remove();
+    }
+  }, dur * .84);
+  anim.oncancel = () => clearTimeout(landT);
+  anim.onfinish = () => { s.vis++; s.g.style.transform = s.gg.style.transform = `rotate(${s.vis * 60}deg)`; anim.cancel(); ganim.cancel(); s.anim = s.ganim = null; done(); };
+}
+// a gear shown at turn rot straight away (Undo, Restart)
+function spinSet(s, rot) {
+  if (s.anim) { s.anim.oncancel = null; s.anim.cancel(); s.anim = null; }
+  if (s.ganim) { s.ganim.cancel(); s.ganim = null; }
+  s.q = 0; s.vis = rot; s.g.style.transform = s.gg.style.transform = `rotate(${rot * 60}deg)`;
+}
+
 /* ================= board build ================= */
 function buildBoardSVG() {
   const svg = $('#board');
@@ -950,15 +1070,15 @@ function buildBoardSVG() {
   const xs = b.verts.map(v => v.x * S), ys = b.verts.map(v => v.y * S);
   const minX = Math.min(...xs) - 12, maxX = Math.max(...xs) + 12, minY = Math.min(...ys) - 14, maxY = Math.max(...ys) + 20;
   const w = maxX - minX, h = maxY - minY;
-  svg.setAttribute('viewBox', `${minX.toFixed(1)} ${minY.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}`);
+  zoomBase([minX, minY, w, h]); // sets the viewBox; a restart of the same level keeps the zoom
   // small boards don't blow up: a tile is never bigger than 50 design pixels (43 on the 390-wide phone layout is typical)
   svg.style.maxWidth = (w / S * 5).toFixed(2) + 'rem'; svg.style.maxHeight = (h / S * 5).toFixed(2) + 'rem';
   addDefs(svg, 'b', [minX, minY, w, h]);
   const layer = n => el('g', { class: n }, svg);
   const gBase = layer('basel'), gTiles = layer('tiles'), gLit = layer('lits'), gDeco = layer('deco'), gShadows = layer('shadows'), gEdges = layer('edges'),
-    gGlow = layer('glows'), gOut = layer('outs'), gCore = layer('cores'), gMid = layer('mids'), gRuns = layer('runs'), gJoints = layer('joints'),
+    gGlow = layer('glows'), gSpinGlow = layer('spinglows'), gOut = layer('outs'), gCore = layer('cores'), gMid = layer('mids'), gSock = layer('sockets'), gSpin = layer('spins'), gOld = layer('olds'), gRuns = layer('runs'), gJoints = layer('joints'),
     gPips = layer('pips'), gHint = layer('hints'), gActors = layer('actors'), gArrows = layer('arrows'), gFx = layer('fx'), gHand = layer('handl');
-  gGlow.setAttribute('filter', 'url(#bblur)');
+  gGlow.setAttribute('filter', 'url(#bblur)'); gSpinGlow.setAttribute('filter', 'url(#bblur)');
   G.layers = { gHint, gHand, gFx, gActors, gJoints, gArrows, gRuns };
   parts.length = 0;
   b.cells.forEach(c => el('polygon', { points: hexPts(c, 1, 9), class: 'base' }, gBase));
@@ -966,7 +1086,8 @@ function buildBoardSVG() {
   G.litEls = b.cells.map(c => el('polygon', { points: hexPts(c, 1), class: 'lit', fill: 'url(#blit)' }, gLit));
   // small grass tufts on plain tiles only (never on bolt tiles or where a character stands or walks)
   const occupied = new Set(G.actors.flatMap(a => a.route));
-  G.tuftEls = b.cells.map(c => (c.clue != null || occupied.has(c.i)) ? null : drawTuft(gDeco, c));
+  const spinCells = new Set(b.spinners.map(sp => sp.cell));
+  G.tuftEls = b.cells.map(c => (c.clue != null || occupied.has(c.i) || spinCells.has(c.i)) ? null : drawTuft(gDeco, c));
   // a gray track shows the way each walker goes
   G.actors.filter(a => a.mode !== 'static').forEach(a => drawTrack(gDeco, a.route.map(cellXY), a.mode === 'loop'));
   G.edgeEls = b.edges.map(e => {
@@ -977,6 +1098,18 @@ function buildBoardSVG() {
     drawX(g, (A.x + B.x) / 2 * S, (A.y + B.y) / 2 * S);
     return { g, f: fenceLines(A, B, [gGlow, gOut, gCore, gMid]) };
   });
+  // old fences, with an iron post at each of their corners
+  G.oldEls = new Map();
+  G.oldVerts = new Set();
+  for (const e of G.fixed) {
+    const E = b.edges[e];
+    G.oldEls.set(e, drawOld(gOld, b.verts[E.a], b.verts[E.b], gGlow));
+    G.oldVerts.add(E.a); G.oldVerts.add(E.b);
+  }
+  G.oldVerts.forEach(v => drawPost(gOld, b.verts[v]));
+  // gears
+  G.spinEls = b.spinners.map(sp => drawSpinner(gSock, gSpin, b.cells[sp.cell], sp.pattern, G.rot[sp.i], gSpinGlow));
+  G.spinVerts = new Set(b.spinners.flatMap(sp => b.cells[sp.cell].verts));
   G.clueEls = b.cells.filter(c => c.clue != null).map(c => drawClue(gPips, c, 'b'));
   // a bolt tile with too many fences glows red (hidden until then)
   G.clueEls.forEach(ce => { ce.warn = drawWarn(gLit, b.cells[ce.cell]); });
@@ -1010,15 +1143,17 @@ function updateFacing(a) {
 /* ================= refresh / analysis ================= */
 function refresh(silent) {
   const actors = G.actors.map(a => ({ type: a.type, cell: a.cell, ref: a }));
-  const an = Engine.analyze(G.board, G.st, actors);
+  const an = Engine.analyze(G.board, G.st, actors, G.iron);
   G.an = an;
+  // once the fence closes into one loop, the power runs through the iron too (right answer or not)
+  $('#board').classList.toggle('closed', !!an.closed);
   const badSet = new Set(an.badVerts);
   const isOver = c => c >= 0 && an.clueState[c] === 'over';
   G.edgeEls.forEach((E, i) => {
     const s = G.st[i], e = G.board.edges[i];
     E.g.classList.toggle('x', s === 2);
     E.g.classList.toggle('maybe', s === 3);
-    E.f.forEach(l => l.classList.toggle('on', s === 1));
+    E.f.forEach(l => l.classList.toggle('on', s === 1 && !G.fixed.has(i) && !G.iron.has(i)));
     E.f[2].classList.toggle('bad', s === 1 && (badSet.has(e.a) || badSet.has(e.b)));
     // fences around a bolt tile that has too many turn red with it
     const hot = s === 1 && (isOver(e.c0) || isOver(e.c1));
@@ -1026,14 +1161,16 @@ function refresh(silent) {
   });
   // fence corners get a small joint; a loose end gets a spark star so the player sees where the fence is still open
   const gJ = G.layers.gJoints; gJ.innerHTML = '';
+  const ironV = new Set(); // the corners of a gear's iron have its iron posts
+  G.iron.forEach(e => { ironV.add(G.board.edges[e].a); ironV.add(G.board.edges[e].b); });
   for (let v = 0; v < an.deg.length; v++) {
-    if (!an.deg[v]) continue;
+    if (!an.deg[v] || G.oldVerts.has(v) || ironV.has(v) || (G.spinQ && G.spinVerts.has(v))) continue; // an old fence's corner has its iron post (and no power, so no spark)
     const V = G.board.verts[v], x = (V.x * S).toFixed(1), y = (V.y * S).toFixed(1);
     if (an.deg[v] === 1) drawSpark(el('g', { class: 'loose', transform: `translate(${x} ${y})` }, gJ));
     else el('circle', { cx: x, cy: y, r: 3.3, class: 'joint' }, gJ);
   }
   G.clueEls.forEach(ce => {
-    const used = an.clueCounts[ce.cell];
+    const used = an.clueCounts[ce.cell] - (G.board.cells[ce.cell].old || 0); // old fences use no bolts
     ce.pips.forEach((p, k) => p.classList.toggle('used', k < used));
     ce.g.classList.toggle('over', an.clueState[ce.cell] === 'over');
     ce.warn.classList.toggle('on', an.clueState[ce.cell] === 'over');
@@ -1053,8 +1190,8 @@ function refresh(silent) {
   updateArrows();
   // the hand goes once its edge has been changed (a walker hint also after any other move: the walkers have moved)
   const t = G.hintTarget;
-  if (t && (G.st[t.e] === t.v || (t.timing && G.turns !== t.turns))) { clearHint(); if (t.guide) setTimeout(guideNext, 350); if (t.v === 2 && G.mode === 'x') setMode('fence'); }
-  if (!G.solved && an.solved) win();
+  if (t && (t.spin != null ? spinGoals(t.spin).includes(G.rot[t.spin]) : G.st[t.e] === t.v || (t.timing && G.turns !== t.turns))) { clearHint(); if (t.guide) setTimeout(guideNext, 350); if (t.v === 2 && G.mode === 'x') setMode('fence'); }
+  if (!G.solved && an.solved && !G.spinQ) win(); // a gear lands first
   renderDevLive();
 }
 // Each walker's arrow (or turn-around mark) shows where it goes next. It goes away the moment the walker
@@ -1129,10 +1266,13 @@ function edgeBetweenVerts(a, b) {
   return -1;
 }
 const P = { active: false };
-function snapshot() { return { st: G.st.slice(), actors: G.actors.map(a => ({ idx: a.idx, dir: a.dir, cell: a.cell })) }; }
+function snapshot() { return { st: G.st.slice(), rot: G.rot.slice(), actors: G.actors.map(a => ({ idx: a.idx, dir: a.dir, cell: a.cell })) }; }
 function restore(s) {
   if (G.cry) cancelCry();
   G.st.set(s.st);
+  if (s.rot.some((r, i) => r !== G.rot[i] || G.spinEls[i].q)) { G.rot = s.rot.slice(); G.spinEls.forEach((el2, i) => spinSet(el2, G.rot[i])); G.spinQ = 0; }
+  G.iron = Engine.ironSet(G.board, G.rot);
+  if (G.fx && G.fx.knocks) { G.fx.knocks.forEach(k => k.remove()); G.fx.knocks = []; }
   G.actors.forEach((a, i) => { const x = s.actors[i]; a.idx = x.idx; a.dir = x.dir; a.cell = x.cell; a.anim = null; a.pos = cellXY(a.cell); placeActor(a, a.pos); updateFacing(a); });
 }
 // One change to an edge. Placing or removing a fence is a move: every walker then takes its turn.
@@ -1175,6 +1315,8 @@ function nextNote() {
 // X mode (also press-and-hold, or right-click): a tap marks an X, or removes the X that is there.
 // Maybe mode: a tap puts a yellow maybe fence, or removes the maybe fence that is there.
 function applyTap(e, kind) {
+  if (G.fixed.has(e)) { oldNudge(e); return; } // old fences never change
+  if (G.iron.has(e)) { ironNudge(e); return; } // a gear's iron is only ever turned
   const s = G.st[e];
   const v = kind === 'x' ? (s === 2 ? 0 : 2) : kind === 'maybe' ? (s === 3 ? 0 : 3) : (s === 0 || s === 3 ? 1 : 0);
   if (changeEdge(e, v)) { P.changed = true; feedback(e, v, nextNote()); refresh(); }
@@ -1184,6 +1326,7 @@ function applyTap(e, kind) {
 // marks or maybe fences). Every change is remembered so that going back the way you came takes it away again.
 function dragEdge(e, fromV) {
   if (G.solved || P.stopped) return; // the level was just won, or a wrong fence was closed, partway through this stroke
+  if (G.fixed.has(e) || G.iron.has(e)) return; // a stroke passes over an old fence or a gear's iron and leaves it as it is (the next edge sets what the stroke does)
   const s = G.st[e];
   if (!P.op) P.op = P.kind === 'x' ? (s === 2 ? 'unx' : 'x') : P.kind === 'maybe' ? (s === 3 ? 'unmaybe' : 'maybe') : (s === 1 ? 'erase' : 'draw');
   let v;
@@ -1287,11 +1430,143 @@ function finishGesture() {
   P.changed = false;
 }
 
+/* ================= zoom ================= */
+// Scroll the mouse wheel (or pinch a trackpad) over the board to zoom in and out around the pointer. On a phone,
+// pinch with two fingers to zoom and slide them together to look around. The board never gets smaller than its
+// normal fit, so zooming all the way out shows the whole level again, and never bigger than the tiles of level 1
+// (the biggest a tile ever is), so the small early levels don't zoom at all. Zoomed in, the board fills the whole
+// screen height, behind the buttons, tips and Dr. Brainstein. Zoom is done with the board's viewBox, so taps still
+// land on the right edges and the fences stay sharp.
+const Z = { z: 1, max: 1, home: 1, wantHome: false, cx: 0, cy: 0, base: null, id: null, anim: 0, pinch: null, lock: false, touches: new Map() };
+function zoomBase(box) {
+  const same = Z.base && Z.id === (G.level && G.level.id) && Z.base.every((v, i) => Math.abs(v - box[i]) < .01);
+  Z.base = box; Z.id = G.level && G.level.id;
+  if (!same) { cancelAnimationFrame(Z.anim); Z.z = 1; Z.wantHome = true; Z.cx = box[0] + box[2] / 2; Z.cy = box[1] + box[3] / 2; } // a new level starts at its home zoom
+  applyZoom();
+}
+function applyZoom() {
+  const b = Z.base; if (!b) return;
+  const svg = $('#board'), stage = $('#stage'), sr = stage.getBoundingClientRect();
+  // the board's normal (zoomed out) size: it fits the play area, and a tile is at most 5rem (as on level 1)
+  const tileMax = 5 * parseFloat(getComputedStyle(document.documentElement).fontSize) / S; // screen pixels per board unit
+  const s0 = Math.min(Math.min(sr.width, b[2] * tileMax) / b[2], Math.min(sr.height, b[3] * tileMax) / b[3]);
+  Z.max = s0 > 0 ? tileMax / s0 : 1; if (Z.max < 1.15) Z.max = 1; // a board shown nearly full size doesn't zoom
+  // Home zoom, where a level starts: a board that can zoom starts as big as fits the screen's width (with about a
+  // button's width spare at each side) and the height between the top and bottom buttons. On a wide or short
+  // screen that is bigger than the normal fit; on a tall phone the normal fit already fills the width.
+  const rem = tileMax * S / 5, cr = $('#col').getBoundingClientRect(), midY = sr.top + sr.height / 2;
+  const top = $('#topbtns').getBoundingClientRect().bottom + 1.5 * rem;
+  const bot = Math.min(...['#undoBtn', '#mode', '#hintBtn'].map(q => $(q).getBoundingClientRect().top)) - 1.5 * rem;
+  const sHome = Math.min((cr.width - 7.6 * rem) / Math.max(1, b[2] - 24), 2 * Math.min(midY - top, bot - midY) / Math.max(1, b[3] - 34)); // the tiles, without the board's margin
+  Z.home = Z.max > 1 && s0 > 0 ? Math.max(1, Math.min(Z.max, sHome / s0)) : 1; if (Z.home < 1.05) Z.home = 1;
+  if (Z.wantHome) { Z.z = Z.home; Z.wantHome = false; }
+  Z.z = Math.max(1, Math.min(Z.max, Z.z));
+  const w = b[2] / Z.z, h = b[3] / Z.z;
+  Z.cx = Math.max(b[0] + w / 2, Math.min(b[0] + b[2] - w / 2, Z.cx));
+  Z.cy = Math.max(b[1] + h / 2, Math.min(b[1] + b[3] - h / 2, Z.cy));
+  const on = Z.z > 1.001;
+  stage.classList.toggle('zoomed', on);
+  if (!on) {
+    Object.assign(svg.style, { left: '', top: '', width: '', height: '' });
+    svg.setAttribute('viewBox', b.map(v => v.toFixed(2)).join(' '));
+    return;
+  }
+  // zoomed: the board is drawn over the whole column (top to bottom), at scale s0 * z, with (cx, cy) still in the
+  // middle of the play area, so nothing jumps when zooming starts
+  const s = s0 * Z.z;
+  const px = v => v.toFixed(1) + 'px';
+  Object.assign(svg.style, { left: px(cr.left - sr.left), top: px(cr.top - sr.top), width: px(cr.width), height: px(cr.height) });
+  const x0 = Z.cx - (sr.left + sr.width / 2 - cr.left) / s, y0 = Z.cy - (sr.top + sr.height / 2 - cr.top) / s;
+  svg.setAttribute('viewBox', [x0, y0, cr.width / s, cr.height / s].map(v => v.toFixed(2)).join(' '));
+  svg.classList.toggle('fade', cr.width < innerWidth - 2); // a column narrower than the window fades out at its sides
+}
+// zoom to nz keeping the board point under the screen point (x, y) where it is
+function zoomAt(x, y, nz) {
+  cancelAnimationFrame(Z.anim);
+  nz = Math.max(1, Math.min(Z.max, nz)); if (nz < 1.03) nz = 1;
+  const p = svgPoint({ clientX: x, clientY: y });
+  Z.cx = p.x + (Z.cx - p.x) * Z.z / nz; Z.cy = p.y + (Z.cy - p.y) * Z.z / nz; Z.z = nz;
+  applyZoom();
+}
+// slide the zoomed board by (dx, dy) screen pixels
+function zoomPan(dx, dy) {
+  const m = $('#board').getScreenCTM(); if (!m || !m.a) return;
+  Z.cx -= dx / m.a; Z.cy -= dy / m.a; applyZoom();
+}
+// glide back to the home view, where the whole board shows (after a win)
+function zoomOut() {
+  if (!Z.base || (Math.abs(Z.z - Z.home) < .001 && Math.abs(Z.cx - Z.base[0] - Z.base[2] / 2) < .5 && Math.abs(Z.cy - Z.base[1] - Z.base[3] / 2) < .5)) return;
+  const b = Z.base, from = { z: Z.z, cx: Z.cx, cy: Z.cy }, to = { z: Z.home, cx: b[0] + b[2] / 2, cy: b[1] + b[3] / 2 }, t0 = performance.now(), dur = 420;
+  const step = now => {
+    const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+    Z.z = 1 / (1 / from.z + (1 / to.z - 1 / from.z) * e); Z.cx = from.cx + (to.cx - from.cx) * e; Z.cy = from.cy + (to.cy - from.cy) * e;
+    applyZoom();
+    if (k < 1) Z.anim = requestAnimationFrame(step);
+  };
+  cancelAnimationFrame(Z.anim); Z.anim = requestAnimationFrame(step);
+  setTimeout(() => { if (Math.abs(Z.z - to.z) > .001 && G.solved) { cancelAnimationFrame(Z.anim); Object.assign(Z, to); applyZoom(); } }, dur + 300); // even if frames stop
+}
+// a second finger came down: the first finger's stroke was the start of a pinch, so take it back
+function cancelStroke() {
+  if (!P.active) return;
+  clearTimeout(P.timer);
+  P.active = false;
+  if (P.changed || P.op) { restore(P.snapshot); G.moves = P.moves0; refresh(true); }
+  P.changed = false; P.trail = []; P.path = []; P.op = null;
+}
+function setupZoom(area) {
+  area.addEventListener('wheel', ev => {
+    ev.preventDefault(); // the page itself never scrolls or zooms
+    if (!G.level || G.solved || overlayOpen()) return;
+    const d = ev.deltaY * (ev.deltaMode === 1 ? 16 : ev.deltaMode === 2 ? 400 : 1);
+    const f = Math.exp(-Math.max(-300, Math.min(300, d)) * (ev.ctrlKey ? .01 : .0018)); // ctrl: a trackpad pinch
+    zoomAt(ev.clientX, ev.clientY, Z.z * f);
+  }, { passive: false });
+  // two fingers: these listeners run before the drawing ones and keep them out of a pinch
+  const pts = Z.touches, two = () => [...pts.values()].slice(0, 2);
+  const startPinch = () => {
+    const [a, b] = two();
+    Z.pinch = { d: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)), z: Z.z, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+  };
+  area.addEventListener('pointerdown', ev => {
+    if (ev.pointerType !== 'touch') return;
+    pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (pts.size >= 2 && G.level && !G.solved) {
+      ev.preventDefault(); ev.stopImmediatePropagation();
+      try { area.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+      cancelStroke(); Z.lock = true; startPinch();
+    } else if (Z.lock) { ev.stopImmediatePropagation(); } // a finger left over from a pinch draws nothing until all are up
+  });
+  area.addEventListener('pointermove', ev => {
+    if (!pts.has(ev.pointerId)) return;
+    pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (!Z.lock) return;
+    ev.stopImmediatePropagation();
+    if (!Z.pinch || pts.size < 2 || G.solved) return;
+    const [a, b] = two(), d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    zoomPan(mx - Z.pinch.mx, my - Z.pinch.my);
+    zoomAt(mx, my, Z.pinch.z * d / Z.pinch.d);
+    Z.pinch.mx = mx; Z.pinch.my = my;
+    if (Z.z === 1 || Z.z === Z.max) startPinch(); // at a limit: the next spread or squeeze works straight away
+  });
+  const up = ev => {
+    if (!pts.delete(ev.pointerId)) return;
+    if (pts.size >= 2) startPinch(); else Z.pinch = null;
+    if (Z.lock) ev.stopImmediatePropagation();
+    if (!pts.size) Z.lock = false;
+  };
+  area.addEventListener('pointerup', up);
+  area.addEventListener('pointercancel', up);
+  area.addEventListener('gesturestart', e => e.preventDefault()); // older iPhones: no page zoom on the board
+  window.addEventListener('resize', () => setTimeout(applyZoom)); // after the layout has settled
+}
+
 // A press acts at once: touching an edge builds (or removes) it straight away, and every edge whose middle
 // the finger slides past after that joins in. Presses are caught over the whole play area, so drawing along the outside
 // edges works even when the finger is a little off the board.
 function setupInput() {
   const area = $('#stage');
+  setupZoom(area);
   area.addEventListener('pointerdown', ev => {
     if (G.solved || !G.level || P.active) return;
     Sfx.unlock();
@@ -1304,10 +1579,11 @@ function setupInput() {
     if (G.tipKind === 'mistake') hideTip();
     hover(-1);
     const e0 = nearestEdge(p);
-    if (e0 >= 0) touchEdge(e0);
+    P.spin = spinnerAt(p); // a tap on a gear's cog turns it, once the finger lifts
+    if (e0 >= 0 && P.spin < 0) touchEdge(e0);
     clearTimeout(P.timer);
     // press and hold (touch) marks an X instead
-    if (ev.pointerType !== 'mouse' && e0 >= 0 && P.kind !== 'x') {
+    if (ev.pointerType !== 'mouse' && e0 >= 0 && P.kind !== 'x' && !G.fixed.has(e0) && P.spin < 0) {
       P.timer = setTimeout(() => {
         if (!P.active || P.moved || G.solved) return;
         restore(P.snapshot); G.moves = P.moves0; P.trail = []; P.path = [e0]; P.changed = false; P.op = 'held';
@@ -1317,7 +1593,7 @@ function setupInput() {
     }
   });
   area.addEventListener('pointermove', ev => {
-    if (!P.active) { if (ev.pointerType === 'mouse' && G.level && !G.solved && !overlayOpen()) hover(nearestEdge(svgPoint(ev))); return; }
+    if (!P.active) { if (ev.pointerType === 'mouse' && G.level && !G.solved && !overlayOpen()) { const p = svgPoint(ev), si = spinnerAt(p); hover(si >= 0 ? -1 : nearestEdge(p)); G.spinEls.forEach((x, i) => x.holder.classList.toggle('hov', i === si)); } return; }
     if (ev.pointerId !== P.id || P.op === 'held' || P.stopped || G.solved) return; // once the fence is closed, the finger draws no more
     const p = svgPoint(ev);
     if (!P.moved && Math.hypot(ev.clientX - P.sx, ev.clientY - P.sy) >= 9) { P.moved = true; clearTimeout(P.timer); }
@@ -1335,6 +1611,9 @@ function setupInput() {
     if (!P.active || ev.pointerId !== P.id) return;
     clearTimeout(P.timer);
     P.active = false;
+    if (!P.moved && P.path.length === 1 && G.fixed.has(P.path[0]) && !G.solved) oldNudge(P.path[0]); // a tap on an old fence
+    if (!P.moved && P.path.length === 1 && G.iron.has(P.path[0]) && P.spin < 0 && !G.solved) ironNudge(P.path[0]); // or on a gear's iron
+    if (!P.moved && P.spin >= 0 && !G.solved) spinTap(P.spin);
     finishGesture();
   };
   area.addEventListener('pointerup', end);
@@ -1347,8 +1626,70 @@ function hover(e) {
   if (e === hovered) return;
   if (hovered >= 0 && G.edgeEls[hovered]) G.edgeEls[hovered].g.classList.remove('hover');
   hovered = e;
-  if (e >= 0) G.edgeEls[e].g.classList.add('hover');
+  if (e >= 0 && !G.fixed.has(e) && !G.iron.has(e)) G.edgeEls[e].g.classList.add('hover');
 }
+// the gear under the pointer (on its cog, in the middle of the tile; its sides are edges to build on), or -1
+function spinnerAt(p) {
+  const sp = G.board.spinners.find(x => { const c = G.board.cells[x.cell]; return Math.hypot(p.x - c.x * S, p.y - c.y * S) < .6 * S; });
+  return sp ? sp.i : -1;
+}
+// tapping a gear's iron: a padlock pops up and it clunks (tap the cog to turn it)
+function ironNudge(e) {
+  const E = G.board.edges[e], A = G.board.verts[E.a], B = G.board.verts[E.b];
+  drawPadlock(G.layers.gFx, (A.x + B.x) / 2 * S, (A.y + B.y) / 2 * S);
+  Sfx.clunk();
+}
+// A tap on a gear turns its iron 60° clockwise. It is a move: the walkers take their turn. The iron leaves its old
+// sides empty; where it lands it takes the place of the player's fence (knocked off: its bolt gets its power back),
+// X mark or maybe fence.
+function spinTap(i) {
+  if (G.solved) return;
+  if (G.cry) cancelCry();
+  G.undo.push(snapshot()); if (G.undo.length > 400) G.undo.shift();
+  const sp = G.board.spinners[i], was = new Set(Engine.spinIron(sp, G.rot[i]));
+  G.rot[i] = (G.rot[i] + 1) % 6;
+  const now = Engine.spinIron(sp, G.rot[i]), knocked = now.filter(e => !was.has(e) && G.st[e] === 1);
+  was.forEach(e => { if (!now.includes(e)) G.st[e] = 0; });
+  now.forEach(e => { G.st[e] = 1; });
+  G.iron = Engine.ironSet(G.board, G.rot);
+  knocked.forEach(knockFence);
+  Rec.ev('S', i);
+  G.moves++; G.turns++; stepWalkers();
+  const s = G.spinEls[i], token = G.loadToken;
+  s.q++; G.spinQ++;
+  const next = () => spinTurn(s, n => Sfx[n](), () => {
+    if (token !== G.loadToken) return;
+    s.q--; G.spinQ--;
+    if (s.q > 0) { next(); return; }
+    if (s.vis !== G.rot[i]) spinSet(s, G.rot[i]);
+    if (!G.spinQ) { refresh(); checkClosure(); }
+  }, () => { if (token === G.loadToken) knockOff(); });
+  if (s.q === 1) next();
+  refresh(true);
+}
+// A fence the gear's iron is turning onto: it stays in sight until the iron lands on it, then pops off (knockOff).
+function knockFence(e) {
+  const E = G.board.edges[e], A = G.board.verts[E.a], B = G.board.verts[E.b];
+  const g = el('g', { class: 'knock' }, G.layers.gFx);
+  fenceLines(A, B, [g, g, g, g]).forEach((l, k) => { if (k) l.classList.add('on'); else l.remove(); }); // no glow: it is not blurred here
+  g.dataset.x = ((A.x + B.x) / 2 * S).toFixed(1); g.dataset.y = ((A.y + B.y) / 2 * S).toFixed(1);
+  G.fx = G.fx || {}; (G.fx.knocks = G.fx.knocks || []).push(g);
+}
+function knockOff() {
+  const list = (G.fx && G.fx.knocks) || [];
+  if (!list.length) return;
+  G.fx.knocks = [];
+  Sfx.knock();
+  list.forEach(g => {
+    const x = +g.dataset.x, y = +g.dataset.y;
+    burst(x, y, ['#BDEBFF', '#ffffff', '#5DBDF5'], 7, 'spark');
+    g.style.transformOrigin = x + 'px ' + y + 'px'; g.style.transformBox = 'view-box';
+    g.animate([{ transform: 'translate(0,0) rotate(0deg)', opacity: 1 }, { transform: 'translate(10px,-22px) rotate(35deg)', opacity: 0 }], { duration: 380, easing: 'ease-out' }).onfinish = () => g.remove();
+  });
+}
+// the turns of gear i that put its iron where the answer has it, and how many taps it is from there
+const spinGoals = i => G.solRot ? Engine.sameTurns(G.board.spinners[i], G.solRot[i]) : [];
+const spinTaps = i => Math.min(6, ...spinGoals(i).map(r => (r - G.rot[i] + 6) % 6));
 
 /* ================= actions ================= */
 // The player flips the switch. Flipping to X while the level 1 guide is showing means they are playing on their
@@ -1379,12 +1720,14 @@ function undo() {
 // Restart button: clears the board and puts the walkers back. Undo brings everything back.
 function resetLevel() {
   if (G.solved) return;
-  const dirty = G.st.some(v => v !== 0) || G.actors.some(a => { const s = Engine.moverStart(a); return a.cell !== a.startCell || a.idx !== s.idx || a.dir !== s.dir; });
+  const starts = G.board.spinners.map(sp => sp.start), fresh = Engine.spinState(G.board, Engine.startState(G.board, G.level.fixed), starts);
+  const dirty = G.st.some((v, e) => v !== fresh[e]) || G.actors.some(a => { const s = Engine.moverStart(a); return a.cell !== a.startCell || a.idx !== s.idx || a.dir !== s.dir; });
   if (!dirty) { toast('Already fresh!'); return; }
   if (G.cry) cancelCry();
   G.undo.push(snapshot());
   Rec.ev('R');
-  G.st.fill(0);
+  G.st.set(fresh); G.rot = starts; G.iron = Engine.ironSet(G.board, starts); G.spinEls.forEach((x, i) => spinSet(x, starts[i])); G.spinQ = 0;
+  if (G.fx && G.fx.knocks) { G.fx.knocks.forEach(k => k.remove()); G.fx.knocks = []; }
   G.actors.forEach(a => { const s = Engine.moverStart(a); a.idx = s.idx; a.dir = s.dir; a.cell = a.startCell; a.anim = null; a.pos = cellXY(a.cell); placeActor(a, a.pos); updateFacing(a); });
   G.moves++;
   clearHint(); refresh(true); Sfx.erase();
@@ -1422,7 +1765,7 @@ function walkerPathEdges() {
   G.actors.filter(a => a.mode !== 'static').forEach(a => a.route.forEach((c, i) => {
     if (a.mode !== 'loop' && i === a.route.length - 1) return;
     const e = Engine.edgeBetween(G.board, c, a.route[(i + 1) % a.route.length]);
-    if (e >= 0) set.add(e);
+    if (e >= 0 && !G.fixed.has(e)) set.add(e);
   }));
   return set;
 }
@@ -1456,6 +1799,7 @@ const HINT_V = { fence: 1, x: 2, remove: 0 };
 // One edge to change: it glows, a dashed ghost shows the fence to build (red dots: the fence to take away),
 // and the hand taps it. A dashed ring marks the bolt tile or corner the reason comes from.
 function pointAt(p) {
+  if (p.spin != null) { pointSpin(p); return; }
   clearHint();
   const E = G.board.edges[p.e], A = G.board.verts[E.a], B = G.board.verts[E.b];
   const x1 = A.x * S, y1 = A.y * S, x2 = B.x * S, y2 = B.y * S, mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
@@ -1474,6 +1818,17 @@ function pointAt(p) {
   G.hintTarget = { e: p.e, v: HINT_V[p.v], timing: !!p.timing, turns: G.turns, guide: !!p.guide };
   if (!p.free) Sfx.hint();
 }
+// A gear in the wrong turn: a dashed ring round it and the hand taps it until its iron fits.
+function pointSpin(p) {
+  clearHint();
+  const c = G.board.cells[G.board.spinners[p.spin].cell], x = c.x * S, y = c.y * S;
+  el('polygon', { points: hexPts(c, .88), class: 'hint-ring' }, G.layers.gHint);
+  const g = el('g', { class: 'hand-at', transform: `translate(${x.toFixed(1)} ${(y + 4).toFixed(1)})` }, G.layers.gHand);
+  el('circle', { class: 'tap-ring', r: 9 }, g);
+  drawHand(el('g', { class: 'hand-move' }, el('g', { transform: 'scale(1.25)' }, g)));
+  G.hintTarget = { spin: p.spin, turns: G.turns };
+  if (!p.free) Sfx.hint();
+}
 // Developer trace view only: highlight every edge of a deduction step.
 function showHint(h) {
   clearHint();
@@ -1490,8 +1845,10 @@ function showHint(h) {
 // walkers two extra steps, so a spare is part of the search.
 function timingMove() {
   const sol = G.solSt, paths = walkerPathEdges(), b = G.board;
+  if (b.spinners.some(sp => !spinGoals(sp.i).includes(G.rot[sp.i]))) return null;
   let spare = -1;
   for (let e = 0; e < sol.length; e++) {
+    if (G.iron.has(e)) continue; // the gears are right, so their iron is
     const on = G.st[e] === 1, want = sol[e] === 1;
     if (G.st[e] === 2 && want) return null;
     if (on === want || (want && paths.has(e))) continue;
@@ -1501,7 +1858,7 @@ function timingMove() {
   if (spare < 0) { // a free edge away from the fence, so the spare never touches it
     const sdeg = new Int8Array(b.verts.length);
     b.edges.forEach(E => { if (sol[E.i] === 1) { sdeg[E.a]++; sdeg[E.b]++; } });
-    const ok = E => sol[E.i] !== 1 && !paths.has(E.i) && G.st[E.i] === 0;
+    const ok = E => sol[E.i] !== 1 && !paths.has(E.i) && G.st[E.i] === 0 && !b.cells[E.c0].nearGear && !(E.c1 >= 0 && b.cells[E.c1].nearGear);
     spare = b.edges.findIndex(E => ok(E) && !sdeg[E.a] && !sdeg[E.b]);
     if (spare < 0) spare = b.edges.findIndex(ok);
   }
@@ -1509,7 +1866,7 @@ function timingMove() {
   if (spare >= 0) keys.push(spare);
   const movers = G.actors.filter(a => a.mode !== 'static'), sitters = G.actors.filter(a => a.mode === 'static').map(a => ({ type: a.type, cell: a.cell }));
   const shaped = st => keys.every(e => (st[e] === 1) === (sol[e] === 1));
-  const solved = (st, ms) => Engine.analyze(b, st, sitters.concat(ms.map((m, i) => ({ type: movers[i].type, cell: m.route[m.idx] })))).solved;
+  const solved = (st, ms) => Engine.analyze(b, st, sitters.concat(ms.map((m, i) => ({ type: movers[i].type, cell: m.route[m.idx] }))), G.iron).solved;
   const key = (st, ms) => keys.map(e => (st[e] === 1 ? 1 : 0)).join('') + ms.map(m => m.idx + (m.dir > 0 ? '+' : '-')).join('');
   let frontier = [{ st: G.st.slice(), ms: movers.map(a => ({ route: a.route, mode: a.mode, idx: a.idx, dir: a.dir })), first: null }];
   const seen = new Set([key(frontier[0].st, frontier[0].ms)]);
@@ -1540,13 +1897,16 @@ function hint(free) {
   if (!free) G.hints++;
   Rec.ev(free ? 'h' : 'H');
   if (G.level.moving) { const m = timingMove(); if (m) { pointAt({ ...m, timing: true, free }); return; } }
+  const goal = G.goalIron, gearOK = i => spinGoals(i).includes(G.rot[i]);
   for (let e = 0; e < G.st.length; e++) {
     const s = G.st[e];
+    if (G.iron.has(e) || (s === 2 && goal.has(e))) continue; // a gear's iron is turned, not built
     if ((s === 1 && sol[e] !== 1) || (s === 2 && sol[e] === 1)) { pointAt({ e, v: 'remove', free }); return; }
   }
   const missing = [];
-  for (let e = 0; e < sol.length; e++) if (sol[e] === 1 && G.st[e] !== 1) missing.push(e);
-  if (!missing.length) { toast('Everything is in place!'); return; }
+  for (let e = 0; e < sol.length; e++) if (sol[e] === 1 && G.st[e] !== 1 && !goal.has(e)) missing.push(e);
+  const badSpin = G.board.spinners.findIndex(sp => !gearOK(sp.i));
+  if (!missing.length) { if (badSpin >= 0) pointAt({ spin: badSpin, free }); else toast('Everything is in place!'); return; }
   const deg = G.an.deg, edge = e => G.board.edges[e];
   const loose = list => list.find(e => deg[edge(e).a] === 1 || deg[edge(e).b] === 1);
   const pick = list => loose(list) ?? list.find(e => deg[edge(e).a] || deg[edge(e).b]) ?? list[0];
@@ -1558,13 +1918,16 @@ function hint(free) {
     return;
   }
   // the next fence the deductions find from the player's board (X-only steps are skipped: they are just notes)
-  const hs = Engine.humanSolve(G.board, { zombies: staticOf('zombie'), robots: staticOf('robot'), initial: G.st.map(v => v === 3 ? 0 : v) });
+  const hs = Engine.humanSolve(G.board, { zombies: staticOf('zombie'), robots: staticOf('robot'), initial: G.st.map((v, e) => v === 3 || (G.iron.has(e) && !G.board.spinners.every(sp => gearOK(sp.i))) ? 0 : v), walkers: G.actors.filter(a => a.mode !== 'static').map(a => ({ type: a.type, route: a.route })) });
   const paths = G.level.moving ? walkerPathEdges() : null;
   const f = focusMove(hs, sol, paths, pick);
   if (f) { pointAt(f); return; }
   let held = null;
   for (const step of hs.steps) {
-    const fences = step.edges.filter(x => x.v === 1 && G.st[x.e] !== 1 && sol[x.e] === 1).map(x => x.e);
+    // a gear's iron is known here (or the step tries the gear's turns): if it is not turned that way yet, the hand taps the gear
+    const si = G.board.spinners.findIndex(sp => (step.cell === sp.cell && /^spin/.test(step.rule)) || step.edges.some(x => x.v === 1 && Engine.spinIron(sp, G.solRot[sp.i]).includes(x.e)));
+    if (si >= 0 && !gearOK(si)) { pointAt({ spin: si }); return; }
+    const fences = step.edges.filter(x => x.v === 1 && G.st[x.e] !== 1 && sol[x.e] === 1 && !goal.has(x.e)).map(x => x.e);
     if (!fences.length) continue;
     const off = paths ? fences.filter(e => !paths.has(e)) : fences; // a gap on a walker's path waits until last
     if (!off.length) { if (!held) held = { step, e: pick(fences) }; continue; }
@@ -1579,7 +1942,7 @@ function hint(free) {
 // its sides (once per zero); the others with a fence of the answer.
 function focusMove(hs, sol, paths, pick) {
   const L = G.level, b = G.board;
-  const want = e => sol[e] === 1 && G.st[e] !== 1 && !(paths && paths.has(e)); // gaps on a walker's path wait until last
+  const want = e => sol[e] === 1 && G.st[e] !== 1 && !G.goalIron.has(e) && !(paths && paths.has(e)); // gaps on a walker's path wait until last
   const fencesOf = c => b.cells[c].edges.filter(want);
   const fromStep = test => { for (const s of hs.steps) if (test(s)) { const es = s.edges.filter(x => x.v === 1).map(x => x.e).filter(want); if (es.length) return { e: pick(es), v: 'fence', cell: s.cell, vert: s.vert }; } return null; };
   const inside = new Set(L.solution || []);
@@ -1590,7 +1953,7 @@ function focusMove(hs, sol, paths, pick) {
       const es = b.edges.filter(E => E.c1 >= 0 && want(E.i) && ((zs.includes(E.c0) && rs.has(E.c1)) || (zs.includes(E.c1) && rs.has(E.c0)))).map(E => E.i);
       if (es.length) m = { e: pick(es), v: 'fence' };
     } else if (k === 'zero') {
-      const c = b.cells.find(c => c.clue === 0 && !c.edges.some(e => G.st[e] === 2) && c.edges.some(e => G.st[e] === 0));
+      const c = b.cells.find(c => c.shown === 0 && !c.edges.some(e => G.st[e] === 2) && c.edges.some(e => G.st[e] === 0));
       if (c) m = { e: c.edges.find(e => G.st[e] === 0), v: 'x', cell: c.i };
     } else if (k === 'shared') {
       const es = b.edges.filter(E => E.c1 >= 0 && want(E.i) && b.cells[E.c0].clue != null && b.cells[E.c1].clue != null).map(E => E.i);
@@ -1599,8 +1962,11 @@ function focusMove(hs, sol, paths, pick) {
       const c = b.cells.find(c => c.clue && !inside.has(c.i) && fencesOf(c.i).length);
       if (c) m = { e: pick(fencesOf(c.i)), v: 'fence', cell: c.i };
     } else if (/^\d$/.test(k)) {
-      const c = b.cells.find(c => c.clue === +k && fencesOf(c.i).length);
+      const c = b.cells.find(c => c.shown === +k && fencesOf(c.i).length);
       if (c) m = { e: pick(fencesOf(c.i)), v: 'fence', cell: c.i };
+    } else if (k === 'spin') {
+      const i = b.spinners.findIndex(sp => !spinGoals(sp.i).includes(G.rot[sp.i]));
+      if (i >= 0) m = { spin: i };
     } else if (k === 'corner') m = fromStep(s => s.vert != null);
     else if (k === 'inside') m = fromStep(s => ['known', 'spread', 'side'].includes(s.rule));
     if (m) return m;
@@ -1655,15 +2021,27 @@ function loopOrder() {
   } while (cur !== order[0] && guard++ < 1000);
   return order;
 }
-// Stars: 1 for saving the zombies, 2 for doing it without hints, 3 for no hints and within the level's move and time targets.
-function calcStars(secs) {
-  if (G.hints > 0) return 1;
-  return G.moves <= G.par.moves && secs <= G.par.secs ? 3 : 2;
+// Stars: one each, left to right, for finishing within the time target, within the move target and without a hint
+// (the time, moves and hints numbers sit under them in the same order). A win can have 0 stars.
+function starsGot(secs) { return [secs <= G.par.secs, G.moves <= G.par.moves, !G.hints]; }
+// the panel under the stars that lists what was missed; a hover or tap on an empty star stops it hiding by itself
+// the three star goals, in star order (time, moves, no hint), each with the icon of its number on the win screen
+function goalLines() { const t = G.par.secs; return [[icon('clock'), 'Win within ' + (t < 60 ? t + ' seconds' : fmtTime(t))], [icon('hand'), 'Win in ' + G.par.moves + ' moves or fewer'], [icon('bulb'), 'Win without a hint']]; }
+// the star button at the top during play: lists the goals, greying out any already lost
+function goalTip(on) {
+  const t = $('#goalTip'); if (!t) return;
+  if (on) {
+    const now = G.pausedAt || performance.now(), lost = [(now - G.t0) / 1000 > G.par.secs, G.moves > G.par.moves, G.hints > 0];
+    t.innerHTML = goalLines().map(([ic, x], k) => '<div' + (lost[k] ? ' class="lost"' : '') + '>' + ic + '<span>' + x + '</span></div>').join('');
+  }
+  t.classList.toggle('show', on); $('#goalBtn').setAttribute('aria-expanded', on);
 }
+function starTip(on) { const t = $('#starTip'); if (t) t.classList.toggle('show', on); if (on) { G.starTipSeen = true; clearInterval(G.starShakeI); } }
 function win() {
   G.solved = true;
   hover(-1); clearHint(); hideTip(); hushVillain(); setNudge(false);
-  const L = G.level, secs = Math.round((performance.now() - G.t0) / 1000), bonusWasOpen = bonusOpen(), stars = calcStars(secs);
+  zoomOut(); // pull back to see the whole fence light up
+  const L = G.level, secs = Math.round((performance.now() - G.t0) / 1000), bonusWasOpen = bonusOpen(), got = starsGot(secs), stars = got.filter(Boolean).length;
   const old = progress[L.id] || {};
   Rec.end('won', { secs, stars });
   progress[L.id] = { done: true, best: Math.min(secs, old.best || 1e9), stars: Math.max(stars, old.stars || 0) };
@@ -1685,7 +2063,7 @@ function win() {
   setTimeout(() => {
     if (!G.solved) return;
     svg.classList.remove('flash'); void svg.getBoundingClientRect(); svg.classList.add('flash');
-    const vb = svg.viewBox.baseVal, cx = vb.x + vb.width / 2, cy = vb.y + vb.height / 2;
+    const [bx, by, bw, bh] = Z.base, vb = { width: bw, height: bh }, cx = bx + bw / 2, cy = by + bh / 2; // the whole board, zoomed or not
     for (const [d, w] of [[0, 5], [130, 3]]) setTimeout(() => { const r = el('circle', { cx, cy, r: Math.max(vb.width, vb.height) * .05, class: 'shock', 'stroke-width': w }, G.layers.gFx); setTimeout(() => r.remove(), 900); }, d);
     Sfx.boom();
     G.actors.filter(a => a.type === 'zombie').forEach((a, k) => setTimeout(() => { const p = cellXY(a.cell); burst(p.x, p.y - 20, ['#FFD23F', '#ffffff', '#ff9ec0'], 10, 'star'); }, 200 + k * 110));
@@ -1698,21 +2076,60 @@ function win() {
   setTimeout(() => {
     if (loadToken !== G.loadToken) return;
     const list = campaign(), last = G.idx >= list.length - 1, bonusNew = !bonusWasOpen && bonusOpen();
+    // beating the Genius level (Brainstein's Lair) gets its own finish: gold title, a crown on the zombie
+    const genius = !!L.bonus && !playLevel;
+    $('#winOv').classList.toggle('genius', genius);
     // the title hops in letter by letter
-    $('#winTitle').innerHTML = [...'Zombies saved!'].map((ch, i) => '<span style="animation-delay:' + (.42 + i * .04).toFixed(2) + 's">' + (ch === ' ' ? '&nbsp;' : ch) + '</span>').join('');
-    $('#winOf').textContent = levelLabel(L);
-    $('#winNote').textContent = playLevel ? 'Your level works!' : bonusNew ? 'Bonus level unlocked: Brainstein’s Lair!' : last ? 'That was the last one. Thanks for playtesting!' : '';
-    $('#winStars').innerHTML = [0, 1, 2].map(k => starSVG(k < stars)).join('');
+    $('#winTitle').innerHTML = [...(genius ? 'You’re a genius!' : 'Zombies saved!')].map((ch, i) => '<span style="animation-delay:' + (.42 + i * .04).toFixed(2) + 's">' + (ch === ' ' ? '&nbsp;' : ch) + '</span>').join('');
+    $('#winOf').textContent = genius ? 'Genius level' : levelLabel(L);
+    $('#winNote').textContent = playLevel ? 'Your level works!' : genius ? 'You beat Brainstein and saved every baby zombie!' : bonusNew ? 'Bonus level unlocked: Brainstein’s Lair!' : last ? 'That was the last one. Thanks for playtesting!' : '';
+    $('#winStars').innerHTML = got.map(on => starSVG(on)).join('');
+    // short of 3 stars: a white panel lists what was missed, one line each with the same icon as its number
+    const need = goalLines().filter((t, k) => !got[k]);
+    starTip(false); goalTip(false); $('#starTip').innerHTML = need.map(([ic, t]) => '<div>' + ic + '<span>' + t + '</span></div>').join('');
+    // (the goals panel from the star button closes on a win)
+    if (stars < 3 && need.length && !playLevel) {
+      [...$('#winStars').querySelectorAll(':scope > svg')].forEach((st, k) => { if (!got[k]) st.classList.add('ask'); });
+      const live = () => loadToken === G.loadToken && G.solved;
+      // the panel never shows by itself: the empty stars give a little shake every few seconds until the player
+      // hovers over or taps one to see it
+      const shake = () => $('#winStars').querySelectorAll('svg.ask').forEach(st => { st.classList.remove('wiggle'); void st.getBoundingClientRect(); st.classList.add('wiggle'); });
+      clearInterval(G.starShakeI); G.starTipSeen = false;
+      setTimeout(() => {
+        if (!live() || G.starTipSeen) return;
+        shake();
+        G.starShakeI = setInterval(() => { if (!live() || G.starTipSeen) { clearInterval(G.starShakeI); return; } shake(); }, 3000);
+      }, 2300);
+    }
     $('#winStats').innerHTML = `<div title="Time">${icon('clock')}<span id="wsTime">${fmtTime(0)}</span></div><div title="Moves">${icon('hand')}<span id="wsMoves">0</span></div><div title="Hints used">${icon('bulb')}${G.hints}</div>`;
     $('#nextBtn').textContent = playLevel ? 'Back to Level Maker' : bonusNew ? 'Bonus' : last ? 'Levels' : 'Next';
+    $('#winLevelsBtn').style.display = !playLevel && !bonusNew && last ? 'none' : ''; // Next already says Levels there
     openOv('winOv');
     Sfx.drop(); setTimeout(() => Sfx.win(), 380);
-    winParty(stars, secs, loadToken);
+    winParty(got, secs, loadToken);
+    brainsteinBye(genius, loadToken);
     renderDev();
   }, Math.max(1500, robotsDone + 900));
 }
 // The win scene for robots: once the power has run round, every robot sets off at the same moment and hops up to the nearest
 // piece of fence, touches it, flickers with the shock, jumps back and is left burnt gray and smoking.
+// After the Genius level: once the stars and buttons have landed (2.5 s), Dr. Brainstein swoops in from the right,
+// types out his parting line with his gibberish voice, waits, and zooms off up and away.
+function brainsteinBye(on, token) {
+  const box = $('#winDoc'), say = $('#winDocSay');
+  box.className = ''; say.innerHTML = '';
+  if (!on) return;
+  const live = () => token === G.loadToken && G.solved && $('#winOv').classList.contains('open');
+  const at = (ms, fn) => setTimeout(() => { if (live()) fn(); }, ms);
+  // one line per sentence (the | is where the bubble breaks the line)
+  const letters = [...'That’s unbelievable!|I’ll be back!'].map(ch => { if (ch === '|') { say.appendChild(document.createElement('br')); return null; } const s = document.createElement('span'); s.textContent = ch; s.style.visibility = 'hidden'; say.appendChild(s); return s; }).filter(Boolean);
+  const per = 45, enter = 2500, typeStart = enter + 750, gone = typeStart + letters.length * per + 2600;
+  at(enter, () => { box.classList.add('in'); Sfx.whoosh(); });
+  at(enter + 550, () => box.classList.add('talk'));
+  letters.forEach((s, i) => at(typeStart + i * per, () => { s.style.visibility = ''; if (i % 2 === 0 && s.textContent.trim()) Sfx.blab(per); }));
+  at(gone, () => box.classList.remove('talk'));
+  at(gone + 180, () => { box.classList.add('out'); Sfx.whoosh(); });
+}
 // Returns when (ms after the win) the last robot is burnt, so the win screen can wait for it.
 function robotsTouchFence(token) {
   const b = G.board, live = () => G.solved && token === G.loadToken;
@@ -1768,7 +2185,7 @@ function glide(a, from, to, dur, hops, height, alive) {
 }
 // Everything on the win screen after it drops in: confetti, stars landing one by one with sparkles, hearts, stats counting up.
 const STAR_AT = [.95, 1.3, 1.65]; // seconds after the screen opens that each star lands (matches the CSS)
-function winParty(stars, secs, token) {
+function winParty(got, secs, token) {
   const ov = $('#winOv'), back = ov.querySelector('.winfx'), front = ov.querySelector('.winfx.front'), live = () => token === G.loadToken && ov.classList.contains('open');
   back.innerHTML = front.innerHTML = '';
   const COLORS = ['#FFD23F', '#FF7FA6', '#7FE0B0', '#7FDBFF', '#ffffff', '#B79CFF'];
@@ -1789,14 +2206,15 @@ function winParty(stars, secs, token) {
   at(900, () => { for (let i = 0; i < 40; i++) piece('confetti rain', rnd(0, W), -20, '--dx:' + rnd(-60, 60).toFixed(0) + 'px;--fall:' + (H + 40).toFixed(0) + 'px;--rot:' + rnd(360, 900).toFixed(0) + 'deg;background:' + COLORS[i % COLORS.length] + ';animation-duration:' + rnd(2.6, 4.2).toFixed(2) + 's;animation-delay:' + rnd(0, 1.8).toFixed(2) + 's'); });
   // each earned star lands with a thump, a sparkle burst and a little shake of the row
   const row = $('#winStars');
-  for (let k = 0; k < stars; k++) at(STAR_AT[k] * 1000 + 220, () => {
-    Sfx.star(k);
+  const earned = [0, 1, 2].filter(k => got[k]);
+  earned.forEach((k, n) => at(STAR_AT[k] * 1000 + 220, () => {
+    Sfx.star(n); // the pitch climbs with each star earned
     const r = row.children[k].getBoundingClientRect(), o = ov.getBoundingClientRect(), x = r.left + r.width / 2 - o.left, y = r.top + r.height / 2 - o.top, size = r.width * (k === 2 ? 1.2 : 1);
     for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2 + rnd(-.2, .2), d = rnd(.6, 1) * size; piece('wspark', x, y, '--dx:' + (Math.cos(a) * d).toFixed(0) + 'px;--dy:' + (Math.sin(a) * d).toFixed(0) + 'px;background:' + ['#FFD23F', '#ffffff', '#FFE98A'][i % 3] + ';color:' + ['#FFD23F', '#ffffff', '#FFE98A'][i % 3]); }
     row.classList.remove('thud'); void row.offsetWidth; row.classList.add('thud');
-  });
+  }));
   // after the last star: a giggle and hearts floating up from the zombie
-  const done = (STAR_AT[Math.max(0, stars - 1)] + .4) * 1000;
+  const done = (STAR_AT[earned.length ? earned[earned.length - 1] : 0] + .4) * 1000;
   at(done, () => Sfx.giggle());
   for (let i = 0; i < 6; i++) at(done + 150 + i * 380, () => { const h = $('#winOv .hero').getBoundingClientRect(), o = ov.getBoundingClientRect(); piece('wheart', h.left - o.left + h.width * rnd(.3, .7), h.top - o.top + h.height * .18, '--dx:' + rnd(-40, 40).toFixed(0) + 'px;color:' + ['#FF7FA6', '#FFB3C9', '#FF5C8A'][i % 3]); });
   // the time and moves count up
@@ -1840,8 +2258,11 @@ function runAlong(seq, frac, dur, onStep, onEnd) {
 // Closed but wrong: power starts running around the fence, stalls about halfway, flickers, the board shakes a
 // little and grey smoke puffs rise. The fence stays so the player can fix it.
 function wrongFence(msg) {
-  const seq = loopSeq(), svg = $('#board');
+  let seq = loopSeq(); const svg = $('#board');
   if (!seq.length) return;
+  // start the pulse just before an iron fence, so the player sees the power go through the iron too
+  const firstOld = seq.findIndex(q => G.fixed.has(q.e));
+  if (firstOld > 0) { const k = Math.max(0, firstOld - 2); seq = seq.slice(k).concat(seq.slice(0, k)); }
   const token = ++G.fxToken;
   Sfx.powerUp();
   const stall = (x, y) => {
@@ -2247,7 +2668,7 @@ function renderLevelList() {
   const list = campaign(), box = $('#levelList');
   box.innerHTML = '';
   list.forEach((L, i) => {
-    const pr = progress[L.id], done = pr && pr.done, open = isUnlocked(i), stars = done ? (pr.stars || 1) : 0;
+    const pr = progress[L.id], done = pr && pr.done, open = isUnlocked(i), stars = done ? (pr.stars != null ? pr.stars : 1) : 0;
     const b = document.createElement('button');
     b.className = 'lvl' + (G.level === L ? ' cur' : '');
     b.disabled = !open;
@@ -2277,9 +2698,12 @@ const HOW = [
   { key: 'bolt', text: 'A bolt tile shows how many fences must touch it.', anim: animBolts },
   { key: 'zero', text: 'A crossed-out bolt wants zero fences. No fence may touch it!', anim: animZero },
   { key: 'walk', text: 'Every time you place or remove a fence, walkers step one tile. Fences block their way.', anim: animWalk },
+  { key: 'old', text: 'Iron fences are already built and can’t be removed. Join your fence to them!', anim: animOld },
+  { key: 'spin', text: 'Tap a gear to turn its iron. Turn it until the iron joins your fence!', anim: animSpin },
 ];
 // A small board for the How to play pages. spec: cells [[q, r, clue]], inside [cells] (fence = their outline),
-// fences / xs [[cell, side]] with side 0 upper-right, 1 right, 2 lower-right, 3 lower-left, 4 left, 5 upper-left.
+// fences / xs / old (old iron fences) [[cell, side]] with side 0 upper-right, 1 right, 2 lower-right, 3 lower-left, 4 left, 5 upper-left.
+// spin: a gear {cell, pattern, start} (see Engine.levelBoard); M.spinTap() turns it.
 // The board can change while it is shown: set() a fence or X and the fences and bolts are drawn again.
 function miniBoard(spec) {
   const b = Engine.buildBoard(spec.cells.map(([q, r, clue]) => ({ q, r, clue: clue == null ? null : clue })));
@@ -2287,6 +2711,10 @@ function miniBoard(spec) {
   if (spec.inside) Engine.edgesFromInside(b, b.cells.map(c => spec.inside.includes(c.i))).forEach((v, e) => { if (v === 1) st[e] = 1; });
   (spec.fences || []).forEach(([c, k]) => { st[b.cells[c].edges[k]] = 1; });
   (spec.xs || []).forEach(([c, k]) => { st[b.cells[c].edges[k]] = 2; });
+  const old = new Set((spec.old || []).map(([c, k]) => b.cells[c].edges[k]));
+  old.forEach(e => { st[e] = 1; });
+  const oldVerts = new Set([...old].flatMap(e => [b.edges[e].a, b.edges[e].b]));
+  const oldEls = new Map();
   const xs = b.verts.map(v => v.x * S), ys = b.verts.map(v => v.y * S);
   const pad = spec.pad || 0; // extra room on every side
   let minX = Math.min(...xs) - 16 - pad, maxX = Math.max(...xs) + 16 + pad, minY = Math.min(...ys) - 16 - pad, maxY = Math.max(...ys) + 22 + pad + (spec.padBottom || 0);
@@ -2298,8 +2726,8 @@ function miniBoard(spec) {
   const svg = el('svg', { viewBox: box.map(v => v.toFixed(1)).join(' '), preserveAspectRatio: spec.fit || 'xMidYMid slice', class: spec.solved ? 'won' : '' });
   addDefs(svg, 'h', box);
   const L = {};
-  ['basel', 'tiles', 'lits', 'warns', 'deco', 'edges', 'glows', 'outs', 'cores', 'mids', 'joints', 'pips', 'actors', 'arrows', 'fx', 'handl', 'badges'].forEach(n => { L[n] = el('g', { class: n }, svg); });
-  L.glows.setAttribute('filter', 'url(#hblur)');
+  ['basel', 'tiles', 'lits', 'warns', 'deco', 'edges', 'glows', 'spinglows', 'outs', 'cores', 'mids', 'sockets', 'spins', 'olds', 'joints', 'pips', 'actors', 'arrows', 'fx', 'handl', 'badges'].forEach(n => { L[n] = el('g', { class: n }, svg); });
+  L.glows.setAttribute('filter', 'url(#hblur)'); L.spinglows.setAttribute('filter', 'url(#hblur)');
   const taken = new Set((spec.actors || []).map(a => a[1]));
   b.cells.forEach(c => {
     el('polygon', { points: hexPts(c, 1, 9), class: 'base' }, L.basel);
@@ -2312,11 +2740,15 @@ function miniBoard(spec) {
   const mid = (c, k) => { const E = b.edges[edgeOf(c, k)], A = b.verts[E.a], B = b.verts[E.b]; return { x: (A.x + B.x) / 2 * S, y: (A.y + B.y) / 2 * S }; };
   let fresh = new Set();
   const bad = new Set();
+  const sp = spec.spin, spinEl = sp ? drawSpinner(L.sockets, L.spins, b.cells[sp.cell], sp.pattern, sp.start, L.spinglows) : null;
+  let spinRot = sp ? sp.start : 0;
   function redraw() {
-    ['warns', 'edges', 'glows', 'outs', 'cores', 'mids', 'joints', 'pips'].forEach(n => { L[n].innerHTML = ''; });
-    const deg = new Int8Array(b.verts.length);
+    ['warns', 'edges', 'glows', 'outs', 'cores', 'mids', 'olds', 'joints', 'pips'].forEach(n => { L[n].innerHTML = ''; });
+    const deg = new Int8Array(b.verts.length), ironV = new Set();
+    if (sp) sp.pattern.forEach(k => { const E = b.edges[b.cells[sp.cell].edges[(k + spinRot) % 6]]; [E.a, E.b].forEach(v => { deg[v]++; ironV.add(v); }); });
     b.edges.forEach(e => {
       const A = b.verts[e.a], B = b.verts[e.b];
+      if (old.has(e.i)) { oldEls.set(e.i, drawOld(L.olds, A, B, L.glows)); deg[e.a]++; deg[e.b]++; return; }
       if (st[e.i] === 1) {
         const ls = fenceLines(A, B, [L.glows, L.outs, L.cores, L.mids]); ls[2].dataset.e = e.i;
         ls.forEach(l => l.classList.add('on'));
@@ -2326,13 +2758,15 @@ function miniBoard(spec) {
       }
       if (st[e.i] === 2) drawX(el('g', { class: 'edge x' }, L.edges), (A.x + B.x) / 2 * S, (A.y + B.y) / 2 * S);
     });
+    oldVerts.forEach(v => drawPost(L.olds, b.verts[v]));
     b.verts.forEach(V => {
+      if (oldVerts.has(V.i) || ironV.has(V.i)) return; // an iron post, and no power there
       if (deg[V.i] === 1) drawSpark(el('g', { class: 'loose', transform: `translate(${(V.x * S).toFixed(1)} ${(V.y * S).toFixed(1)})` }, L.joints));
       else if (deg[V.i] > 1) el('circle', { cx: V.x * S, cy: V.y * S, r: 3.3, class: 'joint' }, L.joints);
     });
     b.cells.forEach(c => {
       if (c.clue == null) return;
-      const ce = drawClue(L.pips, c, 'h'), used = c.edges.filter(e => st[e] === 1).length;
+      const ce = drawClue(L.pips, c, 'h'), used = c.edges.filter(e => st[e] === 1 && !old.has(e)).length; // old fences use no bolts
       ce.pips.forEach((p, k) => p.classList.toggle('used', k < used));
       if (used > c.clue) { ce.g.classList.add('over'); drawWarn(L.warns, c).classList.add('on'); c.edges.forEach(e => { if (st[e] === 1) L.cores.querySelectorAll('line').forEach(l => { if (l.dataset.e == e) l.classList.add('hot'); }); }); }
     });
@@ -2345,7 +2779,15 @@ function miniBoard(spec) {
     if (opts && opts.bad) bad.add(e); else bad.delete(e);
     redraw();
   }
-  const M = { svg, b, st, L, xy, mid, set, redraw };
+  // tapping an old fence: it wobbles and a padlock pops up over it
+  function nudge(c, k) {
+    const g = oldEls.get(edgeOf(c, k)), p = mid(c, k);
+    if (g) { g.classList.remove('wob'); g.getBoundingClientRect(); g.classList.add('wob'); }
+    drawPadlock(L.fx, p.x, p.y);
+  }
+  // a tap on the gear: its iron turns 60° clockwise; done() once it has landed
+  function spinTap(sfx, done) { spinRot = (spinRot + 1) % 6; spinEl.q = 1; spinTurn(spinEl, sfx, () => { spinEl.q = 0; redraw(); if (done) done(); }); }
+  const M = { svg, b, st, L, xy, mid, set, redraw, nudge, spinTap };
   M.actor = (type, c) => {
     const g = drawFace(L.actors, type), p = xy(c);
     g.style.transform = `translate(${p.x.toFixed(1)}px, ${(p.y - 2).toFixed(1)}px)`;
@@ -2511,6 +2953,51 @@ function animWalk({ at, sfx, show }) {
   });
   return 5200;
 }
+// Old fence page: a baby with iron fences on three sides. The hand taps one: it wobbles, a padlock pops up and it
+// stays. Then the hand builds the other three sides: the fence closes, the power runs into the iron too, the baby cheers.
+function animOld({ at, sfx, show }) {
+  at(0, () => {
+    const M = show(miniBoard({ cells: [[0, 0], ...RING], old: [[0, 3], [0, 4], [0, 5]], zoom: 1.25, bare: true }));
+    const zombie = M.actor('zombie', 0), hand = lessonHand(M);
+    at(300, () => hand.to(M.mid(0, 4), true));
+    at(700, () => hand.tap());
+    at(900, () => { M.nudge(0, 4); sfx('clunk'); });
+    [[0, 1700], [1, 2500], [2, 3300]].forEach(([k, t], n) => {
+      at(t - 400, () => hand.to(M.mid(0, k)));
+      at(t, () => hand.tap());
+      at(t + 200, () => { M.set(0, k, 1); sfx('fence', n); });
+    });
+    at(3800, () => {
+      hand.hide();
+      el('polygon', { points: hexPts(M.b.cells[0], 1), class: 'lit inside', fill: 'url(#hlit)' }, M.L.lits);
+      M.svg.classList.add('won'); sfx('charged');
+      setMood(zombie, 'happy'); zombie.classList.add('cheer'); lessonHearts(M, M.xy(0));
+    });
+    at(4300, () => { lessonBadge(M, true); sfx('chime'); });
+  });
+  return 6800;
+}
+// Gear page: a baby fenced in on every side but one. Next to the gap sits a gear whose iron faces
+// the wrong way. The hand taps the gear twice: it lifts and turns, the iron reaches the gap, the fence closes, the baby cheers.
+function animSpin({ at, sfx, show }) {
+  at(0, () => {
+    const M = show(miniBoard({ cells: [[0, 0], [1, 0], [-1, 0], [0, -1], [1, -1], [-1, 1], [0, 1], [2, -1], [2, 0], [1, 1]], fences: [[0, 0], [0, 2], [0, 3], [0, 4], [0, 5]], spin: { cell: 1, pattern: [4], start: 4 }, zoom: 1.15, focus: 0, bare: true }));
+    const zombie = M.actor('zombie', 0), hand = lessonHand(M), S1 = M.xy(1), tapAt = { x: S1.x, y: S1.y + 4 };
+    at(300, () => hand.to(tapAt, true));
+    [700, 1500].forEach(t => {
+      at(t, () => hand.tap());
+      at(t + 200, () => M.spinTap(sfx));
+    });
+    at(2350, () => {
+      hand.hide();
+      el('polygon', { points: hexPts(M.b.cells[0], 1), class: 'lit inside', fill: 'url(#hlit)' }, M.L.lits);
+      M.svg.classList.add('won'); sfx('charged');
+      setMood(zombie, 'happy'); zombie.classList.add('cheer'); lessonHearts(M, M.xy(0));
+    });
+    at(2850, () => { lessonBadge(M, true); sfx('chime'); });
+  });
+  return 5400;
+}
 // Page 2: on one board the hand taps two fences next to a 2 bolt (tick), then a third (one too many: cross).
 const RING = [[1, -1], [1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1]];
 function animBolts({ at, sfx, show }) {
@@ -2546,7 +3033,7 @@ function animZero({ at, sfx, show }) {
   return 3600;
 }
 
-const levelNeeds = L => ['goal', 'bolt'].concat(L.cells.some(c => c.clue === 0) ? ['zero'] : [], L.moving ? ['walk'] : []);
+const levelNeeds = L => ['goal', 'bolt'].concat(L.cells.some(c => c.clue === 0) ? ['zero'] : [], L.moving ? ['walk'] : [], L.fixed && L.fixed.length ? ['old'] : [], L.spinners && L.spinners.length ? ['spin'] : []);
 const howSeen = () => store.get('howSeen', store.get('seenHow', false) ? HOW.map(h => h.key) : []);
 const howKnown = () => ['goal', 'bolt'].concat(howSeen());
 let howPage = 0, howPages = HOW, howThen = false;
@@ -2739,6 +3226,9 @@ function wire() {
   // play screen menu button opens the pause menu
   on('#pauseMaker', () => { Sfx.click(); backToMaker(); });
   $('#pauseMaker').hidden = !playLevel;
+  on('#goalBtn', () => { Sfx.click(); goalTip(!$('#goalTip').classList.contains('show')); });
+  // any other tap closes the goals panel
+  document.addEventListener('pointerdown', e => { if ($('#goalTip').classList.contains('show') && !e.target.closest('#goalBtn')) goalTip(false); }, true);
   on('#menuBtn', () => { Sfx.click(); $('#pauseLvl').textContent = levelLabel(G.level); syncToggles(); openOv('pauseOv'); });
   on('#resumeBtn', () => { Sfx.click(); closeOv(); });
   on('#pauseLevels', () => { Sfx.click(); renderLevelList(); openOv('levelsOv'); });
@@ -2815,6 +3305,12 @@ function wire() {
   });
   // between levels
   on('#replayBtn', () => { Sfx.click(); startLevel(G.idx); });
+  // the empty stars bring back the missed-star panel: a mouse while over them, a tap shows or hides it
+  { const row = $('#winStars'), ask = e => e.target.closest && e.target.closest('svg.ask'), shown = () => $('#starTip') && $('#starTip').classList.contains('show');
+    row.addEventListener('pointerover', e => { if (e.pointerType === 'mouse' && ask(e)) starTip(true); });
+    row.addEventListener('pointerout', e => { if (e.pointerType === 'mouse' && ask(e) && !(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest('svg.ask'))) starTip(false); });
+    row.addEventListener('click', e => { if (!ask(e)) return; if (e.pointerType === 'mouse') { starTip(true); return; } Sfx.click(); starTip(!shown()); });
+    $('#winOv').addEventListener('click', e => { if (!ask(e) && shown()) starTip(false); }); }
   // Levels on the win screen: pick any level; closing the list goes to the home page
   on('#winLevelsBtn', () => { Sfx.click(); closeOv(); openOv('titleOv'); renderLevelList(); openOv('levelsOv'); });
   on('#nextBtn', () => {
@@ -2844,6 +3340,10 @@ function wire() {
     else if (k === 'x') pickMode(G.mode === 'x' ? 'fence' : 'x');
     else if (k === 'm' || k === 'y') pickMode(G.mode === 'maybe' ? 'fence' : 'maybe');
     else if (k === 'h') hint();
+    else if ((k === '=' || k === '+' || k === '-' || k === '0') && G.level && !G.solved && !e.ctrlKey && !e.metaKey) { // zoom from the keyboard, around the middle
+      const r = $('#stage').getBoundingClientRect();
+      zoomAt(r.left + r.width / 2, r.top + r.height / 2, k === '0' ? Z.home : Z.z * (k === '-' ? 1 / 1.25 : 1.25));
+    }
     else if (k === 'escape') $('#menuBtn').click();
     else if (k === '`') { devMode = !devMode; store.set('dev', devMode); syncToggles(); renderDev(); }
   });

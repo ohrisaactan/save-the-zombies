@@ -12,36 +12,38 @@
 
   const RULE_SHORT = {
     known: 'baby/robot sides', zero: 'zero tile', full: 'tile full', need: 'tile needs all', vtx2: 'no branches',
-    vtxCont: 'no dead ends', vtxDead: 'blocked corner', spread: 'inside spreads', side: 'tile picks side',
-    pair1: '1 next to 1/2', loop: 'no early loop',
+    vtxCont: 'no dead ends', vtxDead: 'blocked corner', spin: 'gear iron fits', spinTry: 'try the gear', spread: 'inside spreads', side: 'tile picks side',
+    pair1: '1 next to 1/2', loop: 'no early loop', reach: 'inside joins up', walker: 'walker path', whatif: 'short what-if',
   };
   // How hard each kind of step is to spot. "look": read straight off a tile or character. "trace": follow a fence
   // around corners. "think": work out whether an empty tile is inside or outside. "trick": a special pattern.
-  const TIER = { known: 'look', zero: 'look', full: 'look', need: 'look', vtx2: 'trace', vtxCont: 'trace', vtxDead: 'trace', spread: 'think', side: 'think', pair1: 'trick', loop: 'trick' };
+  const TIER = { known: 'look', zero: 'look', full: 'look', need: 'look', vtx2: 'trace', vtxCont: 'trace', vtxDead: 'trace', spin: 'trace', spinTry: 'think', spread: 'think', side: 'think', pair1: 'trick', loop: 'trick', reach: 'think', walker: 'think', whatif: 'trick' };
 
   // every deduction available from (st, mem) in one look, using only the allowed rules
-  function oneRound(board, st, mem, charAt, allow) {
+  function oneRound(board, st, mem, charAt, allow, walkers) {
     const { cells, verts, edges } = board;
     const on = r => !allow || allow.has(r);
     const memOf = c => (c < 0 ? 0 : mem[c]);
     const eSet = new Map(), cSet = new Map(), used = {};
     const putE = (e, v, r) => { if (st[e] === UNK && !eSet.has(e)) { eSet.set(e, v); used[r] = (used[r] || 0) + 1; } };
     const putC = (c, v, r) => { if (mem[c] < 0 && !cSet.has(c)) { cSet.set(c, v); used[r] = (used[r] || 0) + 1; } };
+    const gi = board.spinners.length ? E.gearInfo(board, st) : null; // a bolt next to a gear: its clue counts the iron once it is known
     for (const c of cells) {
       if (on('known') && mem[c.i] >= 0) for (let k = 0; k < 6; k++) {
         const e = c.edges[k], mn = memOf(c.nbr[k]);
         if (st[e] === UNK && mn >= 0) putE(e, mn !== mem[c.i] ? ON : OFF, 'known');
       }
       if (c.clue == null) continue;
+      const lo = gi ? gi.lo[c.i] : c.clue, hi = gi ? gi.hi[c.i] : c.clue;
       let n = 0; const u = [];
       for (const e of c.edges) { if (st[e] === ON) n++; else if (st[e] === UNK) u.push(e); }
-      if (on('zero') && c.clue === 0) u.forEach(e => putE(e, OFF, 'zero'));
-      if (on('full') && c.clue > 0 && n === c.clue) u.forEach(e => putE(e, OFF, 'full'));
-      if (on('need') && u.length && n + u.length === c.clue) u.forEach(e => putE(e, ON, 'need'));
+      if (on('zero') && hi === 0) u.forEach(e => putE(e, OFF, 'zero'));
+      if (on('full') && hi > 0 && n === hi) u.forEach(e => putE(e, OFF, 'full'));
+      if (on('need') && u.length && n + u.length === lo) u.forEach(e => putE(e, ON, 'need'));
       if (on('side') && mem[c.i] < 0) {
         let inMin = 0, inMax = 0, outMin = 0, outMax = 0;
         for (const nb of c.nbr) { const mn = memOf(nb); if (mn < 0) { inMax++; outMax++; } else if (mn === 0) { inMin++; inMax++; } else { outMin++; outMax++; } }
-        const inOK = c.clue >= inMin && c.clue <= inMax, outOK = c.clue >= outMin && c.clue <= outMax;
+        const inOK = hi >= inMin && lo <= inMax, outOK = hi >= outMin && lo <= outMax;
         if (inOK !== outOK) putC(c.i, inOK ? 1 : 0, 'side');
       }
     }
@@ -57,30 +59,57 @@
         const a = mem[e.c0], b = memOf(e.c1);
         if ((a < 0) !== (b < 0)) { const known = a < 0 ? b : a; putC(a < 0 ? e.c0 : e.c1, st[e.i] === ON ? 1 - known : known, 'spread'); }
       }
-      if (on('pair1') && e.c1 >= 0 && st[e.i] === UNK) {
+      if (on('pair1') && e.c1 >= 0 && st[e.i] === UNK && !cells[e.c0].nearGear && !cells[e.c1].nearGear) {
         const a = cells[e.c0].clue, b = cells[e.c1].clue;
         if (a != null && b != null && ((a === 1 && (b === 1 || b === 2)) || (b === 1 && (a === 1 || a === 2)))) putE(e.i, OFF, 'pair1');
       }
+    }
+    // a gear: the sides with iron in every turn where its iron still fits
+    if (on('spin') && gi) gi.sure.forEach(e => putE(e, ON, 'spin')); // iron in every turn of the gear that still fits
+    // a walking baby's path needs an inside tile (a patrolling robot's an outside one)
+    if (on('walker')) for (const w of walkers || []) {
+      const want = w.type === 'zombie' ? 1 : 0, route = [...new Set(w.route)];
+      if (route.some(c => mem[c] === want)) continue;
+      const open = route.filter(c => mem[c] < 0);
+      if (open.length === 1) putC(open[0], want, 'walker');
     }
     if (on('loop') && !eSet.size && !cSet.size) {
       // "no early loop" only when nothing simpler is left, as a player would try it last; use the engine's version
       const hs = E.humanSolve(board, { initial: st, zombies: cells.filter(c => charAt[c.i] === 'zombie').map(c => c.i), robots: cells.filter(c => charAt[c.i] === 'robot').map(c => c.i), rules: new Set(['loop']), maxSteps: 1 });
       if (hs.steps.length) for (const x of hs.steps[0].edges) putE(x.e, x.v, 'loop');
     }
+    if (on('reach') && !eSet.size && !cSet.size) {
+      // "inside joins up" only when nothing simpler is left, after "no early loop"; use the engine's version
+      const m0 = Array.from(mem);
+      const hs = E.humanSolve(board, { initial: st, zombies: [], robots: [], rules: new Set(['reach']), maxSteps: 1, mem: m0 });
+      if (hs.steps.length) for (const x of hs.steps[0].cells) putC(x.c, x.v, 'reach');
+    }
+    if (on('spinTry') && gi && !eSet.size && !cSet.size) {
+      // try each turn of a gear, only when nothing else is left; use the engine's version
+      // ruling out a turn changes no edge by itself, so take it with the steps it opens up (the engine remembers turns)
+      const hs = E.humanSolve(board, { initial: st, zombies: [], robots: [], walkers, whatIfAll: true, maxSteps: 4, mem: Array.from(mem) });
+      const k = hs.steps.findIndex(x => x.rule === 'spinTry');
+      if (k >= 0) for (const x of hs.steps.slice(k)) { for (const y of x.edges) putE(y.e, y.v, 'spinTry'); for (const y of x.cells || []) putC(y.c, y.v, 'spinTry'); }
+    }
+    if (on('whatif') && !eSet.size && !cSet.size) {
+      // a short what-if, only when nothing else is left; use the engine's version
+      const hs = E.humanSolve(board, { initial: st, zombies: [], robots: [], walkers, rules: new Set(['whatif']), whatIfAll: true, maxSteps: 1, mem: Array.from(mem) });
+      if (hs.steps.length) for (const x of hs.steps[0].cells) putC(x.c, x.v, 'whatif');
+    }
     return { eSet, cSet, used };
   }
 
   // "Thinking rounds": each round adds everything a player could see at once from what is already known.
   // Round 1 is what can be worked out at a glance from the starting board.
-  function rounds(board, rules, zombies, robots) {
-    const st = new Int8Array(board.edges.length), mem = new Int8Array(board.cells.length).fill(-1);
+  function rounds(board, rules, zombies, robots, fixed, walkers) {
+    const st = E.startState(board, fixed), mem = new Int8Array(board.cells.length).fill(-1);
     const charAt = new Array(board.cells.length).fill(null);
     zombies.forEach(c => { mem[c] = 1; charAt[c] = 'zombie'; });
     robots.forEach(c => { mem[c] = 0; charAt[c] = 'robot'; });
     const allow = rules ? new Set(rules) : null;
     const out = [], edgeRound = new Int16Array(board.edges.length);
     for (let guard = 0; guard < 500; guard++) {
-      const r = oneRound(board, st, mem, charAt, allow);
+      const r = oneRound(board, st, mem, charAt, allow, walkers);
       if (!r.eSet.size && !r.cSet.size) break;
       let fences = 0, xs = 0;
       for (const [e, v] of r.eSet) { st[e] = v; edgeRound[e] = out.length + 1; if (v === ON) fences++; else xs++; }
@@ -93,8 +122,8 @@
 
   // Replays the step-by-step solver (it always uses the simplest step available) and counts the moments where no
   // "look" or "trace" step was left, so the player had to stop and think. A run of think steps in a row counts once.
-  function thinkMoments(board, rules, zombies, robots) {
-    const hs = E.humanSolve(board, { zombies, robots, rules: rules ? new Set(rules) : null });
+  function thinkMoments(board, rules, zombies, robots, fixed, walkers) {
+    const hs = E.humanSolve(board, { zombies, robots, walkers, rules: rules ? new Set(rules) : null, initial: E.startState(board, fixed) });
     let think = 0, tricks = 0, prev = null;
     const tiers = { look: 0, trace: 0, think: 0, trick: 0 };
     for (const st of hs.steps) {
@@ -108,10 +137,12 @@
 
   // Turn-based walkers (same search as tools/validate.js): fewest moves to finish, and whether any reachable
   // position can no longer be won (a soft-lock). Returns null when there are no walkers.
-  function walkerCheck(level, board, solInside, maxStates) {
+  // goalIron: the gears' iron in the answer (turned, not built, so it takes no fence moves)
+  function walkerCheck(level, board, solInside, maxStates, goalIron) {
     const solSt = E.edgesFromInside(board, solInside);
     const movers = level.actors.filter(a => a.mode !== 'static');
     if (!movers.length) return null;
+    const old = new Set(E.fixedEdges(board, level.fixed)); // old fences: always there, never part of the timing
     const K = [];
     for (const a of movers) {
       const n = a.route.length;
@@ -119,15 +150,15 @@
         if (a.mode !== 'loop' && i === n - 1) break;
         const e = E.edgeBetween(board, a.route[i], a.route[(i + 1) % n]);
         if (e < 0) return { ok: false, reason: 'A walker’s path jumps between tiles that do not touch.' };
-        if (!K.includes(e)) K.push(e);
+        if (!K.includes(e) && !old.has(e)) K.push(e);
       }
     }
     for (const a of movers) if (!a.route.some(c => !!solInside[c] === (a.type === 'zombie')))
       return { ok: false, reason: (a.type === 'zombie' ? 'A walking baby never reaches the inside of the fence.' : 'A patrolling robot never leaves the inside of the fence.') };
     if (K.length > 14) return { ok: false, reason: 'Walker paths are too long to check (more than 14 path edges).' };
     const goalMask = K.reduce((m, e, i) => m | (solSt[e] === ON ? 1 << i : 0), 0);
-    const offRoute = solSt.reduce((n, v, e) => n + (v === ON && !K.includes(e) ? 1 : 0), 0);
-    const stOf = mask => { const st = new Int8Array(board.edges.length); K.forEach((e, i) => { if (mask & (1 << i)) st[e] = ON; }); return st; };
+    const offRoute = solSt.reduce((n, v, e) => n + (v === ON && !K.includes(e) && !old.has(e) && !(goalIron && goalIron.has(e)) ? 1 : 0), 0);
+    const stOf = mask => { const st = E.startState(board, level.fixed); K.forEach((e, i) => { if (mask & (1 << i)) st[e] = ON; }); return st; };
     const turn = (ms, st) => ms.map((m, i) => { const r = E.moverNext(board, st, { ...movers[i], idx: m.idx, dir: m.dir }); return { idx: r.idx, dir: r.dir }; });
     let first = movers.map(a => E.moverStart(a));
     for (let t = 0; t < offRoute; t++) first = turn(first, stOf(0));
@@ -163,21 +194,26 @@
   // Everything about one level. opts.maxNodes caps the exhaustive search (the level maker uses a small cap).
   function measure(level, opts) {
     opts = opts || {};
-    const board = E.buildBoard(level.cells);
+    const board = E.levelBoard(level.cells, level.fixed, level.spinners);
     const sa = level.actors.filter(a => a.mode === 'static');
     const zombies = sa.filter(a => a.type === 'zombie').map(a => a.startCell), robots = sa.filter(a => a.type === 'robot').map(a => a.startCell);
-    const sol = E.solve(board, { zombies, robots, limit: 2, maxNodes: opts.maxNodes });
+    const fixed = E.fixedEdges(board, level.fixed);
+    const sol = E.solve(board, { zombies, robots, fixed, limit: 2, maxNodes: opts.maxNodes });
     const inside = sol.count >= 1 ? sol.solutions[0].map(x => x === 1) : null;
     const solSt = inside ? E.edgesFromInside(board, inside) : null;
-    const fences = solSt ? solSt.reduce((n, v) => n + (v === ON ? 1 : 0), 0) : null;
-    const rr = rounds(board, level.rules, zombies, robots);
-    const tm = thinkMoments(board, level.rules, zombies, robots);
+    const goalIron = solSt && sol.rots ? E.ironSet(board, sol.rots[0]) : new Set();
+    const fences = solSt ? solSt.reduce((n, v, e) => n + (v === ON && !goalIron.has(e) ? 1 : 0), 0) - fixed.length : null; // the fences the player builds
+    // taps on gears: from where each starts to the nearest turn with its iron where the answer has it
+    const spins = solSt && sol.rots ? board.spinners.reduce((n, sp, i) => n + E.spinTaps(sp, sp.start, sol.rots[0][i]), 0) : 0;
+    const walkers = level.actors.filter(a => a.mode !== 'static').map(a => ({ type: a.type, route: a.route }));
+    const rr = rounds(board, level.rules, zombies, robots, level.fixed, walkers);
+    const tm = thinkMoments(board, level.rules, zombies, robots, level.fixed, walkers);
     const usedAll = {};
     rr.rounds.forEach(r => Object.entries(r.used).forEach(([k, v]) => usedAll[k] = (usedAll[k] || 0) + v));
-    const walk = inside && sol.count === 1 && !opts.skipWalkers ? walkerCheck(level, board, inside, opts.maxStates) : null;
+    const walk = inside && sol.count === 1 && !opts.skipWalkers ? walkerCheck(level, board, inside, opts.maxStates, goalIron) : null;
     const r1 = rr.rounds[0] || { fences: 0, xs: 0 };
     return {
-      board, sol, inside, solSt, fences, zombies, robots,
+      board, sol, inside, solSt, fences, zombies, robots, fixed,
       unique: sol.complete && sol.count === 1, answers: sol.count, searchComplete: sol.complete,
       clues: level.cells.filter(c => c.clue != null).map(c => c.clue),
       walkers: level.actors.filter(a => a.mode !== 'static').length,
@@ -186,7 +222,7 @@
       logicState: rr.st, noGuess: rr.unknown === 0, unknown: rr.unknown,
       think: tm.think, tricks: tm.tricks, tiers: tm.tiers, steps: tm.steps,
       usedAll, ruleKinds: Object.keys(usedAll).length,
-      walk, moves: walk && walk.moves != null ? walk.moves : fences,
+      walk, spins, moves: (walk && walk.moves != null ? walk.moves : fences) + spins,
     };
   }
 

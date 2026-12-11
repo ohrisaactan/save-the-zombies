@@ -54,7 +54,8 @@
       }
     }
     for (const e of edges) { e.c0 = e.cells[0]; e.c1 = e.cells.length > 1 ? e.cells[1] : -1; e.boundary = e.c1 === -1; }
-    return { cells, verts, edges, index };
+    for (const c of cells) c.nearGear = false; // set by levelBoard: the tile shares a side with a gear tile
+    return { cells, verts, edges, index, spinners: [], spinOf: new Int16Array(edges.length).fill(-1) };
   }
 
   function edgeBetween(board, c1, c2) {
@@ -71,13 +72,14 @@
   }
 
   /* ---------- analysis of a (partial) player state ---------- */
-  // st: Int8Array of edge states. actors: [{type:'zombie'|'robot', cell}]
-  function analyze(board, st, actors) {
+  // st: Int8Array of edge states. actors: [{type:'zombie'|'robot', cell}]. iron: a Set of the edges where the gears'
+  // iron is now (needed on a board with gears: iron is fence, but it never counts for a bolt).
+  function analyze(board, st, actors, iron) {
     const { cells, verts, edges } = board;
     const deg = new Int8Array(verts.length);
     let onCount = 0;
     for (const e of edges) if (st[e.i] === ON) { deg[e.a]++; deg[e.b]++; onCount++; }
-    const clueCounts = cells.map(c => { let n = 0; for (const e of c.edges) if (st[e] === ON) n++; return n; });
+    const clueCounts = cells.map(c => { let n = 0; for (const e of c.edges) if (st[e] === ON && !(iron && iron.has(e))) n++; return n; });
     let ends = 0, branches = 0;
     const badVerts = [];
     for (let v = 0; v < verts.length; v++) {
@@ -124,10 +126,36 @@
   }
 
   /* ---------- exhaustive solver (cell membership search) ---------- */
-  // opts: {zombies:[cell], robots:[cell], limit:2, maxNodes}
+  // opts: {zombies:[cell], robots:[cell], fixed:[edge], limit:2, maxNodes}
+  // fixed: old fences, already built when the level starts: they must be part of the answer, so the two tiles
+  // either side of each are on different sides (an old fence on the board's rim has its tile inside).
   // Each valid fence = boundary of an inside set that is connected, whose complement plus the exterior is connected.
   // Edge active <=> memberships differ (exterior = outside). Distinct inside sets <=> distinct edge sets.
+  // Gears: their iron is fence wherever it is turned, and it never counts for a bolt (like old fences). So every turn
+  // of the gears is tried as its own board, with the iron built like old fences. solutions[k] comes with rots[k],
+  // the gears' turns for it. Turns that put the iron on the same sides count once.
   function solve(board, opts) {
+    const sps = board.spinners || [];
+    if (!sps.length) return solveCore(board, opts);
+    const limit = opts.limit || 2, solutions = [], rots = [], seenIron = new Set();
+    let nodes = 0, complete = true, budget = opts.maxNodes || 5e7;
+    const combos = [[]];
+    for (let i = 0; i < sps.length; i++) { const next = []; for (const c of combos) for (let r = 0; r < 6; r++) next.push(c.concat(r)); combos.splice(0, combos.length, ...next); }
+    for (const combo of combos) {
+      const iron = [...new Set(combo.flatMap((r, i) => spinIron(sps[i], r)))].sort((a, b) => a - b), key = iron.join();
+      if (seenIron.has(key)) continue;
+      seenIron.add(key);
+      const saved = board.cells.map(c => c.clue);
+      for (const e of iron) for (const ci of board.edges[e].cells) if (board.cells[ci].clue != null) board.cells[ci].clue++;
+      const res = solveCore(board, { ...opts, fixed: (opts.fixed || []).concat(iron), limit: limit - solutions.length, maxNodes: Math.max(1, budget) });
+      board.cells.forEach((c, i) => { c.clue = saved[i]; });
+      nodes += res.nodes; budget -= res.nodes; if (!res.complete) complete = false;
+      res.solutions.forEach(x => { solutions.push(x); rots.push(combo.slice()); });
+      if (solutions.length >= limit || budget <= 0) { if (budget <= 0 && solutions.length < limit) complete = false; break; }
+    }
+    return { count: solutions.length, solutions, rots, nodes, complete };
+  }
+  function solveCore(board, opts) {
     const { cells } = board;
     const n = cells.length;
     const limit = opts.limit || 2;
@@ -137,6 +165,13 @@
     for (const z of opts.zombies || []) { if (m[z] === 0) return { count: 0, solutions: [], nodes: 0, complete: true }; m[z] = 1; fixed[z] = 1; }
     for (const r of opts.robots || []) { if (m[r] === 1) return { count: 0, solutions: [], nodes: 0, complete: true }; m[r] = 0; fixed[r] = 1; }
     const boundaryCell = cells.map(c => c.nbr.some(x => x < 0));
+    const differ = cells.map(() => []);
+    for (const e of opts.fixed || []) {
+      const E = board.edges[e];
+      if (E.c1 < 0) { if (m[E.c0] === 0) return { count: 0, solutions: [], nodes: 0, complete: true }; m[E.c0] = 1; fixed[E.c0] = 1; }
+      else { differ[E.c0].push(E.c1); differ[E.c1].push(E.c0); }
+    }
+    for (let c = 0; c < n; c++) for (const o of differ[c]) if (fixed[c] && fixed[o] && m[c] === m[o]) return { count: 0, solutions: [], nodes: 0, complete: true };
 
     // affected clue cells per cell
     const affected = cells.map(c => {
@@ -214,6 +249,7 @@
         m[c] = v;
         let ok = true;
         for (const a of affected[c]) if (!clueOK(a)) { ok = false; break; }
+        if (ok) for (const o of differ[c]) if (m[o] === v) { ok = false; break; }
         if (ok && (pos % 3 === 0 || pos > n - 4)) ok = connOK();
         if (ok) rec(pos + 1);
         if (solutions.length >= limit || aborted) { m[c] = -1; return; }
@@ -222,6 +258,112 @@
     }
     rec(0);
     return { count: solutions.length, solutions, nodes, complete: !aborted };
+  }
+
+  // a level's old fences, given as [[cell, side]] (side 0 upper-right ... 5 upper-left), as edge indices
+  function fixedEdges(board, list) {
+    return (list || []).map(([c, k]) => board.cells[c].edges[k]);
+  }
+  // A level's board. Old fences have no power, so a bolt tile's number counts only the fences the player builds.
+  // Inside the engine a tile's clue is the total number of fences around it (so every rule and the solvers work
+  // unchanged): the number shown is kept as c.shown, and c.old says how many old fences the tile has.
+  // spinners: gears [{cell, pattern:[sides], start}]. pattern: the sides that carry iron at turn 0 (the answer's
+  // turn); at turn r the iron is on sides (k + r) % 6. A tap turns the iron 60° clockwise (r + 1). The tile itself
+  // stays put: the player can build on its other sides. Iron never counts for a bolt.
+  function levelBoard(cells, list, spinners) {
+    const board = buildBoard(cells);
+    for (const c of board.cells) { c.shown = c.clue; c.old = 0; }
+    for (const e of fixedEdges(board, list)) for (const ci of board.edges[e].cells) {
+      const c = board.cells[ci]; c.old++;
+      if (c.clue != null) c.clue++;
+    }
+    (spinners || []).forEach((s, si) => {
+      const c = board.cells[s.cell], has = [0, 1, 2, 3, 4, 5].map(k => s.pattern.includes(k));
+      board.spinners.push({ i: si, cell: s.cell, pattern: s.pattern.slice(), start: s.start || 0, has, edges: c.edges });
+      for (const e of c.edges) { board.spinOf[e] = si; board.edges[e].cells.forEach(ci => { board.cells[ci].nearGear = true; }); }
+    });
+    return board;
+  }
+  // the edges carrying iron when spinner sp is at turn r
+  function spinIron(sp, r) { return sp.edges.filter((e, k) => sp.has[(k - r + 6) % 6]); }
+  // build every gear's iron into st for the turns rots[i]
+  function spinState(board, st, rots) {
+    board.spinners.forEach((sp, i) => spinIron(sp, rots[i]).forEach(e => { st[e] = ON; }));
+    return st;
+  }
+  // the turns of gear sp that put its iron on the same sides as turn g (more than one when the iron is symmetric),
+  // and the fewest taps from turn from to one of them
+  function sameTurns(sp, g) { const k = spinIron(sp, g).sort().join(); return [0, 1, 2, 3, 4, 5].filter(r => spinIron(sp, r).sort().join() === k); }
+  function spinTaps(sp, from, g) { return Math.min(...sameTurns(sp, g).map(r => (r - from + 6) % 6)); }
+  // the edges carrying iron for the turns rots
+  function ironSet(board, rots) { return new Set(board.spinners.flatMap((sp, i) => spinIron(sp, rots[i]))); }
+  // The turns of gear sp that agree with st. exact: st is a whole board: every iron side must be fenced.
+  // Otherwise st is partly worked out (UNK = not known yet): no iron side may be X, every corner of the tile must
+  // still be able to get 0 or 2 fences, and a bolt next to the gear must still be able to get its number (iron does
+  // not count for it; a bolt that also touches another gear is not checked).
+  function spinTurns(board, st, sp, exact) {
+    const out = [], cell = board.cells[sp.cell];
+    for (let r = 0; r < 6; r++) {
+      const iron = new Set(spinIron(sp, r));
+      let ok = true;
+      for (const e of iron) if (exact ? st[e] !== ON : st[e] === OFF) ok = false;
+      if (ok && !exact) {
+        for (let k = 0; k < 6 && ok; k++) {
+          const v = board.verts[cell.verts[k]];
+          let n = 0, unk = 0;
+          for (const e of v.edges) { if (iron.has(e) || st[e] === ON) n++; else if (st[e] === UNK) unk++; }
+          if (n > 2 || (n === 1 && unk === 0)) ok = false;
+        }
+        for (const e of sp.edges) for (const ci of board.edges[e].cells) {
+          const c = board.cells[ci];
+          if (!ok || c.clue == null || ci === sp.cell) continue;
+          if (board.spinners.some(o => o !== sp && c.edges.some(x => board.spinOf[x] === o.i))) continue;
+          let n = 0, u = 0, k = c.clue;
+          for (const x of c.edges) { if (iron.has(x)) { n++; k++; } else if (st[x] === ON) n++; else if (st[x] === UNK) u++; }
+          if (n > k || n + u < k) ok = false;
+        }
+      }
+      if (ok) out.push(r);
+    }
+    return out;
+  }
+  // What is known about the gears from st: the turns still possible for each, the edges that are iron in every one
+  // of them (sure) or in only some (unsure), and for each bolt tile the fewest (lo) and most (hi) fences it can end up
+  // with, counting the gears' iron (iron uses no bolts, so it comes on top of the number); eff = lo when lo = hi.
+  // allow (optional): for each gear, the only turns to consider
+  function gearInfo(board, st, allow) {
+    const turns = board.spinners.map((sp, i) => spinTurns(board, st, sp, false).filter(r => !allow || !allow[i] || allow[i].includes(r))), sure = new Set(), unsure = new Set();
+    board.spinners.forEach((sp, i) => sp.edges.forEach((e, k) => {
+      const t = turns[i]; if (!t.length) return;
+      const n = t.filter(r => sp.has[(k - r + 6) % 6]).length;
+      if (n === t.length) sure.add(e); else if (n) unsure.add(e);
+    }));
+    const lo = board.cells.map(c => c.clue), hi = lo.slice();
+    board.spinners.forEach((sp, i) => {
+      if (!turns[i].length) return;
+      const near = new Set(); sp.edges.forEach(e => board.edges[e].cells.forEach(ci => { if (board.cells[ci].clue != null) near.add(ci); }));
+      for (const ci of near) {
+        const counts = turns[i].map(r => spinIron(sp, r).filter(e => board.cells[ci].edges.includes(e)).length);
+        lo[ci] += Math.min(...counts); hi[ci] += Math.max(...counts);
+      }
+    });
+    const eff = lo.map((v, i) => (v != null && v === hi[i] ? v : null));
+    return { turns, sure, unsure, eff, lo, hi };
+  }
+  // a whole board is a win for some turn of the gears that has all their iron fenced
+  function solvedAnyTurn(board, st, actors) {
+    if (!board.spinners.length) return analyze(board, st, actors).solved;
+    const lists = board.spinners.map(sp => spinTurns(board, st, sp, true));
+    let ok = false;
+    const rec = (i, rots) => { if (ok) return; if (i === lists.length) { ok = analyze(board, st, actors, ironSet(board, rots)).solved; return; } for (const r of lists[i]) rec(i + 1, rots.concat(r)); };
+    rec(0, []);
+    return ok;
+  }
+  // the edge states a level starts with: its old fences built, everything else empty
+  function startState(board, list) {
+    const st = new Int8Array(board.edges.length);
+    for (const e of fixedEdges(board, list)) st[e] = ON;
+    return st;
   }
 
   function edgesFromInside(board, inside) {
@@ -242,11 +384,21 @@
     vtx2:    { name: 'No branches', level: 1 },
     vtxCont: { name: 'No dead ends (continue)', level: 1 },
     vtxDead: { name: 'No dead ends (blocked corner)', level: 1 },
+    spin:    { name: 'Gear iron fits', level: 1 },
+    spinTry: { name: 'Try the gear', level: 3 },
     spread:  { name: 'Inside/outside spreads', level: 1 },
     side:    { name: 'Clue picks a side', level: 1 },
     pair1:   { name: 'Pair 1+1 / 1+2', level: 2 },
     loop:    { name: 'No premature loop', level: 2 },
+    reach:   { name: 'Inside joins up', level: 2 },
+    walker:  { name: 'Walker path', level: 2 },
+    whatif:  { name: 'Short what-if', level: 3 },
   };
+  // A short what-if: "if this tile were inside, then ... and that can't be". The player follows only the simple
+  // steps and decides only a few more tiles (tracing fences along the way is free) before seeing it fail.
+  // Anything longer counts as a guess.
+  const WHATIF_TILES = +((typeof process !== 'undefined' && process.env && process.env.WHATIF_TILES) || 3);
+  const WHATIF_INNER = ['known', 'zero', 'full', 'need', 'vtx2', 'vtxCont', 'vtxDead', 'spin', 'spread', 'side', 'walker'];
 
   // opts: {zombies, robots, initial (Int8Array edge states, X treated as OFF), rules:Set|null, maxSteps, stopAtFirstEdge}
   function humanSolve(board, opts) {
@@ -254,6 +406,7 @@
     const st = new Int8Array(edges.length);
     if (opts.initial) for (let i = 0; i < st.length; i++) st[i] = opts.initial[i];
     const mem = new Int8Array(cells.length).fill(-1);
+    if (opts.mem) opts.mem.forEach((v, i) => { if (v >= 0) mem[i] = v; }); // tiles already known to be inside (1) or outside (0)
     const charAt = new Array(cells.length).fill(null);
     for (const z of opts.zombies || []) { mem[z] = 1; charAt[z] = 'zombie'; }
     for (const r of opts.robots || []) { mem[r] = 0; charAt[r] = 'robot'; }
@@ -262,8 +415,15 @@
     let contradiction = null;
     const memOf = c => (c < 0 ? 0 : mem[c]);
     const clueCells = cells.filter(c => c.clue != null);
+    const spinners = board.spinners || [];
+    // a bolt tile's clue counting the gears' iron that is sure by now (null: not known yet), worked out once per step
+    let gi = null;
+    // the turns of each gear still possible (null: any); narrowed by trying the gear's turns (spinTry)
+    const allowT = opts.gearTurns ? opts.gearTurns.map(t => (t ? t.slice() : null)) : spinners.map(() => null);
+    const effOf = c => (gi ? gi.eff[c.i] : c.clue), loOf = c => (gi ? gi.lo[c.i] : c.clue), hiOf = c => (gi ? gi.hi[c.i] : c.clue);
     const pairs = [];
     for (const e of edges) if (e.c1 >= 0) {
+      if (cells[e.c0].nearGear || cells[e.c1].nearGear) continue; // next to a gear: the trick does not hold
       const a = cells[e.c0].clue, b = cells[e.c1].clue;
       if (a != null && b != null && ((a === 1 && (b === 1 || b === 2)) || (b === 1 && (a === 1 || a === 2)))) pairs.push(e);
     }
@@ -295,7 +455,7 @@
         return null;
       }],
       ['zero', () => {
-        for (const c of clueCells) if (c.clue === 0) {
+        for (const c of clueCells) if (hiOf(c) === 0) {
           const ed = c.edges.filter(e => st[e] === UNK).map(e => ({ e, v: OFF }));
           if (ed.length) return { rule: 'zero', cell: c.i, edges: ed, text: 'A crossed-out bolt means zero: none of this tile’s six edges can be fenced.' };
         }
@@ -304,16 +464,18 @@
       ['full', () => {
         for (const c of clueCells) {
           let n = 0; const u = [];
+          const k = hiOf(c);
           for (const e of c.edges) { if (st[e] === ON) n++; else if (st[e] === UNK) u.push(e); }
-          if (c.clue > 0 && n === c.clue && u.length) return { rule: 'full', cell: c.i, edges: u.map(e => ({ e, v: OFF })), text: 'This tile already has all ' + plural(c.clue, 'fence') + ' it needs, so its other edges are X.' };
+          if (k > 0 && n === k && u.length) return { rule: 'full', cell: c.i, edges: u.map(e => ({ e, v: OFF })), text: 'This tile already has all ' + plural(k, 'fence') + ' it needs, so its other edges are X.' };
         }
         return null;
       }],
       ['need', () => {
         for (const c of clueCells) {
           let n = 0; const u = [];
+          const k = loOf(c);
           for (const e of c.edges) { if (st[e] === ON) n++; else if (st[e] === UNK) u.push(e); }
-          if (u.length && n + u.length === c.clue) return { rule: 'need', cell: c.i, edges: u.map(e => ({ e, v: ON })), text: 'This tile needs ' + plural(c.clue, 'fence') + ' and has exactly that many usable edges, so every open edge is fenced.' };
+          if (u.length && n + u.length === k) return { rule: 'need', cell: c.i, edges: u.map(e => ({ e, v: ON })), text: 'This tile needs ' + plural(k, 'fence') + ' and has exactly that many usable edges, so every open edge is fenced.' };
         }
         return null;
       }],
@@ -341,6 +503,17 @@
         }
         return null;
       }],
+      ['spin', () => {
+        for (const sp of spinners) {
+          if (!sp.edges.some(e => st[e] === UNK)) continue;
+          const turns = gi.turns[sp.i];
+          if (!turns.length) continue;
+          // a side that has iron in every turn that still fits is fenced (a side with no iron could still get the player's fence)
+          const ed = sp.edges.filter(e => st[e] === UNK && gi.sure.has(e)).map(e => ({ e, v: ON }));
+          if (ed.length) return { rule: 'spin', cell: sp.cell, edges: ed, text: turns.length === 1 ? 'The gear’s iron fits the fence in only one turn.' : 'In every turn where the gear’s iron fits, these sides have iron.' };
+        }
+        return null;
+      }],
       ['spread', () => {
         for (const e of edges) {
           if (st[e.i] === UNK) continue;
@@ -356,14 +529,15 @@
         for (const c of clueCells) {
           if (mem[c.i] >= 0) continue;
           let inMin = 0, inMax = 0, outMin = 0, outMax = 0;
-          for (const nb of c.nbr) {
-            const mn = memOf(nb);
+          const K = effOf(c), lo = loOf(c), hi = hiOf(c);
+          for (let k = 0; k < 6; k++) {
+            const mn = memOf(c.nbr[k]);
             if (mn < 0) { inMax++; outMax++; } else if (mn === 0) { inMin++; inMax++; } else { outMin++; outMax++; }
           }
-          const inOK = c.clue >= inMin && c.clue <= inMax, outOK = c.clue >= outMin && c.clue <= outMax;
+          const inOK = hi >= inMin && lo <= inMax, outOK = hi >= outMin && lo <= outMax;
           if (inOK !== outOK) {
             const v = inOK ? 1 : 0;
-            return { rule: 'side', cell: c.i, cells: [{ c: c.i, v }], edges: [], text: 'If this tile were ' + (v ? 'outside' : 'inside') + ' it could not have exactly ' + plural(c.clue, 'fence') + ' with its neighbours, so it must be ' + (v ? 'inside' : 'outside') + '.' };
+            return { rule: 'side', cell: c.i, cells: [{ c: c.i, v }], edges: [], text: 'If this tile were ' + (v ? 'outside' : 'inside') + ' it could not have ' + (K == null ? 'the fences it needs' : 'exactly ' + plural(K, 'fence')) + ' with its neighbours, so it must be ' + (v ? 'inside' : 'outside') + '.' };
           }
         }
         return null;
@@ -407,16 +581,145 @@
           trial[e.i] = ON;
           const actors = [];
           for (let i = 0; i < cells.length; i++) if (charAt[i]) actors.push({ type: charAt[i], cell: i });
-          const an = analyze(board, trial, actors);
-          if (!an.solved) return { rule: 'loop', edges: [{ e: e.i, v: OFF }], vert: e.a, text: 'Fencing this edge would close the loop too early: some clue or character would still be wrong. So it is X.' };
+          if (!solvedAnyTurn(board, trial, actors)) return { rule: 'loop', edges: [{ e: e.i, v: OFF }], vert: e.a, text: 'Fencing this edge would close the loop too early: some clue or character would still be wrong. So it is X.' };
         }
         return null;
       }],
     ];
 
+    // Inside joins up: a bolt tile whose side is known needs some more of its unknown neighbours on the other side.
+    // Try every way to choose them; a way that cuts an inside tile off from the other inside tiles (or traps an outside
+    // tile away from the edge of the board) can't be right. If every way left puts a tile on the same side, it is there.
+    const joinedUp = m => {
+      const n = cells.length, seen = new Uint8Array(n);
+      let first = -1, ins = 0;
+      for (let i = 0; i < n; i++) if (m[i] === 1) { ins++; if (first < 0) first = i; }
+      if (first >= 0) {
+        const q = [first]; seen[first] = 1; let got = 0;
+        while (q.length) { const c = q.pop(); if (m[c] === 1) got++; for (const nb of cells[c].nbr) if (nb >= 0 && !seen[nb] && m[nb] !== 0) { seen[nb] = 1; q.push(nb); } }
+        if (got !== ins) return false;
+      }
+      seen.fill(0);
+      let outs = 0; const q = [];
+      for (let i = 0; i < n; i++) { if (m[i] === 0) outs++; if (m[i] !== 1 && cells[i].nbr.some(x => x < 0)) { seen[i] = 1; q.push(i); } }
+      let got = 0;
+      while (q.length) { const c = q.pop(); if (m[c] === 0) got++; for (const nb of cells[c].nbr) if (nb >= 0 && !seen[nb] && m[nb] !== 1) { seen[nb] = 1; q.push(nb); } }
+      return got === outs;
+    };
+    // A walking baby has to end up inside, so its path needs an inside tile: if every tile of its path but one is
+    // outside, that one is inside. A patrolling robot is the other way round.
+    rules.push(['walker', () => {
+      for (const w of opts.walkers || []) {
+        const want = w.type === 'zombie' ? 1 : 0, route = [...new Set(w.route)];
+        if (route.some(c => mem[c] === want)) continue;
+        const open = route.filter(c => mem[c] < 0);
+        if (open.length === 1) return { rule: 'walker', cell: open[0], cells: [{ c: open[0], v: want }], edges: [], text: w.type === 'zombie' ? 'The walking baby has to end up inside, and the rest of its path is outside, so this tile is inside.' : 'The patrolling robot has to end up outside, and the rest of its path is inside, so this tile is outside.' };
+      }
+      return null;
+    }]);
+    rules.push(['reach', () => {
+      for (const c of clueCells) {
+        // the bolt tile's own side too, when it is not known yet: try it both ways
+        const K = effOf(c); if (K == null) continue;
+        const nbrs = c.nbr;
+        const unk = nbrs.filter(nb => memOf(nb) < 0);
+        if (!unk.length || unk.length > 6) continue;
+        const ways = [];
+        for (const own of mem[c.i] >= 0 ? [mem[c.i]] : [0, 1]) {
+          let differ = 0;
+          for (const nb of nbrs) { const mn = memOf(nb); if (mn >= 0 && mn !== own) differ++; }
+          const need = K - differ;
+          if (need < 0 || need > unk.length) continue;
+          for (let pick = 0; pick < (1 << unk.length); pick++) {
+            let bits = 0; for (let k = 0; k < unk.length; k++) if (pick & (1 << k)) bits++;
+            if (bits !== need) continue;
+            const m = mem.slice(); m[c.i] = own;
+            unk.forEach((u, k) => { m[u] = pick & (1 << k) ? 1 - own : own; });
+            if (joinedUp(m)) ways.push([own].concat(unk.map(u => m[u])));
+          }
+        }
+        if (!ways.length) continue;
+        const who = [c.i].concat(unk);
+        const sure = who.map((u, k) => ({ c: u, v: ways[0][k] })).filter((x, k) => mem[x.c] < 0 && ways.every(w => w[k] === x.v));
+        if (sure.length) return { rule: 'reach', cell: c.i, cells: sure, edges: [], text: 'This bolt tile can get its fences in only one way that keeps the inside in one piece, so ' + (sure.length === 1 ? 'this tile is ' + (sure[0].v ? 'inside.' : 'outside.') : 'these tiles are decided.') };
+      }
+      return null;
+    }]);
+
+    // a board that can no longer be right: a bolt with too many or too few fences possible, a corner with three
+    // fences or a dead end, or a fence that disagrees with the tiles on its two sides
+    const broken = (s2, m2) => {
+      const g2 = spinners.length ? gearInfo(board, s2, allowT) : null;
+      if (g2 && g2.turns.some(t => !t.length)) return true;
+      for (const c of clueCells) {
+        const lo = g2 ? g2.lo[c.i] : c.clue, hi = g2 ? g2.hi[c.i] : c.clue;
+        let n = 0, u = 0; for (const e of c.edges) { if (s2[e] === ON) n++; else if (s2[e] === UNK) u++; }
+        if (n > hi || n + u < lo) return true;
+        // the bolt tile can be neither inside nor outside with the neighbours known so far
+        let inMin = 0, inMax = 0, outMin = 0, outMax = 0;
+        for (const nb of c.nbr) { const mn = nb < 0 ? 0 : m2[nb]; if (mn < 0) { inMax++; outMax++; } else if (mn === 0) { inMin++; inMax++; } else { outMin++; outMax++; } }
+        const inOK = hi >= inMin && lo <= inMax, outOK = hi >= outMin && lo <= outMax;
+        if (m2[c.i] === 1 ? !inOK : m2[c.i] === 0 ? !outOK : !inOK && !outOK) return true;
+      }
+      for (const v of verts) { let n = 0, u = 0; for (const e of v.edges) { if (s2[e] === ON) n++; else if (s2[e] === UNK) u++; } if (n > 2 || (n === 1 && u === 0)) return true; }
+      for (const E2 of edges) {
+        if (s2[E2.i] === UNK) continue;
+        const a = m2[E2.c0], b = E2.c1 < 0 ? 0 : m2[E2.c1];
+        if (a >= 0 && b >= 0 && (s2[E2.i] === ON) !== (a !== b)) return true;
+      }
+      return false;
+    };
+    // try each turn of a gear that could still fit: a turn after which something soon can't fit is out, and the
+    // iron that every turn left over has is fenced
+    rules.push(['spinTry', () => {
+      if (opts.noWhatIf || !gi) return null;
+      const inner = new Set(WHATIF_INNER.filter(k => opts.whatIfAll || on(k)));
+      for (const sp of spinners) {
+        const turns = gi.turns[sp.i];
+        if (turns.length < 2) continue;
+        const ok = turns.filter(r => {
+          const allow = allowT.map((t, j) => (j === sp.i ? [r] : t));
+          const hs = humanSolve(board, { initial: st, mem: Array.from(mem), zombies: [], robots: [], walkers: opts.walkers, rules: inner, gearTurns: allow, maxSteps: 400, maxTileSteps: WHATIF_TILES, stopIfBroken: true, noWhatIf: true });
+          if (hs.contradiction) return false;
+          // the whole fence is worked out: it must also be one loop with the babies in and the robots out
+          if (hs.unknown === 0) {
+            const g2 = gearInfo(board, hs.state, allow), actors = (opts.zombies || []).map(c => ({ type: 'zombie', cell: c })).concat((opts.robots || []).map(c => ({ type: 'robot', cell: c })));
+            let ok = false;
+            const rec = (j, rots) => { if (ok) return; if (j === spinners.length) { ok = analyze(board, hs.state, actors, ironSet(board, rots)).solved; return; } for (const t of g2.turns[j]) rec(j + 1, rots.concat(t)); };
+            rec(0, []);
+            return ok;
+          }
+          return true;
+        });
+        if (!ok.length || ok.length === turns.length) continue;
+        const ed = sp.edges.filter(e => st[e] === UNK && ok.every(r => spinIron(sp, r).includes(e))).map(e => ({ e, v: ON }));
+        allowT[sp.i] = ok; // remembered from now on
+        const out = turns.length - ok.length === 1 ? 'one of its turns' : 'some of its turns';
+        return { rule: 'spinTry', cell: sp.cell, edges: ed, cells: [], turns: ok, text: 'Try turning the gear: in ' + out + ' something soon can’t fit, so ' + (ok.length === 1 ? 'only one turn is left.' : 'those turns are out.') + (ed.length ? ' Every turn left has iron on ' + (ed.length === 1 ? 'this side.' : 'these sides.') : '') };
+      }
+      return null;
+    }]);
+    rules.push(['whatif', () => {
+      if (opts.noWhatIf) return null;
+      const inner = new Set(WHATIF_INNER.filter(k => opts.whatIfAll || on(k)));
+      for (const c of cells) {
+        if (mem[c.i] >= 0) continue;
+        // a player starts a what-if next to something already known
+        if (!c.nbr.some(nb => memOf(nb) >= 0) && !c.edges.some(e => st[e] !== UNK)) continue;
+        for (const v of [1, 0]) {
+          const m0 = Array.from(mem); m0[c.i] = v;
+          const hs = humanSolve(board, { initial: st, mem: m0, zombies: [], robots: [], walkers: opts.walkers, rules: inner, gearTurns: allowT, maxSteps: 400, maxTileSteps: WHATIF_TILES, stopIfBroken: true, noWhatIf: true });
+          if (hs.contradiction)
+            return { rule: 'whatif', cell: c.i, cells: [{ c: c.i, v: 1 - v }], edges: [], text: 'If this tile were ' + (v ? 'inside' : 'outside') + ', a few steps later something can’t fit. So it is ' + (v ? 'outside.' : 'inside.') };
+        }
+      }
+      return null;
+    }]);
+
     const maxSteps = opts.maxSteps || 100000;
     while (steps.length < maxSteps) {
       let found = null;
+      gi = spinners.length ? gearInfo(board, st, allowT) : null;
       for (const [id, fn] of rules) {
         if (!on(id)) continue;
         const s = fn();
@@ -429,6 +732,9 @@
         mem[c] = v;
       }
       steps.push(found);
+      if (opts.stopIfBroken && !contradiction && broken(st, mem)) contradiction = { broken: true };
+      if (opts.stopIfBroken && contradiction) break;
+      if (opts.maxTileSteps != null && steps.filter(s => s.cells && s.cells.length).length >= opts.maxTileSteps) break;
       if (opts.stopAtFirstEdge && found.edges.length) break;
     }
     let unknown = 0; for (let i = 0; i < st.length; i++) if (st[i] === UNK) unknown++;
@@ -456,5 +762,5 @@
     return { idx, dir: a.mode !== 'loop' && a.route.length > 1 && idx === a.route.length - 1 ? -1 : 1 };
   }
 
-  return { SQ3, DIRS, UNK, ON, OFF, RULES, cellCenter, cornerOf, buildBoard, edgeBetween, hexRadiusCells, analyze, solve, edgesFromInside, humanSolve, moverNext, moverStart };
+  return { SQ3, DIRS, UNK, ON, OFF, RULES, cellCenter, cornerOf, buildBoard, edgeBetween, hexRadiusCells, analyze, solve, fixedEdges, startState, levelBoard, spinIron, spinState, ironSet, sameTurns, spinTaps, spinTurns, gearInfo, solvedAnyTurn, edgesFromInside, humanSolve, moverNext, moverStart };
 });

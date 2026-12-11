@@ -75,6 +75,20 @@ http.createServer((req, res) => {
   if (req.method === 'PUT' && p === '/maker-levels.json') return saveLevels(req, res);
   if (req.method === 'POST' && p === '/playlog') return savePlay(req, res);
   if (p === '/mock-sheet') return mockSheet(req, res);
+  // the levels as published: maker-levels.json in the last version sent to GitHub (the live site), else the last commit
+  if (req.method === 'GET' && p === '/published-levels') {
+    const { execFileSync } = require('child_process');
+    for (const ref of ['origin/main', 'HEAD']) {
+      try { const text = execFileSync('git', ['show', ref + ':maker-levels.json'], { cwd: root, maxBuffer: 2e7 }).toString('utf8'); res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(text); } catch (e) { /* try the next */ }
+    }
+    res.writeHead(404); return res.end();
+  }
+  // the Level Maker's "Hold: before" button picks from these backup copies, newest first
+  if (req.method === 'GET' && p === '/backups-list') {
+    let names = [];
+    try { names = fs.readdirSync(BACKUPS).filter(f => /^maker-levels.*\.json$/.test(f)).map(f => ({ f, t: fs.statSync(path.join(BACKUPS, f)).mtimeMs })).sort((a, b) => b.t - a.t).map(x => x.f); } catch (e) { /* no backups yet */ }
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify(names));
+  }
   const f = path.join(root, p === '/' ? 'Save_the_Baby_Zombies.html' : p);
   if (req.method === 'GET' && /\.html$|^\/$/.test(p)) console.log(new Date().toTimeString().slice(0, 8) + ' opened ' + (p === '/' ? '/ (the game)' : p) + ' in ' + ((req.headers['user-agent'] || '').match(/Edg|Chrome|Firefox|Safari/) || ['a browser'])[0]);
   if (!f.startsWith(root)) { res.writeHead(403); return res.end(); }

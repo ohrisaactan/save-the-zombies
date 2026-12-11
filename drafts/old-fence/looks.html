@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Old fence looks</title>
+<style>
+  @font-face{font-family:'Fredoka';src:url(../../src/assets/fredoka.woff2) format('woff2');font-weight:300 700}
+  body{margin:0;background:#0D252E;color:#fff;font-family:'Fredoka',system-ui,sans-serif;font-weight:600}
+  h1{font-size:22px;text-align:center;margin:14px 0 2px}
+  p.sub{text-align:center;margin:0 0 12px;color:#BFE3EA;font-weight:500;font-size:15px}
+  .row{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;padding:0 10px 20px}
+  .card{width:300px;background:radial-gradient(ellipse 80% 58% at 50% 42%, #1C4752 0%, #153842 60%, #0D252E 100%);border-radius:18px;padding:10px 8px 12px;box-shadow:0 0 0 3px #2b5560 inset}
+  .card h2{margin:2px 0 0;text-align:center;font-size:22px;color:#FFD23F}
+  .card .what{text-align:center;font-size:14px;color:#D8D2F6;font-weight:500;margin:2px 4px 4px;min-height:36px}
+  svg{display:block;width:100%;height:auto;touch-action:none}
+  .tile.t0{fill:#1F6068}.tile.t1{fill:#1B5760}.tile.t2{fill:#246A70}.base{fill:#0B3841}
+  .tuft{fill:none;stroke:#348082;stroke-width:1.5;stroke-linecap:round}
+  /* the player's own fence (same as the game) */
+  .fglow{stroke:#2BA8FF;stroke-width:15;opacity:.45;stroke-linecap:round}
+  .fout{stroke:#241A45;stroke-width:8.6;stroke-linecap:round}
+  .fcore{stroke:#5DBDF5;stroke-width:5;stroke-linecap:round}
+  .joint{fill:#CDEBFF;stroke:#241A45;stroke-width:1.8}
+  .pip{fill:#7FDBFF;stroke:#241A45;stroke-width:2.6;stroke-linejoin:round;paint-order:stroke fill}
+  .pip.used{fill:#8AA6A8}
+  .shadow{fill:#4A1D3D;opacity:.25}
+  .hit{stroke:transparent;stroke-width:22;cursor:pointer}
+  /* old-fence wobble + padlock when tapped */
+  .old.wob{animation:wob .38s ease-in-out}
+  @keyframes wob{0%,100%{transform:translate(0,0)}20%{transform:translate(-2.2px,1px)}40%{transform:translate(2.2px,-1px)}60%{transform:translate(-1.4px,.6px)}80%{transform:translate(1px,0)}}
+  .lock{animation:lock 1s ease-out forwards;pointer-events:none}
+  @keyframes lock{0%{opacity:0;transform:translateY(4px) scale(.6)}18%{opacity:1;transform:translateY(-6px) scale(1.1)}30%{transform:translateY(-6px) scale(1)}75%{opacity:1}100%{opacity:0;transform:translateY(-12px)}}
+  .tapme{display:block;margin:6px auto 0;font:inherit;font-size:15px;color:#4A1D3D;background:#FFD23F;border:0;border-radius:999px;padding:7px 16px;cursor:pointer;box-shadow:0 3px 0 #E3A81B}
+  .phone{margin:6px auto 0;text-align:center;font-size:13px;color:#9fc6cc;font-weight:500}
+  .small svg{width:160px;margin:0 auto}
+</style>
+</head>
+<body>
+<h1>Old fences: three looks</h1>
+<p class="sub">Brown or gray = old fence (already built, can't be removed). Blue = fences the player built.<br>Tap an old fence (or the yellow button) to see what happens.</p>
+<div class="row" id="row"></div>
+<p class="sub">The same three, at the size of a small phone:</p>
+<div class="row small" id="row2"></div>
+<script src="../../src/engine.js"></script>
+<script>
+const S = 40, NS = 'http://www.w3.org/2000/svg';
+const el = (tag, a, p) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); if (p) p.appendChild(e); return e; };
+const BOLT = 'M2.5,-8 L-5,1.5 L-0.5,1.5 L-2.5,8 L5,-1.5 L0.5,-1.5 Z';
+// level 11 as it is today (First Rescue), with three of its fences made old
+const cells = [[0,0],[1,0],[2,0],[0,1],[1,1,4],[2,1,1],[-1,2],[0,2],[1,2],[2,2]].map(([q,r,clue]) => ({ q, r, clue: clue == null ? null : clue }));
+const b = Engine.buildBoard(cells);
+const sol = Engine.edgesFromInside(b, b.cells.map(c => [1,3,6,7,8].includes(c.i)));
+const solEdges = b.edges.filter(e => sol[e.i] === 1).map(e => e.i);
+const OLD = [b.cells[4].edges[3], b.cells[4].edges[4], b.cells[4].edges[5]]; // the three sides of the 4 that face the babies
+const PLAYER = [b.cells[6].edges[4], b.cells[6].edges[3], b.cells[6].edges[2]]; // a few the player has drawn already
+const actors = [['robot', 0], ['zombie', 6], ['zombie', 8]];
+
+const LOOKS = [
+  { name: 'Rusty iron', what: 'Brown rusty bars with rivets and dark iron posts.', draw: rusty },
+  { name: 'Old wood', what: 'Wooden planks with round posts at the corners.', draw: wood },
+  { name: 'Stone wall', what: 'Gray stone blocks with a bit of moss.', draw: stone },
+];
+function seg(e) { const E = b.edges[e], A = b.verts[E.a], B = b.verts[E.b]; return { x1: A.x * S, y1: A.y * S, x2: B.x * S, y2: B.y * S, A, B }; }
+const at = (s, t) => ({ x: s.x1 + (s.x2 - s.x1) * t, y: s.y1 + (s.y2 - s.y1) * t });
+function rusty(g, e) {
+  const s = seg(e), L = { x1: s.x1, y1: s.y1, x2: s.x2, y2: s.y2, 'stroke-linecap': 'butt' };
+  el('line', { ...L, stroke: '#241A45', 'stroke-width': 10 }, g);
+  el('line', { ...L, stroke: '#D27B3E', 'stroke-width': 6.4 }, g);
+  el('line', { ...L, stroke: '#94451F', 'stroke-width': 6.4, 'stroke-dasharray': '3 5 1.5 9 4 6', 'stroke-dashoffset': (e * 7) % 13 }, g); // rust patches
+  el('line', { ...L, stroke: '#F5B27A', 'stroke-width': 1.4, transform: 'translate(0 -1.6)', opacity: .8 }, g); // a little shine on top
+  [.28, .72].forEach(t => { const p = at(s, t); el('circle', { cx: p.x, cy: p.y, r: 2.1, fill: '#F2C08E', stroke: '#241A45', 'stroke-width': 1.3 }, g); });
+}
+function wood(g, e) {
+  const s = seg(e), L = { x1: s.x1, y1: s.y1, x2: s.x2, y2: s.y2, 'stroke-linecap': 'butt' };
+  el('line', { ...L, stroke: '#241A45', 'stroke-width': 10.5 }, g);
+  el('line', { ...L, stroke: '#C98E4F', 'stroke-width': 6.6 }, g);
+  el('line', { ...L, stroke: '#8A5528', 'stroke-width': 1.2, 'stroke-dasharray': '9 4 14 5' }, g); // wood grain
+  [.5].forEach(t => { const p = at(s, t); el('circle', { cx: p.x, cy: p.y, r: 1.2, fill: '#3b2a1a' }, g); });
+}
+function stone(g, e) {
+  const s = seg(e), L = { x1: s.x1, y1: s.y1, x2: s.x2, y2: s.y2, 'stroke-linecap': 'butt' };
+  el('line', { ...L, stroke: '#241A45', 'stroke-width': 11 }, g);
+  el('line', { ...L, stroke: '#A3ACB1', 'stroke-width': 7.2 }, g);
+  el('line', { ...L, stroke: '#5E6A70', 'stroke-width': 7.2, 'stroke-dasharray': '1.4 8.6', 'stroke-dashoffset': -4 }, g); // gaps between the blocks
+  el('line', { ...L, stroke: '#D3DADD', 'stroke-width': 1.5, transform: 'translate(0 -2)', 'stroke-dasharray': '7 3' }, g);
+  const p = at(s, .62); el('ellipse', { cx: p.x, cy: p.y + 2.6, rx: 3.2, ry: 1.7, fill: '#5FA05A' }, g); // moss
+}
+function posts(g, look, verts) {
+  verts.forEach(v => {
+    const V = b.verts[v], x = V.x * S, y = V.y * S;
+    if (look === 0) el('rect', { x: x - 4.6, y: y - 4.6, width: 9.2, height: 9.2, rx: 1.6, fill: '#4B3B3A', stroke: '#241A45', 'stroke-width': 1.8 }, g);
+    if (look === 1) { el('circle', { cx: x, cy: y, r: 5.4, fill: '#8A5528', stroke: '#241A45', 'stroke-width': 1.8 }, g); el('circle', { cx: x, cy: y, r: 2.2, fill: 'none', stroke: '#C98E4F', 'stroke-width': 1 }, g); }
+    if (look === 2) el('rect', { x: x - 5, y: y - 5, width: 10, height: 10, rx: 2.5, fill: '#8A9499', stroke: '#241A45', 'stroke-width': 1.8 }, g);
+  });
+}
+function padlock(g, x, y) {
+  const k = el('g', { transform: `translate(${x} ${y - 16})` }, g);
+  const inner = el('g', { class: 'lock' }, k);
+  el('path', { d: 'M-4.5 -1 v-4 a4.5 4.5 0 0 1 9 0 v4', fill: 'none', stroke: '#241A45', 'stroke-width': 4.4 }, inner);
+  el('path', { d: 'M-4.5 -1 v-4 a4.5 4.5 0 0 1 9 0 v4', fill: 'none', stroke: '#E8E1D0', 'stroke-width': 2 }, inner);
+  el('rect', { x: -7.5, y: -2, width: 15, height: 12, rx: 2.5, fill: '#FFD23F', stroke: '#241A45', 'stroke-width': 2 }, inner);
+  el('circle', { cx: 0, cy: 3.4, r: 1.6, fill: '#241A45' }, inner);
+  setTimeout(() => k.remove(), 1000);
+}
+let audio;
+function clunk() {
+  try {
+    audio = audio || new AudioContext();
+    const t = audio.currentTime, o = audio.createOscillator(), g = audio.createGain();
+    o.type = 'triangle'; o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(70, t + .16);
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.35, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + .22);
+    o.connect(g).connect(audio.destination); o.start(t); o.stop(t + .25);
+  } catch (e) {}
+}
+function board(look, parent, big) {
+  const card = document.createElement('div'); card.className = 'card'; parent.appendChild(card);
+  if (big) card.innerHTML = `<h2>${'ABC'[look]}. ${LOOKS[look].name}</h2><div class="what">${LOOKS[look].what}</div>`;
+  else card.innerHTML = `<h2 style="font-size:16px">${'ABC'[look]}</h2>`;
+  const xs = b.verts.map(v => v.x * S), ys = b.verts.map(v => v.y * S);
+  const minX = Math.min(...xs) - 12, minY = Math.min(...ys) - 24, w = Math.max(...xs) + 12 - minX, h = Math.max(...ys) + 20 - minY;
+  const svg = el('svg', { viewBox: `${minX} ${minY} ${w} ${h}` }, card);
+  b.cells.forEach(c => { el('polygon', { points: hex(c, 9), class: 'base' }, svg); });
+  b.cells.forEach(c => { el('polygon', { points: hex(c, 0), class: 'tile t' + ((((c.q - c.r) % 3) + 3) % 3) }, svg); });
+  const taken = new Set(actors.map(a => a[1]));
+  b.cells.forEach(c => { if (c.clue == null && !taken.has(c.i)) { const x = c.x * S, y = c.y * S + 13; el('path', { d: `M${x - 3.2} ${y + 2} q.8 -4 2.2 -5.4 M${x} ${y + 2} q0 -5.4 1 -7 M${x + 3.4} ${y + 2} q-.6 -3 -1.6 -4`, class: 'tuft' }, svg); } });
+  // player fences
+  const gl = el('g', {}, svg), go = el('g', {}, svg), gc = el('g', {}, svg);
+  PLAYER.forEach(e => { const s = seg(e); [['fglow', gl], ['fout', go], ['fcore', gc]].forEach(([c, p]) => el('line', { x1: s.x1, y1: s.y1, x2: s.x2, y2: s.y2, class: c }, p)); });
+  // old fences, each in its own group so it can wobble
+  const oldVerts = new Set();
+  OLD.forEach(e => {
+    const g = el('g', { class: 'old' }, svg); LOOKS[look].draw(g, e);
+    oldVerts.add(b.edges[e].a); oldVerts.add(b.edges[e].b);
+    const s = seg(e), hit = el('line', { x1: s.x1, y1: s.y1, x2: s.x2, y2: s.y2, class: 'hit' }, svg);
+    hit.addEventListener('pointerdown', ev => { ev.preventDefault(); tapOld(svg, look, e); });
+  });
+  posts(el('g', {}, svg), look, [...oldVerts]);
+  // joints where player fences meet (not on old posts)
+  const deg = {}; PLAYER.forEach(e => [b.edges[e].a, b.edges[e].b].forEach(v => deg[v] = (deg[v] || 0) + 1));
+  Object.keys(deg).forEach(v => { if (!oldVerts.has(+v) && deg[v] > 1) { const V = b.verts[v]; el('circle', { cx: V.x * S, cy: V.y * S, r: 3.3, class: 'joint' }, svg); } });
+  // bolts: the 4 already has 3 used by the old fences
+  b.cells.forEach(c => {
+    if (c.clue == null) return;
+    const used = c.edges.filter(e => OLD.includes(e) || PLAYER.includes(e)).length;
+    const lay = { 1: [[0, 0]], 4: [[-8.5, -9.5], [8.5, -9.5], [-8.5, 9.5], [8.5, 9.5]] }[c.clue];
+    lay.forEach(([px, py], k) => { const g = el('g', { transform: `translate(${c.x * S + px} ${c.y * S + py}) scale(${c.clue === 1 ? 1.2 : 1})` }, svg); el('path', { d: BOLT, class: 'pip' + (k < used ? ' used' : '') }, g); });
+  });
+  actors.forEach(([type, ci]) => {
+    const c = b.cells[ci], g = el('g', { transform: `translate(${c.x * S} ${c.y * S - 2})` }, svg);
+    el('ellipse', { class: 'shadow', cx: 0, cy: 21, rx: 17, ry: 4.6 }, g);
+    const w = 1.27 * S; el('image', { href: '../../src/assets/' + type + '_face.webp', x: -w / 2, y: -w / 2 - 3, width: w, height: w * .96 }, g);
+  });
+  svg._fx = el('g', {}, svg);
+  if (big) {
+    const btn = document.createElement('button'); btn.className = 'tapme'; btn.textContent = 'Tap an old fence';
+    btn.onclick = () => tapOld(svg, look, OLD[1]); card.appendChild(btn);
+  }
+}
+function tapOld(svg, look, e) {
+  const g = [...svg.querySelectorAll('.old')][OLD.indexOf(e)];
+  g.classList.remove('wob'); void g.getBoundingClientRect(); g.classList.add('wob');
+  const s = seg(e), m = at(s, .5); padlock(svg._fx, m.x, m.y); clunk();
+}
+function hex(c, dy) { const out = []; for (let k = 0; k < 6; k++) { const [x, y] = Engine.cornerOf(c.x, c.y, k); out.push((x * S).toFixed(1) + ',' + (y * S + dy).toFixed(1)); } return out.join(' '); }
+LOOKS.forEach((_, i) => board(i, document.getElementById('row'), true));
+LOOKS.forEach((_, i) => board(i, document.getElementById('row2'), false));
+</script>
+</body>
+</html>

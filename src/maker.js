@@ -51,14 +51,19 @@
     fileState = 'pending'; showSaved();
     clearTimeout(fileTimer); fileTimer = setTimeout(saveFile, 700);
   }
-  const savedText = () => (fileState === 'ok' ? '✓ Saved to maker-levels.json' : fileState === 'pending' ? 'Saving…' : fileState === 'error' ? '⚠ Could not write maker-levels.json (kept in this browser)'
+  const savedText = () => (fileState === 'ok' || fileState === 'pending' ? '' : fileState === 'error' ? '⚠ Could not write maker-levels.json (kept in this browser)'
     : fileState === 'conflict' ? '⚠ The levels were changed in another window. Reload this page before going on.' : '✓ Saved in this browser only');
   function showSaved() { const el = $('#slots .saved'); if (el) { el.textContent = savedText(); el.classList.toggle('bad', fileState === 'error' || fileState === 'conflict'); } }
 
   /* ---------- editor state ----------
    * tiles: key -> {q, r, who: null|'zombie'|'robot', bolt: bool, inside: bool}
-   * walkers: [{type: 'zombie'|'robot', route: [key], start: key, mode: 'pingpong'|'loop'}] */
-  const blank = () => ({ name: '', tiles: {}, walkers: [] });
+   * walkers: [{type: 'zombie'|'robot', route: [key], start: key, mode: 'pingpong'|'loop'}]
+   * old: old (iron) fences, already built when the level starts: ["q,r,side"], side 0 upper-right ... 5 upper-left.
+   *   Only fences of the answer can be old; one that is no longer on the answer is left out of the level.
+   * spin: gears [{cell: "q,r", turns}]. The old fences on the gear tile's sides are its iron, which the player turns;
+   *   turns (1-5) is how many taps it needs, so its iron starts turned back that far. The player builds the tile's
+   *   other sides. Nobody sits or walks on it and it has no bolt. */
+  const blank = () => ({ name: '', tiles: {}, walkers: [], old: [], spin: [] });
   // 31 level slots in the planned order: the game's levels where they exist, the planned new ones by name.
   // Each slot keeps its own level in this browser (stz-maker:slots). 10, 20 and 30 are bosses, 31 the Genius bonus.
   const PLAN = Array.from({ length: 31 }, (_, i) => [i + 1, 'S' + String(i + 1).padStart(2, '0')]); // the game's levels S01..S31 (tools/importlevels.js)
@@ -79,9 +84,13 @@
     { id: 'inside', label: 'Answer', help: 'Paint the tiles that should be INSIDE the fence (click or drag). Painting the grey grid adds new inside tiles. This is your answer, and the bolt numbers come from it. Babies are inside and robots outside by themselves.' },
     { id: 'wzombie', label: 'Walking baby', help: 'Click an empty tile to start a walking baby, then click the next tiles of its path. Click the last tile again to finish, or click the first tile to make a loop. Click a walker’s start tile to remove it.' },
     { id: 'wrobot', label: 'Patrol robot', help: 'Click an empty tile to start a patrolling robot, then click the next tiles of its path. Click the last tile again to finish, or click the first tile to make a loop. Click a walker’s start tile to remove it.' },
+    { id: 'old', label: 'Old fence', help: 'Click a side of your answer fence to make it an old iron fence: it is already built when the level starts and the player can’t remove it. Click it again to make it a normal fence.' },
+    { id: 'spin', label: 'Gear', help: 'Click a tile to put a gear on it, then give it iron with the Old fence tool: the old fences on the gear tile’s sides are the iron the player turns. The player builds its other sides. Point at the cog to see where its iron starts; click the cog to turn that start (with any tool). Click the gear tile away from the cog to take the gear off. It can’t have a bolt, a baby, a robot or a walker path.' },
     { id: 'erase', label: 'Clear tile', help: 'Click a tile to clear its baby, robot, bolt, answer paint and any walker starting there.' },
   ];
   const BOLT_PATH = 'M3.5 -16 L-9 2 L-1 2 L-4 16 L9 -3 L1 -3 Z';
+  // the iron cog of a gear, drawn round 0,0 at size k (1 = icon size)
+  const COG = k => { const pts = []; for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2, r = (i % 4 < 2 ? 11 : 9) * k; pts.push((Math.cos(a) * r).toFixed(1) + ',' + (Math.sin(a) * r).toFixed(1)); } return `<polygon points="${pts.join(' ')}" fill="#A2AEB8" stroke="#241A45" stroke-width="${1.4 * k}"/><circle r="${6 * k}" fill="#8994A0" stroke="#241A45" stroke-width="${1.2 * k}"/><circle r="${2.4 * k}" fill="#6B7580"/>`; };
   const hexPts = (x, y, k) => [0, 1, 2, 3, 4, 5].map(i => { const a = Math.PI / 180 * (-90 + 60 * i); return ((x + Math.cos(a) * k) * SZ).toFixed(1) + ',' + ((y + Math.sin(a) * k) * SZ).toFixed(1); }).join(' ');
   const icon = id => {
     if (id === 'zombie' || id === 'wzombie') return ART.zombieFace ? `<img src="${ART.zombieFace}" alt="">` : 'B';
@@ -89,6 +98,8 @@
     if (id === 'bolt') return `<svg viewBox="-12 -18 24 36" width="18" height="26"><path d="${BOLT_PATH}" fill="#2BA8FF"/></svg>`;
     if (id === 'tile') return `<svg viewBox="-12 -12 24 24" width="24" height="24"><polygon points="${hexPts(0, 0, 0.36)}" fill="#1F6068"/></svg>`;
     if (id === 'inside') return `<svg viewBox="-12 -12 24 24" width="24" height="24"><polygon points="${hexPts(0, 0, 0.36)}" fill="#3E8E5A" stroke="#2B8CE0" stroke-width="2.5"/></svg>`;
+    if (id === 'spin') return '<svg viewBox="-13 -13 26 26" width="24" height="24">' + COG(1) + '</svg>';
+    if (id === 'old') return '<svg viewBox="-13 -8 26 16" width="26" height="16"><path d="M-9 0 H9" stroke="#241A45" stroke-width="7"/><path d="M-9 0 H9" stroke="#A2AEB8" stroke-width="4"/><rect x="-12" y="-4" width="7" height="8" rx="1.5" fill="#6B7580" stroke="#241A45" stroke-width="1.5"/><rect x="5" y="-4" width="7" height="8" rx="1.5" fill="#6B7580" stroke="#241A45" stroke-width="1.5"/></svg>';
     return '<svg viewBox="-12 -12 24 24" width="22" height="22"><path d="M-7 -7 L7 7 M7 -7 L-7 7" stroke="#E5484D" stroke-width="3.5" stroke-linecap="round"/></svg>';
   };
 
@@ -101,6 +112,49 @@
     $('#askNo').onclick = () => { box.hidden = true; };
   }
   function snapshot() { undoStack.push(JSON.stringify(S)); if (undoStack.length > 150) undoStack.shift(); }
+  /* ---------- hold to see before ---------- */
+  // The local server lists the backup copies in drafts/backups. Holding the button shows the open slot as it is in the
+  // chosen copy (nothing can be changed and nothing is saved while held); letting go shows it as it is now.
+  let before = null, beforeName = '', peeking = null;
+  async function listBackups() {
+    const sel = $('#beforeSel'), bb = $('#beforeBtn');
+    let names = [];
+    try { const r = await fetch('backups-list?t=' + Date.now(), { cache: 'no-store' }); if (r.ok) names = await r.json(); } catch (e) { /* no server */ }
+    if (!names.length) { bb.hidden = sel.hidden = true; return; }
+    const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const nice = f => { // maker-levels-2026-12-11-before-iron-pass.json -> "11 Dec: before iron pass"
+      const m = f.replace(/^maker-levels-?/, '').replace(/\.json$/, '').match(/^(?:(\d{4})-(\d\d)-(\d\d)(?:-(\d\d)(\d\d)\d\d)?-?)?(.*)$/);
+      const day = m[1] ? +m[3] + ' ' + MON[+m[2] - 1] + (m[4] ? ' ' + m[4] + ':' + m[5] : '') : '';
+      const what = m[6].replace(/-/g, ' ') || 'start of the day';
+      return day ? day + ': ' + what : what;
+    };
+    sel.innerHTML = '<option value="@published">Live site (published)</option>' + names.map(f => `<option value="${esc(f)}">${esc(nice(f))}</option>`).join('');
+    const want = store.get('beforeFile', '');
+    sel.value = names.includes(want) || want === '@published' ? want : (names.find(f => /before-iron-pass/.test(f)) || names[0]);
+    loadBefore(sel.value);
+  }
+  async function loadBefore(name) {
+    before = null; beforeName = name;
+    const url = name === '@published' ? 'published-levels' : 'drafts/backups/' + encodeURIComponent(name);
+    try { const r = await fetch(url + '?t=' + Date.now(), { cache: 'no-store' }); if (r.ok) before = (await r.json()).slots; } catch (e) { /* unreadable */ }
+  }
+  function peek(on) {
+    if (on) {
+      if (peeking) return;
+      if (!before) { note('That backup could not be read.'); return; }
+      const old = before[slot];
+      if (!old || !old.tiles) { note('Level ' + slot + ' is not in that backup.'); return; }
+      peeking = { S, analysis, drawing };
+      S = JSON.parse(JSON.stringify(old)); S.walkers = S.walkers || []; S.old = S.old || []; S.spin = S.spin || [];
+      analysis = null; drawing = -1;
+      $('#peekTag').textContent = 'BEFORE: ' + (S.name || 'Level ' + slot) + ' in ' + $('#beforeSel').selectedOptions[0].textContent;
+      document.body.classList.add('peek'); render();
+    } else if (peeking) {
+      S = peeking.S; analysis = peeking.analysis; drawing = peeking.drawing; peeking = null;
+      document.body.classList.remove('peek'); render();
+    }
+  }
+
   function changed() { suggestions = null; shownCode = ''; saveSlot(); render(); schedule(); }
   function saveSlot() { if (!slots) return; slots[slot] = S; store.set('slots', slots); touch(); renderSlots(); }
 
@@ -162,7 +216,6 @@
     const inside = list.map(t => (t.who === 'zombie' ? true : t.who === 'robot' ? false : !!t.inside));
     const hasAnswer = inside.some(Boolean);
     const st = hasAnswer ? E.edgesFromInside(board, inside) : null;
-    list.forEach((t, i) => { if (t.bolt && st) cells[i].clue = board.cells[i].edges.filter(e => st[e] === ON).length; });
     const actors = [];
     let nz = 0, nr = 0, nw = 0;
     list.forEach((t, i) => {
@@ -177,16 +230,61 @@
     }
     let valid = false;
     if (hasAnswer) { const an = E.analyze(board, st, []); valid = an.closed && an.loops === 1; }
+    // old fences: the ones not on the answer fence are left out (and counted in lost)
+    const oldEdges = new Set();
+    let lost = 0;
+    for (const key of state.old || []) {
+      const e = edgeOfKey(board, index, key);
+      if (e < 0 || !st || st[e] !== ON) { lost++; continue; }
+      oldEdges.add(e);
+    }
+    // gears: the old fences on the gear tile's sides are its iron (turn 0); it starts turned back by its taps
+    const spinners = [], spinEdges = new Set(), spinBad = [];
+    for (const sp of state.spin || []) {
+      const c = index.get(sp.cell), t = list[c];
+      if (c == null || !st) { spinBad.push('A gear has no answer around it yet'); continue; }
+      if (t.who || t.bolt || state.walkers.some(w => w.route.includes(sp.cell))) { spinBad.push('A gear has a bolt, a character or a walker path on it'); continue; }
+      const pattern = [0, 1, 2, 3, 4, 5].filter(k => oldEdges.has(board.cells[c].edges[k]));
+      if (!pattern.length) { spinBad.push('A gear has no iron: put old fences on its sides with the Old fence tool'); continue; }
+      const start = (6 - (sp.turns || 1) % 6) % 6, moved = pattern.map(k => (k + start) % 6).sort().join();
+      if (moved === pattern.slice().sort().join()) spinBad.push('A gear’s iron looks the same after ' + sp.turns + ' tap' + (sp.turns > 1 ? 's' : '') + ': click it again for another number');
+      spinners.push({ cell: c, pattern, start });
+      pattern.forEach(k => spinEdges.add(board.cells[c].edges[k]));
+    }
+    // old fences for the game, [cell, side]: the ones that are not a gear's iron
+    const fixed = [];
+    for (const e of oldEdges) if (!spinEdges.has(e)) { const c = board.edges[e].c0; fixed.push([c, board.cells[c].edges.indexOf(e)]); }
+    // a bolt tile's number: the answer's fences around it that the player builds (old fences have no power)
+    list.forEach((t, i) => { if (t.bolt && st) cells[i].clue = board.cells[i].edges.filter(e => st[e] === ON && !oldEdges.has(e) && !spinEdges.has(e)).length; });
     const level = {
       id: 'MAKER', label: 'Your level', name: state.name || 'Your level', difficulty: 'Custom', teach: '', tips: [],
-      moving: nw > 0, cells, actors, rules: null, solution: inside.map((v, i) => (v ? i : -1)).filter(i => i >= 0),
+      moving: nw > 0, cells, actors, rules: null, fixed, spinners, solution: inside.map((v, i) => (v ? i : -1)).filter(i => i >= 0),
     };
-    return { list, index, board, inside, hasAnswer, st, valid, level, bolts: list.filter(t => t.bolt).length };
+    return { list, index, board, inside, hasAnswer, st, valid, level, oldEdges, lostOld: lost, spinEdges, spinBad, bolts: list.filter(t => t.bolt).length };
+  }
+  // "q,r,side" -> the board's edge (looked up from the tile, or from the tile across that side), -1 if neither is there
+  function edgeOfKey(board, index, key) {
+    if (!board) return -1;
+    const [q, r, k] = key.split(',').map(Number);
+    let c = index.get(KEY(q, r)), side = k;
+    if (c == null) { c = index.get(KEY(q + E.DIRS[k][0], r + E.DIRS[k][1])); side = (k + 3) % 6; }
+    return c == null ? -1 : board.cells[c].edges[side];
+  }
+  // an edge as "q,r,side", seen from its first tile
+  function keyOfEdge(b, e) { const c = b.board.edges[e].c0, t = b.list[c]; return KEY(t.q, t.r) + ',' + b.board.cells[c].edges.indexOf(e); }
+  function toggleOld(e) {
+    const b = build(S);
+    if (!b.st || b.st[e] !== ON) { note('Old fences go on your answer fence. Paint the answer first.'); return; }
+    snapshot();
+    S.old = (S.old || []).filter(k => edgeOfKey(b.board, b.index, k) !== e);
+    if (!b.oldEdges.has(e)) S.old.push(keyOfEdge(b, e));
+    changed();
   }
 
   /* ---------- checking ---------- */
   function schedule() { clearTimeout(schedule.t); schedule.t = setTimeout(analyse, 120); }
   function analyse() {
+    if (peeking) { schedule(); return; } // showing the "before" version: measure the real one once it is let go
     const b = build(S);
     analysis = { b, m: null };
     if (b.list.length && b.valid) {
@@ -243,6 +341,7 @@
   function addTile(k) { if (!S.tiles[k]) { const [q, r] = unkey(k); S.tiles[k] = { q, r, who: null, bolt: false, inside: false }; } }
   function removeTile(k) {
     delete S.tiles[k];
+    S.spin = (S.spin || []).filter(x => x.cell !== k);
     const before = S.walkers.length;
     S.walkers = S.walkers.filter(w => !w.route.includes(k));
     if (S.walkers.length < before) { drawing = -1; note('Removed a walker whose path used that tile.'); }
@@ -264,21 +363,37 @@
     }
     if (tool === 'zombie' || tool === 'robot') {
       if (walkerAt(k) >= 0) { note('A walker starts here. Clear it first.'); return; }
+      if ((S.spin || []).some(x => x.cell === k)) { note('That tile has a gear. Click it with the Gear tool until the gear goes.'); return; }
       snapshot(); addTile(k);
       const tt = S.tiles[k];
       if (tt.who === tool) tt.who = null; else { tt.who = tool; tt.bolt = false; tt.inside = tool === 'zombie'; }
       changed(); return;
     }
     if (tool === 'bolt') {
+      if ((S.spin || []).some(x => x.cell === k)) { note('That tile has a gear: it has no bolt.'); return; }
       snapshot(); addTile(k);
       const tt = S.tiles[k];
       tt.bolt = !tt.bolt; if (tt.bolt) tt.who = null;
+      changed(); return;
+    }
+    if (tool === 'old') { note('Click a side of the answer fence (between two tiles, or on the edge of the board).'); return; }
+    if (tool === 'spin') {
+      if (!t) { note('Gears go on tiles. Add the tile first.'); return; }
+      S.spin = S.spin || [];
+      const at = S.spin.findIndex(x => x.cell === k);
+      if (at < 0) {
+        if (t.who || t.bolt) { note('Clear the bolt, baby or robot first: a gear tile has none.'); return; }
+        if (S.walkers.some(w => w.route.includes(k))) { note('A walker’s path goes here. Gears stay off walker paths.'); return; }
+        if (S.spin.some(x => adjacent(x.cell, k))) { note('Two gears can’t touch: they would share a side.'); return; }
+        snapshot(); S.spin.push({ cell: k, turns: 2 }); note('Gear: the player needs 2 taps. Give it iron with the Old fence tool, then point at the cog to see where the iron starts.');
+      } else { snapshot(); S.spin.splice(at, 1); gearPeek = null; note('Gear taken off (its old fences stay). Click the tile again to put it back.'); }
       changed(); return;
     }
     if (tool === 'erase') {
       if (!t) return;
       snapshot(); t.who = null; t.bolt = false; t.inside = false;
       S.walkers = S.walkers.filter(w => w.start !== k); drawing = -1;
+      S.spin = (S.spin || []).filter(x => x.cell !== k);
       changed(); return;
     }
     if (tool === 'wzombie' || tool === 'wrobot') {
@@ -288,12 +403,14 @@
         if (k === last) { finishDrawing(); return; }
         if (k === w.route[0] && w.route.length >= 3 && adjacent(last, k)) { snapshot(); w.mode = 'loop'; drawing = -1; note('Loop path made.'); changed(); return; }
         if (w.route.includes(k)) { note('The path already uses that tile.'); return; }
+        if ((S.spin || []).some(x => x.cell === k)) { note('That tile has a gear: walkers go around it.'); return; }
         if (!adjacent(last, k)) { note('Pick a tile next to the end of the path.'); return; }
         snapshot(); w.route.push(k); changed(); return;
       }
       const at = walkerAt(k);
       if (at >= 0) { snapshot(); S.walkers.splice(at, 1); note('Walker removed.'); changed(); return; }
       if (t.who) { note('Pick a tile without a baby or robot.'); return; }
+      if ((S.spin || []).some(x => x.cell === k)) { note('That tile has a gear: walkers go around it.'); return; }
       snapshot();
       S.walkers.push({ type: tool === 'wzombie' ? 'zombie' : 'robot', route: [k], start: k, mode: 'pingpong' });
       drawing = S.walkers.length - 1; changed();
@@ -314,6 +431,20 @@
     const x0 = (Math.min(...xs) - m) * SZ, y0 = (Math.min(...ys) - m) * SZ;
     lastView = `${x0.toFixed(0)} ${y0.toFixed(0)} ${((Math.max(...xs) + m) * SZ - x0).toFixed(0)} ${((Math.max(...ys) + m) * SZ - y0).toFixed(0)}`;
     return lastView;
+  }
+  // Pointing at a gear's cog shows its iron where it starts; clicking the cog turns that start one step clockwise,
+  // like a tap in the game (so the player needs one tap fewer; after the last tap it goes back to 5)
+  let gearPeek = null;
+  function gearClick(k) {
+    const g = (S.spin || []).find(x => x.cell === k), b = build(S), sp = g && b.level.spinners.find(x => x.cell === b.index.get(k));
+    if (!g) return;
+    snapshot();
+    const same = t => sp && sp.pattern.map(s => (s + 6 - t % 6) % 6).sort().join() === sp.pattern.slice().sort().join();
+    let t = g.turns;
+    for (let n = 0; n < 6; n++) { t = t <= 1 ? 5 : t - 1; if (!same(t)) break; }
+    g.turns = t;
+    note(sp ? 'The iron starts here: the player needs ' + t + ' tap' + (t > 1 ? 's' : '') + '.' : 'Give the gear iron first: old fences on its sides (Old fence tool).');
+    changed();
   }
   function render() {
     const svg = $('#board'), p = [];
@@ -337,10 +468,15 @@
     });
     // answer fence: blue = seen at a glance, orange = found by thinking, purple dashed = needs a guess
     const fresh = m && analysis.b.list.length === b.list.length && JSON.stringify(analysis.b.level.cells) === JSON.stringify(b.level.cells);
+    const peekSp = gearPeek && b.level.spinners.find(x => x.cell === b.index.get(gearPeek));
+    const ironAt = (sp, r) => sp.pattern.map(k => b.board.cells[sp.cell].edges[(k + r) % 6]);
+    const peekIron = peekSp ? { answer: new Set(ironAt(peekSp, 0)), start: ironAt(peekSp, peekSp.start) } : null;
     if (b.st) for (const e of b.board.edges) if (b.st[e.i] === ON) {
       const A = b.board.verts[e.a], B = b.board.verts[e.b];
       let cls = 'plain';
       if (fresh && m.unique) cls = m.logicState[e.i] === UNK ? 'guess' : m.edgeRound[e.i] === 1 ? 'r1' : 'later';
+      if (b.oldEdges.has(e.i) || b.spinEdges.has(e.i)) cls = 'old';
+      if (peekIron && peekIron.answer.has(e.i)) cls = 'plain'; // pointing at the cog: its iron is shown where it starts
       p.push(`<line class="fence ${cls}" x1="${(A.x * SZ).toFixed(1)}" y1="${(A.y * SZ).toFixed(1)}" x2="${(B.x * SZ).toFixed(1)}" y2="${(B.y * SZ).toFixed(1)}"/>`);
     }
     // another answer that also fits (red dashed)
@@ -369,12 +505,28 @@
         else p.push(`<text class="boltnum" x="${X.toFixed(1)}" y="${Y.toFixed(1)}">${t.who === 'zombie' ? 'B' : 'R'}</text>`);
       }
     });
+    // pointing at a cog: its iron where it starts
+    if (peekIron) for (const e of peekIron.start) {
+      const E2 = b.board.edges[e], A = b.board.verts[E2.a], B = b.board.verts[E2.b];
+      p.push(`<line class="fence old startiron" x1="${(A.x * SZ).toFixed(1)}" y1="${(A.y * SZ).toFixed(1)}" x2="${(B.x * SZ).toFixed(1)}" y2="${(B.y * SZ).toFixed(1)}"/>`);
+    }
+    // gears: a cog (point at it to see where its iron starts, click it to turn that), and how many taps the player needs
+    (S.spin || []).forEach(sp => {
+      if (!S.tiles[sp.cell]) return;
+      const [x, y] = center(sp.cell), X = x * SZ, Y = y * SZ, on = gearPeek === sp.cell;
+      p.push(`<g class="gearhit${on ? ' on' : ''}" data-gear="${sp.cell}" transform="translate(${X.toFixed(1)} ${(Y - 4).toFixed(1)})"><circle r="17" class="gearring"/>${COG(1.25)}</g><text class="boltnum spintaps" x="${X.toFixed(1)}" y="${(Y + 17).toFixed(1)}">${on ? 'start' : '↻' + sp.turns}</text>`);
+    });
     S.walkers.forEach(w => {
       const [x, y] = center(w.start), X = x * SZ, Y = y * SZ;
       const img = w.type === 'zombie' ? ART.zombieFace : ART.robotFace;
       p.push(`<circle class="ring" cx="${X.toFixed(1)}" cy="${Y.toFixed(1)}" r="22"/>`);
       if (img) p.push(`<image href="${img}" x="${(X - 18).toFixed(1)}" y="${(Y - 18).toFixed(1)}" width="36" height="36" pointer-events="none"/>`);
     });
+    // old fence tool: every side of the answer fence can be clicked
+    if (tool === 'old' && b.st) for (const e of b.board.edges) if (b.st[e.i] === ON) {
+      const A = b.board.verts[e.a], B = b.board.verts[e.b];
+      p.push(`<line class="ehit" data-edge="${e.i}" x1="${(A.x * SZ).toFixed(1)}" y1="${(A.y * SZ).toFixed(1)}" x2="${(B.x * SZ).toFixed(1)}" y2="${(B.y * SZ).toFixed(1)}"/>`);
+    }
     // ideas
     if (suggestions) for (const s of suggestions.items) {
       const ok = s.noGuess;
@@ -435,6 +587,8 @@
       if (!b.bolts) out.push(status('warn', 'No bolts yet', 'Every level needs at least one bolt.'));
       if (m.walk) out.push(m.walk.ok ? status('ok', 'Walkers work', 'The level can always still be won' + (m.walk.extra > 0 ? `, and walkers cost ${m.walk.extra} extra move${m.walk.extra > 1 ? 's' : ''}.` : '.'))
         : status('bad', 'Walker problem', esc(m.walk.reason)));
+      [...new Set(b.spinBad)].forEach(t => out.push(status('warn', t, 'Use the Gear and Old fence tools on it, or the Clear tile tool to take it away.')));
+      if (b.lostOld) out.push(status('warn', b.lostOld + ' old fence' + (b.lostOld > 1 ? 's are' : ' is') + ' not on the answer fence', 'They are left out of the level. Put the answer back, or use the Old fence tool again.'));
       if (S.walkers.some(w => w.route.length < 2)) out.push(status('warn', 'A walker path is still being drawn', 'Click the last tile again to finish it.'));
     }
     if (m && m.fences != null) {
@@ -442,7 +596,8 @@
       const row = (a, v) => out.push(`<tr><td>${a}</td><td>${v}</td></tr>`);
       row('Tiles', b.list.length);
       const painted = b.st.reduce((n, v) => n + (v === ON ? 1 : 0), 0); // your answer (the solver may have found another)
-      row('Fences in the answer', painted);
+      const spunIron = b.st.reduce((n, v, e) => n + (v === ON && b.spinEdges.has(e) ? 1 : 0), 0), extra = [b.oldEdges.size - spunIron ? b.oldEdges.size - spunIron + ' old' : '', spunIron ? spunIron + ' gear iron' : ''].filter(Boolean).join(', ');
+      row('Fences in the answer', painted + (extra ? ` <span class="small">(${extra})</span>` : ''));
       row('Moves to win', m.unique ? m.moves + (m.walk && m.walk.extra > 0 ? ` <span class="small">(+${m.walk.extra} for walkers)</span>` : '') : painted);
       if (m.unique) {
         row('Fences known at a glance', m.glanceFences + ' of ' + m.fences);
@@ -455,7 +610,7 @@
         const f = feelsLike({ think: m.think, tricks: m.tricks, tiles: b.list.length, walkers: m.walkers, rounds: m.rounds });
         if (f) out.push(`<div class="feels">Feels closest to: Level ${f.n}, ${esc(slots[f.n].name || planName(f.n))}</div>`);
       }
-      out.push('<div class="legend"><span><i style="background:var(--blue)"></i>seen at a glance</span><span><i style="background:var(--orange)"></i>found by thinking</span><span><i style="background:var(--guess)"></i>needs a guess</span><span><i style="background:var(--alt)"></i>another answer</span></div>');
+      out.push('<div class="legend"><span><i style="background:var(--blue)"></i>seen at a glance</span><span><i style="background:var(--orange)"></i>found by thinking</span><span><i style="background:var(--guess)"></i>needs a guess</span><span><i style="background:var(--alt)"></i>another answer</span><span><i style="background:#A2AEB8;outline:2px solid #241A45"></i>old fence or gear iron</span></div>');
     }
     if (S.walkers.length) {
       out.push('<h3>Walkers</h3>');
@@ -496,17 +651,17 @@
   /* ---------- tools, open/save, play, copy ---------- */
   function renderTools() {
     const box = $('#tools');
-    box.innerHTML = TOOLS.map((t, i) => `<button data-tool="${t.id}" class="${t.id === tool ? 'sel' : ''}"><span class="ico">${icon(t.id)}</span>${t.label}<span class="k">${i + 1}</span></button>`).join('')
+    box.innerHTML = TOOLS.map((t, i) => `<button data-tool="${t.id}" class="${t.id === tool ? 'sel' : ''}"><span class="ico">${icon(t.id)}</span>${t.label}<span class="k">${(i + 1) % 10}</span></button>`).join('')
       + `<div class="help">${TOOLS.find(t => t.id === tool).help}</div><div class="help small" style="margin-top:8px">Every change saves by itself${fileState === 'none' ? ' in this browser' : ' to the file maker-levels.json in the game’s folder'}, so you never need to press Save. “Save a copy” keeps an extra copy in My levels (in the Open list).</div>`;
     box.querySelectorAll('[data-tool]').forEach(el => el.onclick = () => pickTool(el.dataset.tool));
   }
-  function pickTool(id) { if (drawing >= 0) finishDrawing(); tool = id; renderTools(); }
+  function pickTool(id) { if (drawing >= 0) finishDrawing(); tool = id; renderTools(); render(); } // render: the Old fence tool shows its clickable fence sides
 
   function fromLevel(L) {
     const s = blank(); s.name = L.name;
-    const board = E.buildBoard(L.cells);
+    const board = E.levelBoard(L.cells, L.fixed, L.spinners);
     const sa = L.actors.filter(a => a.mode === 'static');
-    const sol = E.solve(board, { zombies: sa.filter(a => a.type === 'zombie').map(a => a.startCell), robots: sa.filter(a => a.type === 'robot').map(a => a.startCell), limit: 1, maxNodes: 5e6 });
+    const sol = E.solve(board, { zombies: sa.filter(a => a.type === 'zombie').map(a => a.startCell), robots: sa.filter(a => a.type === 'robot').map(a => a.startCell), fixed: E.fixedEdges(board, L.fixed), limit: 1, maxNodes: 5e6 });
     const inside = sol.count ? sol.solutions[0].map(x => x === 1) : L.cells.map((c, i) => (L.solution || []).includes(i));
     const keys = L.cells.map(c => KEY(c.q, c.r));
     L.cells.forEach((c, i) => { s.tiles[keys[i]] = { q: c.q, r: c.r, who: null, bolt: c.clue != null, inside: !!inside[i] }; });
@@ -514,6 +669,8 @@
       if (a.mode === 'static') s.tiles[keys[a.startCell]].who = a.type;
       else s.walkers.push({ type: a.type, route: a.route.map(i => keys[i]), start: keys[a.startCell], mode: a.mode });
     }
+    s.old = (L.fixed || []).map(([c, k]) => keys[c] + ',' + k).concat((L.spinners || []).flatMap(sp => sp.pattern.map(k => keys[sp.cell] + ',' + k))); // a gear's iron is old fences on its sides
+    s.spin = (L.spinners || []).map(sp => ({ cell: keys[sp.cell], turns: (6 - sp.start) % 6 || 6 }));
     return s;
   }
   function fillOpen() {
@@ -536,7 +693,7 @@
     const stats = isPlaceholder(state) ? '  // placeholder: not made yet\n'
       : m && m.unique ? `  // ${b.list.length} tiles, ${m.fences} fences, ${m.moves} moves, ${m.glanceFences} at a glance, ${m.think} stop-and-think, ${m.tricks} tricks${m.noGuess ? '' : ', NEEDS A GUESS'}\n`
       : m ? '  // CHECK FAILED: ' + (m.searchComplete ? 'more than one answer' : 'too open to check') + '\n' : !b.valid ? '  // CHECK FAILED: the answer is not one closed fence\n' : '';
-    return `{ // slot ${n}${BOSS.has(n) ? ' (boss)' : n === 31 ? ' (Genius bonus)' : ''}\n  id: 'S${n}', name: ${JSON.stringify(state.name || planName(n))}, difficulty: '',${L.moving ? ' moving: true,' : ''}\n${stats}  teach: '', tips: [],\n  cells: custom([${cells}]),\n  actors: [${actors}],\n  rules: null,\n  solution: [${L.solution.join(', ')}],\n},`;
+    return `{ // slot ${n}${BOSS.has(n) ? ' (boss)' : n === 31 ? ' (Genius bonus)' : ''}\n  id: 'S${n}', name: ${JSON.stringify(state.name || planName(n))}, difficulty: '',${L.moving ? ' moving: true,' : ''}\n${stats}  teach: '', tips: [],\n  cells: custom([${cells}]),\n  actors: [${actors}],\n${L.fixed.length ? '  fixed: ' + JSON.stringify(L.fixed).replace(/,/g, ', ') + ',\n' : ''}${L.spinners.length ? '  spinners: ' + JSON.stringify(L.spinners).replace(/,/g, ', ') + ',\n' : ''}  rules: null,\n  solution: [${L.solution.join(', ')}],\n},`;
   }
   // every slot at once, measured quickly (big boards may say "too open to check" here but pass in the full check)
   function allCode() {
@@ -594,17 +751,37 @@
     };
     const svg = $('#board');
     const keyAt = (x, y) => { const el = document.elementFromPoint(x, y); const t = el && el.closest && el.closest('[data-key]'); return t ? { k: t.dataset.key, ghost: !!t.dataset.ghost } : null; };
-    svg.addEventListener('pointerdown', e => { const h = keyAt(e.clientX, e.clientY); if (!h) return; e.preventDefault(); pressAt(h.k, h.ghost); });
+    svg.addEventListener('pointerdown', e => {
+      if (peeking) return;
+      const gear = e.target.closest && e.target.closest('[data-gear]');
+      if (gear) { e.preventDefault(); gearClick(gear.dataset.gear); return; }
+      const hit = e.target.closest && e.target.closest('[data-edge]');
+      if (hit) { e.preventDefault(); toggleOld(+hit.dataset.edge); return; }
+      const h = keyAt(e.clientX, e.clientY); if (!h) return; e.preventDefault(); pressAt(h.k, h.ghost); });
+    svg.addEventListener('pointermove', e => {
+      const el = document.elementFromPoint(e.clientX, e.clientY), g = el && el.closest && el.closest('[data-gear]'), k = g ? g.dataset.gear : null;
+      if (k !== gearPeek && !(paint != null && (e.buttons & 1))) { gearPeek = k; render(); }
+    });
+    svg.addEventListener('pointerleave', () => { if (gearPeek) { gearPeek = null; render(); } });
     window.addEventListener('pointermove', e => {
       if (paint == null || !(e.buttons & 1)) return;
       const h = keyAt(e.clientX, e.clientY); if (h) { paintAt(h.k); render(); }
     });
     window.addEventListener('pointerup', () => { if (paint != null) { paint = null; changed(); } });
+    // Hold to see before: press and hold the button (or the B key) to see this level as it was in a backup copy
+    const bb = $('#beforeBtn');
+    bb.addEventListener('pointerdown', e => { e.preventDefault(); peek(true); });
+    window.addEventListener('pointerup', () => peek(false));
+    window.addEventListener('blur', () => peek(false));
+    document.addEventListener('keyup', e => { if (e.key.toLowerCase() === 'b') peek(false); });
+    $('#beforeSel').onchange = () => { store.set('beforeFile', $('#beforeSel').value); loadBefore($('#beforeSel').value); };
+    listBackups();
     document.addEventListener('keydown', e => {
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
+      if (e.key.toLowerCase() === 'b' && !e.ctrlKey && !e.metaKey) { if (!e.repeat) peek(true); return; }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); $('#undoBtn').click(); return; }
       if (e.key === 'Escape') finishDrawing();
-      const n = +e.key; if (n >= 1 && n <= TOOLS.length) pickTool(TOOLS[n - 1].id);
+      const n = e.key === '0' ? 10 : +e.key; if (n >= 1 && n <= TOOLS.length) pickTool(TOOLS[n - 1].id);
     });
     window.addEventListener('pagehide', () => { if (fileTimer) saveFile(true); });
     renderTools(); fillOpen(); renderSlots(); render(); analyse(); measureRefs();

@@ -12,6 +12,8 @@ const src = JSON.parse(fs.readFileSync(path.join(root, 'maker-levels.json'), 'ut
 // tiles, outside = a fence of a bolt tile outside the fence, corner = a fence a corner rule decides, inside = a fence
 // from working out which tiles are inside. Walker levels need no focus: their hints already save the timing for last.
 const WORDS = {
+  // optional  time: <seconds>  sets the level's 3-star time by hand (e.g. from play data); without it the game
+  // uses a generous default, see G.par in src/game.js
   "Fence Them In": { say: "Robot! Catch that baby zombie! Mwahaha!",
     tips: [], focus: ["robot"] },
   "Robot Next Door": { say: "My robot lives right next door! Mwahaha!",
@@ -20,7 +22,7 @@ const WORDS = {
     tips: ["The number of bolts shows how many fences a tile needs. Use them all!"], focus: ["5"] },
   "Double Bolt": { say: "Two bolts won’t save you! Mwahaha!",
     tips: ["Start with the 5: it needs a fence on every side but one.","Two tiles on the same side of the fence never have a fence between them."], focus: ["5"] },
-  "Side by Side": { say: "Side by side, you’re both mine! Mwahaha!",
+  "Side by Side": { say: "Side by side, you can’t hide! Mwahaha!",
     tips: ["A bolt tile can be outside the fence too. Its fences still count."], focus: ["outside"] },
   "Zero Zone": { say: "No power for you here! Mwahaha!",
     tips: ["No fence can touch a crossed-out bolt. Mark its sides with an X."], focus: ["zero"] },
@@ -33,25 +35,25 @@ const WORDS = {
   "Mind the Corners": { say: "Three robots on guard! You’ll never get past! Mwahaha!",
     tips: ["Fences never stop or split at a corner."], focus: ["corner"] },
   "First Rescue": { say: "Two babies, far apart? I’ll grab one for sure! Mwahaha!",
-    tips: ["One fence has to reach around both babies."], focus: ["4"] },
+    tips: ["Iron fences are already built. Join your fence to them and reach around both babies.","One fence has to reach around both babies."], focus: ["3"] },
   "In or Out?": { say: "In or out, I’ll catch you! Mwahaha!",
     tips: ["Work out which tiles must be inside, then fence around them."], focus: ["inside"] },
   "High Fives": { say: "High five, robots! Mwahaha!",
     tips: ["A 5 has only one side without a fence."], focus: ["5"] },
-  "Inside Job": { say: "Two zeros! Not one spark for you! Mwahaha!",
-    tips: ["A crossed-out bolt has no fence on any side. Mark them with an X first."], focus: ["zero"] },
+  "Inside Job": { say: "Zero means zero! Not one spark for you! Mwahaha!",
+    tips: ["A crossed-out bolt has no fence on any side. Mark its sides with an X first."], focus: ["zero"] },
   "Zero Power": { say: "You’ve got nowhere to hide this time! Mwahaha!",
-    tips: ["Flip the switch at the bottom to X to mark sides where no fence can go, like around a zero."], focus: ["zero"] },
+    tips: ["Flip the switch at the bottom to X to mark sides where no fence can go, like around a zero.","Stuck? Try one way. If it goes wrong, undo and try the other."], focus: ["zero"] },
   "First Steps": { say: "A walking one! What an easy catch! Mwahaha!",
     tips: ["The baby takes one step every time you place or remove a fence.","Close the last gap once the baby is inside."], focus: [] },
-  "Best Guess": { say: "Guess all you like! Mwahaha!",
-    tips: ["Stuck? Try one way. If it goes wrong, undo and try the other.","Need more time? Add a spare fence, then take it off: everyone walks two more steps."], focus: [] },
+  "Wait for It": { say: "Wait all you like! My robot is waiting too! Mwahaha!",
+    tips: ["Close the last gap when the baby is inside.","Need more time? Add a spare fence, then take it off: everyone walks two more steps."], focus: [] },
   "Round and Round": { say: "Round and round it goes! Mwahaha!",
     tips: ["Close the last gap when the baby is inside."], focus: [] },
   "Little Wanderer": { say: "Wander off, little one, right to my robot! Mwahaha!",
     tips: ["Close the last gap when the baby is inside.","Need more time? Add a spare fence, then take it off: everyone walks two more steps."], focus: [] },
   "Power Grid": { say: "My power grid is switched on! Mwahaha!",
-    tips: ["Start from the 5 and the zeros, then follow the fence around.","Leave the gap on the baby’s path until it walks inside."], focus: ["5","zero"] },
+    tips: ["Start from the 5 and the zeros, then follow the fence around.","Leave the gap on the baby’s path until it walks inside.","Stuck? Try one way. If it goes wrong, undo and try the other."], focus: ["5","zero"] },
   "Robot on Patrol": { say: "My patrol bot never sleeps! Mwahaha!",
     tips: ["Patrol robots walk too. Close the last gap when the robot is outside."], focus: [] },
   "Nap Time": { say: "Nap time is over! Mwahaha!",
@@ -59,17 +61,17 @@ const WORDS = {
   "Back and Forth": { say: "Back and forth, back and forth! Mwahaha!",
     tips: ["Close the last gap when the robot is outside.","Need more time? Add a spare fence, then take it off: everyone walks two more steps."], focus: [] },
   "Think Twice": { say: "Think twice, little zombie! Mwahaha!",
-    tips: ["Stuck? Try one way. If it goes wrong, undo and try the other."], focus: [] },
+    tips: ["Solve the fence from the bolts first.","Close the last gap when the robot is outside."], focus: [] },
   "Crowded Street": { say: "The street is full of my robots! Mwahaha!",
     tips: ["Leave the gaps on the walkers’ paths until last. Close each when its walker is on the right side."], focus: [] },
-  "Brain Teaser": { say: "My brain is bigger than yours! Mwahaha!",
-    tips: ["Stuck? Try one way. If it goes wrong, undo and try the other."], focus: [] },
+  "Brain Teaser": { say: "My gears will turn your head! Mwahaha!",
+    tips: ["Tap the gear to turn its iron. Turn it until the iron joins your fence.","Turning the gear is a move too: the walkers take a step.","Iron that turns onto your fence knocks it off."], focus: ["spin"] },
   "Busy Lab": { say: "Welcome to my busy lab! Mwahaha!",
-    tips: ["Solve the fence from the bolts first, then time the walkers."], focus: [] },
-  "Patrol Panic": { say: "Panic! My patrols are everywhere! Mwahaha!",
+    tips: ["Solve the fence from the bolts first, then time the walkers.","A gear’s iron uses no bolts."], focus: [] },
+  "Patrol Panic": { say: "Panic! My patrol bot is on the loose! Mwahaha!",
     tips: ["Close the last gap when the baby is in and the robot is out.","Need more time? Add a spare fence, then take it off: everyone walks two more steps."], focus: [] },
-  "Robot Parade": { say: "Robots, march! Find those zombies! Mwahaha!",
-    tips: ["Close each robot’s gap when it is outside.","Need more time? Add a spare fence, then take it off: everyone walks two more steps."], focus: [] },
+  "Robot Parade": { say: "Robots, march! Find that zombie! Mwahaha!",
+    tips: ["Close each robot’s gap when it is outside.","Stuck? Try one way. If it goes wrong, undo and try the other.","Need more time? Add a spare fence, then take it off: everyone walks two more steps."], focus: [] },
   "Rush Hour": { say: "Everybody out! Catch them ALL! Mwahaha!",
     tips: ["Leave the gaps on the walkers’ paths until last, then close them one by one."], focus: [] },
   "Brainstein’s Lair": { say: "You found my lair? You’ll never escape! Mwahaha!",
@@ -79,7 +81,7 @@ const WORDS = {
 // played = in the game before the 31-level set (played many times), made = designed by them in the Level Maker
 // (they know the answer), anything else = new to them (made by Claude), a true first look.
 const PLAYED = ['Fence Them In', 'Power Up', 'No Power Here', 'Zero Power', 'Little Wanderer', 'Power Grid', 'Robot Parade', 'Patrol Panic', 'Rush Hour', 'Brainstein’s Lair'];
-const MADE = ['Robot Next Door', 'Double Bolt', 'Side by Side', 'Zero Zone', 'Zero to Five', 'Corner Path', 'Mind the Corners', 'First Rescue', 'First Steps', 'Best Guess', 'Round and Round'];
+const MADE = ['Robot Next Door', 'Double Bolt', 'Side by Side', 'Zero Zone', 'Zero to Five', 'Corner Path', 'Mind the Corners', 'First Rescue', 'First Steps', 'Wait for It', 'Round and Round'];
 const seenOf = name => (PLAYED.includes(name) ? 'played' : MADE.includes(name) ? 'made' : 'new');
 const TUTORIAL = new Set([1, 2, 3]); // the first levels get the free helping hand when stuck
 const CHAPTER = n => (n === 31 ? 'Genius' : n <= 10 ? 'Chapter 1' : n <= 20 ? 'Chapter 2' : 'Chapter 3');
@@ -92,7 +94,6 @@ function toLevel(state, n) {
   const board = E.buildBoard(list.map(t => ({ q: t.q, r: t.r, clue: null })));
   const inside = list.map(t => (t.who === 'zombie' ? true : t.who === 'robot' ? false : !!t.inside));
   const st = E.edgesFromInside(board, inside);
-  const clues = list.map((t, i) => (t.bolt ? board.cells[i].edges.filter(e => st[e] === E.ON).length : null));
   const actors = []; let nz = 0, nr = 0, nw = 0;
   list.forEach((t, i) => {
     if (t.who === 'zombie') actors.push(`still('z${++nz}', 'zombie', ${i})`);
@@ -105,18 +106,46 @@ function toLevel(state, n) {
     actors.push(`walk('${w.type === 'zombie' ? 'zw' : 'rw'}${++nw}', '${w.type}', [${route.join(', ')}], ${start}, '${w.mode}')`);
   }
   const solution = inside.map((v, i) => (v ? i : -1)).filter(i => i >= 0);
+  // old fences: "q,r,side" in the maker, [cell, side] in the game. Only fences of the answer can be old.
+  const oldEdges = [];
+  for (const key of state.old || []) {
+    const [q, r, k] = key.split(',').map(Number);
+    let c = index.get(KEY(q, r)), side = k;
+    if (c == null) { c = index.get(KEY(q + E.DIRS[k][0], r + E.DIRS[k][1])); side = (k + 3) % 6; }
+    if (c == null || st[board.cells[c].edges[side]] !== E.ON) { console.log('level ' + n + ': old fence ' + key + ' is not on the fence, left out'); continue; }
+    const e = board.cells[c].edges[side];
+    if (!oldEdges.some(x => x.e === e)) oldEdges.push({ e, c, side });
+  }
+  // gears: {cell: "q,r", turns} in the maker. The old fences on a gear tile's sides are its iron, which the gear turns;
+  // the player builds the tile's other sides. In the game {cell, pattern, start}: pattern is the sides with iron in
+  // the answer (turn 0) and it starts turned back by the taps it needs.
+  const spinners = [], spinEdges = new Set();
+  for (const sp of state.spin || []) {
+    const c = index.get(sp.cell);
+    if (c == null) { console.log('level ' + n + ': gear ' + sp.cell + ' is not on a tile, left out'); continue; }
+    const pattern = [0, 1, 2, 3, 4, 5].filter(k => oldEdges.some(x => x.e === board.cells[c].edges[k]));
+    if (!pattern.length) { console.log('level ' + n + ': gear ' + sp.cell + ' has no old fence on its sides to turn, left out'); continue; }
+    spinners.push({ cell: c, pattern, start: (6 - (sp.turns || 1) % 6) % 6 });
+    pattern.forEach(k => spinEdges.add(board.cells[c].edges[k]));
+  }
+  const fixed = oldEdges.filter(x => !spinEdges.has(x.e)).map(x => [x.c, x.side]);
+  // a bolt tile's number: the fences of the answer around it that the player builds (old fences use no bolts)
+  const oldSet = new Set(E.fixedEdges(board, fixed));
+  const clues = list.map((t, i) => (t.bolt ? board.cells[i].edges.filter(e => st[e] === E.ON && !oldSet.has(e) && !spinEdges.has(e)).length : null));
   // does it need a guess? (the checker allows that only on levels marked guess or bonus)
   const sa = list.map((t, i) => ({ t, i })).filter(x => x.t.who);
-  const hs = E.humanSolve(E.buildBoard(list.map((t, i) => ({ q: t.q, r: t.r, clue: clues[i] }))), { zombies: sa.filter(x => x.t.who === 'zombie').map(x => x.i), robots: sa.filter(x => x.t.who === 'robot').map(x => x.i), rules: null });
+  const hs = E.humanSolve(E.levelBoard(list.map((t, i) => ({ q: t.q, r: t.r, clue: clues[i] })), fixed, spinners), { zombies: sa.filter(x => x.t.who === 'zombie').map(x => x.i), robots: sa.filter(x => x.t.who === 'robot').map(x => x.i), rules: null, initial: E.startState(board, fixed), walkers: (state.walkers || []).map(w => ({ type: w.type, route: w.route.map(k => index.get(k)) })).filter(w => w.route.length > 1 && w.route.every(x => x != null)) });
   const name = state.name || 'Level ' + n, words = WORDS[name] || { say: '', tips: [], focus: [] };
   return {
     n, name, guess: !hs.solved,
     code: `    { // ${n}${n % 10 === 0 ? ' (boss)' : ''}\n` +
       `      id: 'S${String(n).padStart(2, '0')}', name: ${JSON.stringify(name)}, difficulty: '${CHAPTER(n)}',` +
       (TUTORIAL.has(n) ? ' tutorial: true,' : '') + (nw ? ' moving: true,' : '') + (n === 31 ? ' bonus: true,' : !hs.solved ? ' guess: true,' : '') + '\n' +
-      `      seen: '${seenOf(name)}', taunt: ${JSON.stringify(words.say)},\n      tips: ${JSON.stringify(words.tips)}, focus: ${JSON.stringify(words.focus)},\n` +
+      `      seen: '${seenOf(name)}', taunt: ${JSON.stringify(words.say)},${words.time ? ' time: ' + words.time + ',' : ''}\n      tips: ${JSON.stringify(words.tips)}, focus: ${JSON.stringify(words.focus)},\n` +
       `      cells: custom([${list.map((t, i) => '[' + t.q + ', ' + t.r + (clues[i] != null ? ', ' + clues[i] : '') + ']').join(', ')}]),\n` +
       `      actors: [${actors.join(', ')}],\n` +
+      (fixed.length ? `      fixed: ${JSON.stringify(fixed).replace(/,/g, ', ')},\n` : '') +
+      (spinners.length ? `      spinners: [${spinners.map(x => `{ cell: ${x.cell}, pattern: [${x.pattern.join(', ')}], start: ${x.start} }`).join(', ')}],\n` : '') +
       `      rules: null,\n` +
       `      solution: [${solution.join(', ')}],\n    },`,
   };
@@ -135,6 +164,11 @@ const out = `/* Save the Baby Zombies! — level data.
  * actors: {id, type:'zombie'|'robot', startCell, route:[cells], mode:'static'|'pingpong'|'loop'}
  * Walking is turn-based: walkers take one turn for every fence the player places or removes (see Engine.moverNext).
  * solution: inside cell indices (debug only, never shown in play). Verified by tools/validate.js.
+ * fixed: old fences [[cell, side]] (side 0 upper-right ... 5 upper-left): built when the level starts, never removed.
+ *   Old fences have no power: a bolt tile's number counts only the fences the player builds (see Engine.levelBoard).
+ * spinners: gears [{cell, pattern, start}]: iron on the tile's sides in pattern at turn 0 (the answer's turn); a tap
+ *   turns the iron 60° clockwise (turn + 1), and it starts at turn start. The player builds the tile's other sides;
+ *   iron that turns onto a fence knocks it off. Iron never counts for a bolt.
  * guess: the designer meant this level to need one trial-and-error step. bonus: shown once every other level is done.
  */
 (function (root, factory) {

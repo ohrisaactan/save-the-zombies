@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Spinning tiles: mockup</title>
+<!-- Design draft only. Not part of the game. Uses the game's engine (read only) for the board and the loop check. -->
+<style>
+@font-face{font-family:Fredoka;src:url(../../src/assets/fredoka.woff2) format('woff2');font-weight:300 700}
+:root{
+  --plum:#4A1D3D; --ink:#241A45; --tile-0:#1F6068; --tile-1:#1B5760; --tile-2:#246A70; --tile-side:#0B3841; --tuft:#348082;
+  --fence:#5DBDF5; --fence-glow:#2BA8FF; --fence-mid:#D6F3FF; --bolt:#7FDBFF; --bolt-core:#F4FCFF; --bolt-used:#8AA6A8;
+  --no:#FF8A7A; --yellow:#FFD23F; --cream:#FFF6E3; --soft:#D8D2F6;
+}
+*{box-sizing:border-box}
+body{margin:0;background:#0D252E;color:var(--cream);font-family:Fredoka,ui-rounded,"Arial Rounded MT Bold",system-ui,sans-serif;font-weight:500;-webkit-tap-highlight-color:transparent}
+main{max-width:460px;margin:0 auto;padding:18px 14px 60px}
+h1{font-size:30px;margin:6px 0 2px;color:#fff;-webkit-text-stroke:6px var(--plum);paint-order:stroke fill;letter-spacing:.02em}
+h2{font-size:21px;margin:0 0 4px;color:var(--yellow)}
+.sub{opacity:.8;margin:0 0 16px;font-size:15px}
+section{background:#143C45;border-radius:22px;padding:14px 14px 12px;margin:0 0 18px;box-shadow:0 5px 0 #0A2C33}
+section p{margin:4px 0 8px;font-size:15px;line-height:1.35}
+svg.board{display:block;width:100%;height:auto;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 2px}
+.label{font-size:14px;opacity:.8;margin-right:2px}
+button{font:inherit;font-weight:600;font-size:15px;border:0;border-radius:999px;padding:8px 14px;background:var(--soft);color:var(--plum);box-shadow:0 4px 0 #A89ED6;cursor:pointer}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 #A89ED6}
+button.on{background:var(--yellow);box-shadow:0 4px 0 #E3A81B}
+.status{min-height:22px;font-size:15px;font-weight:600;color:#BFF2EE}
+.status.win{color:var(--yellow)}
+.moves{margin-left:auto;font-size:14px;opacity:.85}
+/* board */
+.base{fill:var(--tile-side);stroke:var(--tile-side);stroke-width:2.5;stroke-linejoin:round}
+.tile{stroke:#134852;stroke-width:1.3;stroke-linejoin:round}
+.t0{fill:var(--tile-0)} .t1{fill:var(--tile-1)} .t2{fill:var(--tile-2)}
+.tuft{fill:none;stroke:var(--tuft);stroke-width:1.5;stroke-linecap:round}
+.lit{fill:#6CC6D2;opacity:0;transition:opacity .5s;pointer-events:none}
+.won .lit.inside{opacity:.5}
+.f{stroke-linecap:round;fill:none}
+.fglow{stroke:var(--fence-glow);stroke-width:15;opacity:.45}
+.fout{stroke:var(--ink);stroke-width:8.6}
+.fcore{stroke:var(--fence);stroke-width:5}
+.fmid{stroke:var(--fence-mid);stroke-width:2.2;opacity:0}
+.won .fglow{opacity:.8;stroke-width:22}
+.won .fcore{stroke:#58C8FF;stroke-width:7}
+.won .fmid{opacity:1}
+.hit{stroke:transparent;stroke-width:15;stroke-linecap:round;cursor:pointer}
+.hit:hover{stroke:rgba(255,255,255,.18)}
+.pip{fill:var(--bolt);stroke:var(--ink);stroke-width:2.6;stroke-linejoin:round;paint-order:stroke fill;transition:fill .2s}
+.pcore{fill:var(--bolt-core);transition:opacity .2s}
+.bolt.used .pip{fill:var(--bolt-used)} .bolt.used .pcore{opacity:0}
+.clue.over .pip{fill:var(--no)} .clue.over .pcore{opacity:0}
+.zero-bolt{fill:var(--bolt-used);stroke:var(--ink);stroke-width:2.6;stroke-linejoin:round;paint-order:stroke fill}
+.zero-out{fill:none;stroke:var(--ink);stroke-width:6.2;stroke-linecap:round}
+.zero-ring{fill:none;stroke:var(--no);stroke-width:3.4;stroke-linecap:round}
+.clue.over .zero-ring{stroke:#ff3b5c}
+.actor image{pointer-events:none}
+/* iron fence pieces: the same gray iron rods, rivets and square posts as the game's old fences */
+.iron line{stroke-linecap:butt;fill:none}
+.iron .io{stroke:var(--ink);stroke-width:10}
+.iron .ir{stroke:#A2AEB8;stroke-width:6.4}
+.iron .is{stroke:#5E6872;stroke-width:2.4}
+.iron .ih{stroke:#EEF3F6;stroke-width:1.4}
+.iron .irv{fill:#E2E8EC;stroke:var(--ink);stroke-width:1.3}
+.ipost rect{fill:#6B7580;stroke:var(--ink);stroke-width:1.8}
+.ipost circle{fill:#C3CDD4}
+.iglow{stroke:var(--fence-glow);stroke-linecap:round;stroke-width:24;opacity:0;transition:opacity .3s}
+.won .iglow{opacity:.75}
+/* the spinning tile */
+.spin-g{transform-box:view-box;transform-origin:0 0}
+.spin-hit{cursor:pointer}
+.socket{fill:#05191F;stroke:#020D11;stroke-width:2}
+.socket-rim{fill:none;stroke:#0E3A42;stroke-width:3}
+.spin-shadow{fill:#020D11;opacity:0}
+.ink{stroke:var(--ink);stroke-linejoin:round}
+.puff{fill:#D3E6E8;opacity:.8;pointer-events:none}
+.hint-ring{fill:none;stroke:#fff;stroke-width:2.5;opacity:0;animation:ring 1.6s ease-out infinite;pointer-events:none;transform-box:fill-box;transform-origin:center}
+@keyframes ring{0%{opacity:.8;transform:scale(.5)}100%{opacity:0;transform:scale(1.25)}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Spinning tiles</h1>
+  <p class="sub">Design mockup for levels 25–26. Placeholder art, not in the game. Tap the spinning tile to turn it.</p>
+
+  <section id="s1">
+    <h2>1 · The spin</h2>
+    <p>Iron fences used to be stuck. On a spinning tile you can turn them! The tile lifts up, turns one step to the right, then drops back down with a clunk.</p>
+    <svg class="board" id="b1"></svg>
+    <div class="row"><span class="label">Look:</span><span id="looks" class="row" style="margin:0"></span></div>
+    <div class="row"><span class="label">Iron:</span><span id="pats" class="row" style="margin:0"></span></div>
+    <div class="row">
+      <button id="slow">Slow motion</button>
+      <button id="auto">Auto-spin</button>
+      <button id="sound" class="on">Sound on</button>
+    </div>
+  </section>
+
+  <section id="s2">
+    <h2>2 · Puzzle: Turn to fit</h2>
+    <p>Draw one fence loop: baby inside, robot outside. The iron pieces must be part of the loop. Iron has no power, so bolt tiles only count the fences <b>you</b> build. Tap edges to build fence; tap the spinning tile to turn it.</p>
+    <svg class="board" id="b2"></svg>
+    <div class="row"><span class="status" id="st2"></span><span class="moves" id="mv2"></span></div>
+    <div class="row"><button id="undo2">Undo</button><button id="reset2">Restart</button><button id="ans2">Show answer</button></div>
+  </section>
+</main>
+
+<script src="../../src/engine.js"></script>
+<script>
+'use strict';
+const S = 40, NS = 'http://www.w3.org/2000/svg';
+const BOLT = 'M2.5,-8 L-5,1.5 L-0.5,1.5 L-2.5,8 L5,-1.5 L0.5,-1.5 Z';
+const PIP = { 1: { s: 1.2, p: [[0, 0]] }, 2: { s: 1.2, p: [[-7.5, -7], [7.5, 7]] }, 3: { s: 1, p: [[-11, -9.5], [0, 0], [11, 9.5]] },
+  4: { s: 1, p: [[-8.5, -9.5], [8.5, -9.5], [-8.5, 9.5], [8.5, 9.5]] }, 5: { s: .9, p: [[-10.5, -11], [10.5, -11], [0, 0], [-10.5, 11], [10.5, 11]] },
+  6: { s: .8, p: [[-8.5, -13.5], [8.5, -13.5], [-8.5, 0], [8.5, 0], [-8.5, 13.5], [8.5, 13.5]] } };
+const PATTERNS = { corner: [0, 1], straight: [0, 3], wide: [0, 2], single: [0] };
+let SLOW = 1, SOUND = true, LOOK = 'cog';
+const boards = [];
+
+function el(tag, attrs, parent) {
+  const n = document.createElementNS(NS, tag);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(n);
+  return n;
+}
+const ang = k => Math.PI / 180 * (-90 + 60 * k);
+const hexPts = r => [0, 1, 2, 3, 4, 5].map(k => (Math.cos(ang(k)) * r).toFixed(2) + ',' + (Math.sin(ang(k)) * r).toFixed(2)).join(' ');
+const corner = (k, r) => [Math.cos(ang(k)) * r, Math.sin(ang(k)) * r];
+const tuft = (x, y, g) => el('path', { d: `M${x - 3.2} ${y + 2} q.8 -4 2.2 -5.4 M${x} ${y + 2} q0 -5.4 1 -7 M${x + 3.4} ${y + 2} q-.6 -3 -1.6 -4`, class: 'tuft' }, g);
+
+/* ---------- tiny sounds (Web Audio, no files) ---------- */
+let AC = null;
+function tone(f0, f1, dur, type, vol, delay) {
+  if (!SOUND) return;
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+    const t = AC.currentTime + (delay || 0), o = AC.createOscillator(), g = AC.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .012); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + dur + .02);
+  } catch (e) {}
+}
+const sfx = {
+  lift: () => tone(330, 520, .12, 'triangle', .09),
+  whirr: () => { for (let i = 0; i < 3; i++) tone(1400, 1100, .025, 'square', .018, i * .035); }, // ratchet clicks
+  clunk: () => { tone(160, 70, .16, 'sine', .24); tone(1200, 500, .06, 'square', .03); },
+  fence: () => tone(880, 1320, .07, 'triangle', .06),
+  unfence: () => tone(600, 380, .07, 'triangle', .05),
+  win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f * 1.01, .22, 'triangle', .1, i * .09)),
+};
+
+/* ---------- iron fence piece, in the game's old-fence style ---------- */
+function ironRod(g, ax, ay, bx, by, glowParent) {
+  const at = { x1: ax, y1: ay, x2: bx, y2: by };
+  if (glowParent) el('line', { ...at, class: 'iglow' }, glowParent);
+  const r = el('g', { class: 'iron' }, g);
+  const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy);
+  let nx = dy / len, ny = -dx / len;
+  if (ny > 1e-6 || (Math.abs(ny) <= 1e-6 && nx > 0)) { nx = -nx; ny = -ny; }
+  const off = d => ({ x1: ax + nx * d, y1: ay + ny * d, x2: bx + nx * d, y2: by + ny * d });
+  el('line', { ...at, class: 'io' }, r); el('line', { ...at, class: 'ir' }, r);
+  el('line', { ...off(-1.8), class: 'is' }, r); el('line', { ...off(1.6), class: 'ih' }, r);
+  [.28, .72].forEach(t => el('circle', { cx: ax + dx * t, cy: ay + dy * t, r: 2.1, class: 'irv' }, r));
+}
+function ironPost(g, x, y) {
+  const p = el('g', { class: 'ipost' }, g);
+  el('rect', { x: x - 4.8, y: y - 4.8, width: 9.6, height: 9.6, rx: 1.8 }, p);
+  el('circle', { cx: x, cy: y, r: 2.1 }, p);
+}
+
+/* ---------- the three looks for the spinning tile (drawn around 0,0) ---------- */
+function curvedArrows(g, r, color, w) { // two arrows chasing each other clockwise
+  for (const a0 of [-160, 20]) {
+    const a1 = a0 + 95, p = a => [Math.cos(a * Math.PI / 180) * r, Math.sin(a * Math.PI / 180) * r];
+    const [x0, y0] = p(a0), [x1, y1] = p(a1), [hx, hy] = p(a1 + 4);
+    const d = `M${x0.toFixed(1)} ${y0.toFixed(1)} A${r} ${r} 0 0 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`;
+    const t = (a1 + 90) * Math.PI / 180, ux = Math.cos(t), uy = Math.sin(t), nx = -uy, ny = ux;
+    const head = `M${(x1 - ux * 1 + nx * 4.6).toFixed(1)} ${(y1 - uy * 1 + ny * 4.6).toFixed(1)} L${(hx + ux * 4).toFixed(1)} ${(hy + uy * 4).toFixed(1)} L${(x1 - ux * 1 - nx * 4.6).toFixed(1)} ${(y1 - uy * 1 - ny * 4.6).toFixed(1)}`;
+    el('path', { d, fill: 'none', stroke: 'var(--ink)', 'stroke-width': w + 3, 'stroke-linecap': 'round' }, g);
+    el('path', { d: head, fill: 'none', stroke: 'var(--ink)', 'stroke-width': w + 3, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, g);
+    el('path', { d, fill: 'none', stroke: color, 'stroke-width': w, 'stroke-linecap': 'round' }, g);
+    el('path', { d: head, fill: 'none', stroke: color, 'stroke-width': w, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, g);
+  }
+}
+const LOOKS = {
+  cog: { name: 'Iron cog', side: '#0B3841', draw(g) {
+    el('polygon', { points: hexPts(S * .955), fill: 'var(--tile-1)', class: 'ink', 'stroke-width': 1.6 }, g);
+    tuft(-21, 15, g); tuft(23, -12, g);
+    // a chunky iron cog set into the ground
+    const teeth = 10, ro = 22.5, ri = 18.5, pts = [];
+    for (let i = 0; i < teeth * 4; i++) { const a = (i / (teeth * 4)) * Math.PI * 2, r = (i % 4 < 2) ? ro : ri; pts.push((Math.cos(a) * r).toFixed(1) + ',' + (Math.sin(a) * r).toFixed(1)); }
+    el('circle', { r: 24.5, fill: '#0B3841', opacity: .55 }, g);
+    el('polygon', { points: pts.join(' '), fill: '#A2AEB8', class: 'ink', 'stroke-width': 2 }, g);
+    el('circle', { r: 14.5, fill: '#8994A0', class: 'ink', 'stroke-width': 1.6 }, g);
+    el('path', { d: 'M-10 -6 A12 12 0 0 1 6 -11', fill: 'none', stroke: '#EEF3F6', 'stroke-width': 1.6, 'stroke-linecap': 'round', opacity: .8 }, g);
+    for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + i * Math.PI / 2; el('circle', { cx: Math.cos(a) * 9.5, cy: Math.sin(a) * 9.5, r: 1.8, fill: '#E2E8EC', class: 'ink', 'stroke-width': 1 }, g); }
+    el('circle', { r: 5, fill: '#6B7580', class: 'ink', 'stroke-width': 1.6 }, g);
+    el('circle', { r: 2, fill: '#C3CDD4' }, g);
+  } },
+  plate: { name: 'Iron plate', side: '#3E4851', draw(g) {
+    el('polygon', { points: hexPts(S * .955), fill: '#7E8A94', class: 'ink', 'stroke-width': 2 }, g);
+    el('polygon', { points: hexPts(S * .8), fill: 'none', stroke: '#A9B4BD', 'stroke-width': 1.6, opacity: .9 }, g);
+    const clip = 'cl' + Math.random().toString(36).slice(2);
+    const cp = el('clipPath', { id: clip }, g); el('polygon', { points: hexPts(S * .78) }, cp);
+    const tread = el('g', { 'clip-path': `url(#${clip})` }, g);
+    for (let y = -36; y <= 36; y += 9) for (let x = -36; x <= 36; x += 9) {
+      const odd = ((x + y) / 9) % 2 === 0;
+      el('line', { x1: x - 2.6, y1: y + (odd ? 2.6 : -2.6), x2: x + 2.6, y2: y + (odd ? -2.6 : 2.6), stroke: '#626D77', 'stroke-width': 2.2, 'stroke-linecap': 'round' }, tread);
+      el('line', { x1: x - 2.2, y1: y + (odd ? 1.6 : -3.2), x2: x + 2, y2: y + (odd ? -2.8 : 1.2), stroke: '#B9C3CA', 'stroke-width': .9, 'stroke-linecap': 'round' }, tread);
+    }
+    for (let k = 0; k < 6; k++) { const [x, y] = corner(k, S * .72); el('circle', { cx: x, cy: y, r: 2.4, fill: '#E2E8EC', class: 'ink', 'stroke-width': 1.1 }, g); }
+    el('circle', { r: 12, fill: '#6B7580', class: 'ink', 'stroke-width': 1.8 }, g);
+    curvedArrows(g, 7, '#E2E8EC', 2);
+  } },
+  ring: { name: 'Grass turntable', side: '#0B3841', draw(g) {
+    el('polygon', { points: hexPts(S * .955), fill: 'var(--tile-2)', class: 'ink', 'stroke-width': 1.6 }, g);
+    el('circle', { r: 25, fill: 'none', stroke: '#0B3841', 'stroke-width': 4 }, g);
+    el('circle', { r: 23, fill: 'var(--tile-0)' }, g);
+    el('circle', { r: 27.2, fill: 'none', stroke: '#2F7C84', 'stroke-width': 1.2, opacity: .9 }, g);
+    tuft(-6, 4, g); tuft(7, -7, g);
+    curvedArrows(g, 25, 'var(--yellow)', 2.6);
+  } },
+};
+
+/* ---------- a board with one spinning tile ---------- */
+function makeBoard(svg, cfg) {
+  const board = Engine.buildBoard(cfg.cells.map(c => ({ q: c.q, r: c.r, clue: null })));
+  const { cells, edges, verts } = board;
+  const shown = cfg.clues || {};
+  const sp = cfg.spinner, sc = cells[sp.cell];
+  const spinEdges = new Set(sc.edges);
+  const B = { board, cfg, svg, onChange: cfg.onChange || (() => {}) };
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const v of verts) { x0 = Math.min(x0, v.x); y0 = Math.min(y0, v.y); x1 = Math.max(x1, v.x); y1 = Math.max(y1, v.y); }
+  const pad = 22;
+  svg.setAttribute('viewBox', [(x0 * S - pad).toFixed(1), (y0 * S - pad - 8).toFixed(1), ((x1 - x0) * S + 2 * pad).toFixed(1), ((y1 - y0) * S + 2 * pad + 16).toFixed(1)].join(' '));
+  svg.innerHTML = '';
+  const L = {}; for (const n of ['base', 'tiles', 'lit', 'clues', 'glow', 'fence', 'socket', 'spin', 'hits', 'actors', 'fx']) L[n] = el('g', { class: n }, svg);
+  const P = c => [c.x * S, c.y * S];
+  cells.forEach(c => {
+    const [x, y] = P(c);
+    el('polygon', { points: hexPts(S * .985), class: 'base', transform: `translate(${x} ${y + 6})` }, L.base);
+    if (c.i === sp.cell) { c.litEl = el('g', {}, L.lit); return; }
+    el('polygon', { points: hexPts(S * .985), class: 'tile t' + ((c.q - c.r + 300) % 3), transform: `translate(${x} ${y})` }, L.tiles);
+    c.litEl = el('polygon', { points: hexPts(S * .985), class: 'lit', transform: `translate(${x} ${y})` }, L.lit);
+  });
+  // bolt tiles (they count only fences the player builds)
+  B.clueEls = [];
+  cells.forEach(c => {
+    const v = shown[c.i]; if (v == null) return;
+    const [x, y] = P(c), g = el('g', { class: 'clue', transform: `translate(${x} ${y})` }, L.clues), pips = [];
+    if (v === 0) {
+      el('path', { d: BOLT, class: 'zero-bolt', transform: 'scale(1.2)' }, g);
+      el('circle', { r: 15, class: 'zero-out' }, g); el('line', { x1: -10.6, y1: -10.6, x2: 10.6, y2: 10.6, class: 'zero-out' }, g);
+      el('circle', { r: 15, class: 'zero-ring' }, g); el('line', { x1: -10.6, y1: -10.6, x2: 10.6, y2: 10.6, class: 'zero-ring' }, g);
+    } else {
+      const lay = PIP[v];
+      for (const [px, py] of lay.p) { const b = el('g', { class: 'bolt', transform: `translate(${px} ${py}) scale(${lay.s})` }, g); el('path', { d: BOLT, class: 'pip' }, b); el('path', { d: BOLT, class: 'pcore', transform: 'scale(.46)' }, b); pips.push(b); }
+    }
+    B.clueEls.push({ c, v, g, pips });
+  });
+  // player fences + edge hit lines (the spinning tile's own six edges belong to it)
+  B.fenceEls = new Map();
+  edges.forEach(e => {
+    if (spinEdges.has(e.i)) return;
+    const a = verts[e.a], b = verts[e.b], ax = a.x * S, ay = a.y * S, bx = b.x * S, by = b.y * S;
+    const g = el('g', { style: 'display:none' }, L.fence);
+    for (const cls of ['fglow', 'fout', 'fcore', 'fmid']) el('line', { x1: ax, y1: ay, x2: bx, y2: by, class: 'f ' + cls }, g);
+    B.fenceEls.set(e.i, g);
+    if (!cfg.noEdgeTaps) {
+      const k = .16, h = el('line', { x1: ax + (bx - ax) * k, y1: ay + (by - ay) * k, x2: bx - (bx - ax) * k, y2: by - (by - ay) * k, class: 'hit' }, L.hits);
+      h.addEventListener('click', () => B.toggleEdge(e.i));
+    }
+  });
+  // the spinning tile: a dark socket underneath (seen when it lifts), then the tile with its iron
+  const [sx, sy] = P(sc);
+  el('polygon', { points: hexPts(S * .97), class: 'socket', transform: `translate(${sx} ${sy})` }, L.socket);
+  el('polygon', { points: hexPts(S * .8), class: 'socket-rim', transform: `translate(${sx} ${sy})` }, L.socket);
+  B.shadow = el('polygon', { points: hexPts(S * .9), class: 'spin-shadow', transform: `translate(${sx} ${sy + 4})` }, L.socket);
+  const holder = el('g', { transform: `translate(${sx} ${sy})` }, L.spin);
+  B.spinG = el('g', { class: 'spin-g' }, holder);
+  B.drawFace = () => {
+    B.spinG.innerHTML = '';
+    const look = LOOKS[LOOK];
+    look.draw(el('g', {}, B.spinG));
+    B.glowG = el('g', {}, B.spinG); // win glow sits on the tile, under the iron
+    const ironG = el('g', {}, B.spinG), posts = new Set();
+    for (const k of sp.pattern) {
+      const [ax, ay] = corner(k, S), [bx, by] = corner(k + 1, S);
+      ironRod(ironG, ax, ay, bx, by, B.glowG); posts.add(k); posts.add((k + 1) % 6);
+    }
+    for (const k of posts) { const [x, y] = corner(k, S); ironPost(ironG, x, y); }
+  };
+  B.drawFace();
+  const hit = el('polygon', { points: hexPts(S * .8), fill: 'transparent', class: 'spin-hit', transform: `translate(${sx} ${sy})` }, L.hits);
+  hit.addEventListener('click', () => B.spin());
+  if (cfg.hintRing) B.ring = el('circle', { r: S * .72, class: 'hint-ring', cx: sx, cy: sy }, L.fx);
+  B.actorEls = (cfg.actors || []).map(a => {
+    const [x, y] = P(cells[a.cell]), g = el('g', { class: 'actor', transform: `translate(${x} ${y})` }, L.actors);
+    el('image', { href: '../../src/assets/' + (a.type === 'zombie' ? 'zombie_face.webp' : 'robot_face.webp'), x: -S * .5, y: -S * .62, width: S, height: S }, g);
+    return g;
+  });
+
+  /* ----- state ----- */
+  B.reset = () => {
+    B.st = new Set(); B.rot = sp.start; B.hist = []; B.moves = 0; B.won = false; B.queue = 0;
+    B.visualRot = B.rot; B.spinG.style.transform = `rotate(${B.rot * 60}deg)`;
+    svg.classList.remove('won');
+    B.render();
+  };
+  B.edgeState = () => {
+    const st = new Int8Array(edges.length);
+    for (const e of B.st) st[e] = 1;
+    for (const k of sp.pattern) st[sc.edges[(k + B.rot) % 6]] = 1;
+    return st;
+  };
+  B.snapshot = () => ({ st: new Set(B.st), rot: B.rot, moves: B.moves });
+  B.toggleEdge = e => {
+    if (B.won) return;
+    B.hist.push(B.snapshot());
+    if (B.st.has(e)) { B.st.delete(e); sfx.unfence(); } else { B.st.add(e); sfx.fence(); }
+    B.moves++; B.render();
+  };
+  B.spin = () => {
+    if (B.won && !cfg.sandbox) return;
+    if (B.ring) { B.ring.remove(); B.ring = null; }
+    B.hist.push(B.snapshot());
+    B.rot = (B.rot + 1) % 6; B.moves++;
+    B.queue++;
+    if (B.queue === 1) B.animateNext();
+    B.render();
+  };
+  // lift, turn, drop. Extra taps during a spin queue up and play faster.
+  B.animateNext = () => {
+    const from = B.visualRot * 60, to = from + 60;
+    const fast = B.queue > 1 ? .55 : 1, dur = 350 * SLOW * fast; // 0.35 s (designer, 11 Dec); the lifted moments (hole showing) stay short
+    sfx.lift(); setTimeout(sfx.whirr, dur * .13);
+    const anim = B.spinG.animate([
+      { transform: `translateY(0px) scale(1) rotate(${from}deg)`, easing: 'cubic-bezier(.2,.7,.4,1)' },
+      { transform: `translateY(-12px) scale(1.14) rotate(${from}deg)`, offset: .13, easing: 'cubic-bezier(.5,0,.3,1)' },
+      { transform: `translateY(-12px) scale(1.14) rotate(${to + 5}deg)`, offset: .66, easing: 'ease-out' },
+      { transform: `translateY(-12px) scale(1.14) rotate(${to}deg)`, offset: .71, easing: 'cubic-bezier(.6,0,1,1)' },
+      { transform: `translateY(1.5px) scale(1.05,.93) rotate(${to}deg)`, offset: .85, easing: 'ease-out' },
+      { transform: `translateY(0px) scale(1) rotate(${to}deg)` },
+    ], { duration: dur, fill: 'forwards' });
+    B.shadow.animate([{ opacity: 0 }, { opacity: .6, offset: .13 }, { opacity: .6, offset: .71 }, { opacity: 0, offset: .85 }, { opacity: 0 }], { duration: dur });
+    setTimeout(() => { sfx.clunk(); B.puffs(); }, dur * .84);
+    anim.onfinish = () => {
+      B.visualRot++;
+      B.spinG.style.transform = `rotate(${B.visualRot * 60}deg)`; anim.cancel();
+      B.queue--;
+      if (B.queue > 0) B.animateNext(); else { B.visualRot = B.rot; B.spinG.style.transform = `rotate(${B.rot * 60}deg)`; B.render(); }
+    };
+  };
+  B.puffs = () => {
+    for (let k = 0; k < 6; k++) {
+      const [cx, cy] = corner(k, S * 1.02), p = el('circle', { cx: sx + cx, cy: sy + cy + 3, r: 3.5, class: 'puff' }, L.fx);
+      p.animate([{ transform: 'translate(0,0) scale(1)', opacity: .85 }, { transform: `translate(${cx * .35}px,${cy * .35}px) scale(1.8)`, opacity: 0 }], { duration: 260 * SLOW, easing: 'ease-out' }).onfinish = () => p.remove();
+    }
+  };
+  B.undo = () => {
+    if (!B.hist.length || B.queue) return;
+    const h = B.hist.pop();
+    B.st = h.st; B.rot = h.rot; B.moves = h.moves; B.won = false;
+    B.visualRot = B.rot; B.spinG.style.transform = `rotate(${B.rot * 60}deg)`;
+    svg.classList.remove('won');
+    B.render();
+  };
+  B.render = () => {
+    for (const [e, g] of B.fenceEls) g.style.display = B.st.has(e) ? '' : 'none';
+    const st = B.edgeState();
+    const an = Engine.analyze(board, st, (cfg.actors || []).map(a => ({ type: a.type, cell: a.cell })));
+    let cluesOK = true;
+    for (const ce of B.clueEls) {
+      const n = ce.c.edges.filter(e => B.st.has(e)).length; // player fences only: iron has no power
+      if (n !== ce.v) cluesOK = false;
+      ce.g.classList.toggle('over', n > ce.v);
+      ce.pips.forEach((p, k) => p.classList.toggle('used', k < n));
+    }
+    cells.forEach((c, i) => c.litEl.classList && c.litEl.classList.toggle('inside', !!an.inside[i]));
+    B.an = an; B.cluesOK = cluesOK;
+    const solved = an.closed && an.loops === 1 && an.wrongActors.length === 0 && cluesOK;
+    if (!B.queue && solved && !B.won && !cfg.sandbox) { B.won = true; svg.classList.add('won'); sfx.win(); B.celebrate(); }
+    B.onChange(B, an);
+  };
+  B.celebrate = () => {
+    (cfg.actors || []).filter(a => a.type === 'zombie').forEach(a => {
+      const [x, y] = P(cells[a.cell]);
+      for (let i = 0; i < 8; i++) {
+        const t = i / 8 * Math.PI * 2, h = el('path', { d: 'M0 3 C-6 -2 -4 -7 0 -4 C4 -7 6 -2 0 3z', fill: ['#FF7FA6', '#FFD23F', '#ffffff'][i % 3], stroke: '#4A1D3D', 'stroke-width': 1 }, L.fx);
+        h.animate([{ transform: `translate(${x}px,${y - 18}px) scale(.4)`, opacity: 1 }, { transform: `translate(${x + Math.cos(t) * 34}px,${y - 18 + Math.sin(t) * 34}px) scale(1.4)`, opacity: 0 }], { duration: 900, delay: i * 30, easing: 'ease-out', fill: 'forwards' }).onfinish = () => h.remove();
+      }
+    });
+  };
+  B.reset();
+  boards.push(B);
+  return B;
+}
+
+/* ---------- 1 · the spin ---------- */
+let showPat = 'corner', showB = null, autoT = null;
+function buildShow() {
+  const i = boards.indexOf(showB); if (i >= 0) boards.splice(i, 1);
+  showB = makeBoard(document.getElementById('b1'), { cells: Engine.hexRadiusCells(1), noEdgeTaps: true, sandbox: true,
+    spinner: { cell: 3, pattern: PATTERNS[showPat], start: 0 }, hintRing: true });
+}
+buildShow();
+function chooser(rowId, names, current, pick) {
+  const row = document.getElementById(rowId);
+  for (const k in names) {
+    const b = document.createElement('button'); b.textContent = names[k]; if (k === current) b.classList.add('on');
+    b.onclick = () => { [...row.children].forEach(x => x.classList.toggle('on', x === b)); pick(k); };
+    row.appendChild(b);
+  }
+}
+chooser('looks', { cog: LOOKS.cog.name, plate: LOOKS.plate.name, ring: LOOKS.ring.name }, LOOK, k => { LOOK = k; boards.forEach(B => B.drawFace()); });
+chooser('pats', { corner: 'Corner', straight: 'Straight', wide: 'Wide corner', single: 'One piece' }, showPat, k => { showPat = k; buildShow(); });
+document.getElementById('slow').onclick = e => { SLOW = SLOW === 1 ? 3 : 1; e.target.classList.toggle('on', SLOW > 1); };
+document.getElementById('auto').onclick = e => {
+  if (autoT) { clearInterval(autoT); autoT = null; e.target.classList.remove('on'); return; }
+  e.target.classList.add('on'); showB.spin(); autoT = setInterval(() => showB.spin(), 800 * SLOW);
+};
+document.getElementById('sound').onclick = e => { SOUND = !SOUND; e.target.classList.toggle('on', SOUND); e.target.textContent = SOUND ? 'Sound on' : 'Sound off'; };
+
+/* ---------- 2 · puzzle: Turn to fit ---------- */
+// Radius-2 board (19 tiles), iron corner piece in the middle. Bolt tiles count only player-built fences.
+// Checked with the game's solver: exactly one answer, and the game's no-guessing rules plus two turntable rules
+// ("which turns still fit?" and "a corner of the spinning tile needs 0 or 2 fences") solve it.
+// Without the spinning tile (its six edges as free fence spots) the same clues allow 4 answers.
+const P2 = { cells: Engine.hexRadiusCells(2), clues: { 8: 0, 6: 0, 14: 4, 2: 1 },
+  spinner: { cell: 9, pattern: [0, 1], start: 3 }, actors: [{ type: 'zombie', cell: 0 }, { type: 'robot', cell: 16 }],
+  answer: { inside: [0, 1, 3, 4, 7, 8, 9, 12, 13, 14], rot: 0 } };
+const st2 = document.getElementById('st2'), mv2 = document.getElementById('mv2');
+const B2 = makeBoard(document.getElementById('b2'), { ...P2, onChange: (B, an) => {
+  mv2.textContent = B.moves + ' moves';
+  st2.className = 'status' + (B.won ? ' win' : '');
+  st2.textContent = B.won ? 'Saved! The iron fits the loop.' : an.closed && an.loops === 1 ? 'Closed, but something is still wrong.' : '';
+} });
+document.getElementById('undo2').onclick = () => B2.undo();
+document.getElementById('reset2').onclick = () => B2.reset();
+document.getElementById('ans2').onclick = () => {
+  const ins = new Array(P2.cells.length).fill(false); P2.answer.inside.forEach(i => ins[i] = true);
+  const st = Engine.edgesFromInside(B2.board, ins), sc = B2.board.cells[P2.spinner.cell];
+  B2.reset(); B2.st = new Set(); st.forEach((v, e) => { if (v === 1 && !sc.edges.includes(e)) B2.st.add(e); });
+  B2.rot = P2.answer.rot; B2.visualRot = B2.rot; B2.spinG.style.transform = `rotate(${B2.rot * 60}deg)`; B2.render();
+};
+</script>
+</body>
+</html>
