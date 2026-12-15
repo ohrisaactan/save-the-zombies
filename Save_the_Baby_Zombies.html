@@ -1984,6 +1984,8 @@ const Sfx = (() => {
     fence: .93, erase: 1.68, x: 1.5, fizzle: 1.45,
     blab: 3.6, click: 5.63, turn: 6.4, step: 8, tick: 9.2,
   };
+  const PHONE_TRIM = .5; // how strong everything plays on a phone or tablet (1 = as loud as on a computer)
+  const TOUCH_ONLY = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches);
   const NO_BAND = .69; // the level-start "ta-da" that stands in for the music when Music is off
   let lvl = 1; // the LEVEL of the sound being played
   const mark = () => { gestured = true; };
@@ -1997,7 +1999,16 @@ const Sfx = (() => {
       // a safety limiter that everything (the music too) goes through, so loud moments never crackle
       out = ctx.createDynamicsCompressor();
       out.threshold.value = -3; out.knee.value = 0; out.ratio.value = 20; out.attack.value = .002; out.release.value = .15;
-      master.connect(out); out.connect(ctx.destination);
+      master.connect(out);
+      // Phones and tablets (a finger, no mouse) play the same sounds noticeably louder (designer, 2026-12-16, Samsung):
+      // the speaker is near the face, media volume is usually up for videos, and our bright beeps sit right where small
+      // speakers are loudest. So on them everything (music too) comes out half as strong (-6 dB), with the sharpest
+      // highs softened a little. PC is unchanged.
+      if (TOUCH_ONLY) {
+        const trim = ctx.createGain(); trim.gain.value = PHONE_TRIM;
+        const soft = ctx.createBiquadFilter(); soft.type = 'highshelf'; soft.frequency.value = 3000; soft.gain.value = -3;
+        out.connect(soft); soft.connect(trim); trim.connect(ctx.destination);
+      } else out.connect(ctx.destination);
     }
     if (ctx.state === 'suspended') ctx.resume();
     return ctx;
