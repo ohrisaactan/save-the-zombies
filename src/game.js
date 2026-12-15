@@ -82,6 +82,8 @@ const Sfx = (() => {
   // "really, really loud" on the designer's Samsung, so a quarter (-12 dB)
   const PHONE_TRIM = .25;
   const TOUCH_ONLY = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches);
+  let quiet = TOUCH_ONLY, trim = null, soft = null;
+  function setQuiet(on) { quiet = on; if (trim) { trim.gain.value = on ? PHONE_TRIM : 1; soft.gain.value = on ? -3 : 0; } }
   const NO_BAND = .69; // the level-start "ta-da" that stands in for the music when Music is off
   let lvl = 1; // the LEVEL of the sound being played
   const mark = () => { gestured = true; };
@@ -100,11 +102,10 @@ const Sfx = (() => {
       // the speaker is near the face, media volume is usually up for videos, and our bright beeps sit right where small
       // speakers are loudest. So on them everything (music too) comes out at PHONE_TRIM, with the sharpest
       // highs softened a little. PC is unchanged.
-      if (TOUCH_ONLY) {
-        const trim = ctx.createGain(); trim.gain.value = PHONE_TRIM;
-        const soft = ctx.createBiquadFilter(); soft.type = 'highshelf'; soft.frequency.value = 3000; soft.gain.value = -3;
-        out.connect(soft); soft.connect(trim); trim.connect(ctx.destination);
-      } else out.connect(ctx.destination);
+      // (The sound check, ?soundcheck, can switch this on and off to compare.)
+      trim = ctx.createGain(); soft = ctx.createBiquadFilter(); soft.type = 'highshelf'; soft.frequency.value = 3000;
+      setQuiet(quiet);
+      out.connect(soft); soft.connect(trim); trim.connect(ctx.destination);
     }
     if (ctx.state === 'suspended') ctx.resume();
     return ctx;
@@ -169,6 +170,9 @@ const Sfx = (() => {
     get volume() { return volume; },
     set volume(v) { volume = v; store.set('sfxVol', v); if (master) master.gain.setTargetAtTime(SFX_MAX * .5 * sliderGain(v), ctx.currentTime, .03); },
     get out() { return out; },
+    // for the sound check: whether phone quiet mode is on, and the last node before the speaker
+    get quiet() { return quiet; }, set quiet(v) { setQuiet(!!v); },
+    get speaker() { return trim; }, touchOnly: TOUCH_ONLY, phoneTrim: PHONE_TRIM,
     unlock: ensure,
     context: () => ensure(true), // for the music, which has its own on/off button
     fence(n) { const f = 392 * Math.pow(2, SCALE[Math.max(0, Math.min(n, SCALE.length - 1))] / 12); tone(f, .17, { type: 'triangle', vol: .2 }); tone(f * 2, .09, { vol: .05 }); noise(.07, { vol: .05, freq: 5200, q: 2 }); },
@@ -3417,5 +3421,42 @@ function wire() {
   setInterval(checkIdle, 500);
   // a board is ready behind the title screen
   loadLevel(firstOpenLevel());
+  if (/[?&]soundcheck\b/.test(location.search)) soundCheck();
+}
+
+// The sound check: open the game with ?soundcheck on the end of its address to see what this device does with the sound
+// (designer, 2026-12-16: a Samsung plays the game far louder than a PC, even with phone quiet mode). A screenshot of it
+// tells us which device, browser and settings the sound went through, and the buttons let you hear the difference.
+function soundCheck() {
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;left:8px;right:8px;top:8px;z-index:99999;background:#fff;color:#222;border:3px solid #6a3;border-radius:12px;padding:10px 12px;font:14px/1.45 system-ui,sans-serif;max-height:90vh;overflow:auto;box-shadow:0 4px 20px #0006';
+  document.body.appendChild(box);
+  const mq = q => (window.matchMedia && matchMedia(q).matches ? 'yes' : 'no');
+  let an = null, buf = null, peak = -Infinity, peakAt = 0;
+  const btn = (label, fn) => { const b = document.createElement('button'); b.textContent = label; b.style.cssText = 'font:inherit;font-weight:600;margin:6px 6px 0 0;padding:8px 12px;border-radius:8px;border:2px solid #6a3;background:#efe'; b.onclick = e => { e.stopPropagation(); Sfx.unlock(true); fn(); draw(); }; return b; };
+  const info = document.createElement('div'), row = document.createElement('div');
+  row.append(
+    btn('Play test fanfare', () => Sfx.win()),
+    btn('Quiet mode on/off', () => { Sfx.quiet = !Sfx.quiet; }),
+    btn('Close', () => { clearInterval(timer); box.remove(); }));
+  box.append(info, row);
+  function draw() {
+    const c = Sfx.unlock(true);
+    if (c && !an && Sfx.speaker) { an = c.createAnalyser(); an.fftSize = 2048; buf = new Float32Array(2048); Sfx.speaker.connect(an); }
+    let now = -Infinity;
+    if (an) { an.getFloatTimeDomainData(buf); let sq = 0; for (const v of buf) sq += v * v; now = 20 * Math.log10(Math.sqrt(sq / buf.length) + 1e-9); }
+    if (now > peak || performance.now() - peakAt > 4000) { peak = now; peakAt = performance.now(); }
+    const db = x => (x > -100 ? x.toFixed(0) + ' dB' : 'silent');
+    const sv = document.querySelector('.vol[data-vol="sfx"]'), mv = document.querySelector('.vol[data-vol="music"]');
+    info.innerHTML = '<b>Sound check</b> (game of 16 Dec, 3rd sound fix)<br>' +
+      'Phone quiet mode: <b>' + (Sfx.quiet ? 'ON (-' + Math.round(-20 * Math.log10(Sfx.phoneTrim)) + ' dB)' : 'OFF') + '</b>' + (Sfx.quiet !== Sfx.touchOnly ? ' (switched by hand)' : '') + '<br>' +
+      'Seen as finger-only device: <b>' + (Sfx.touchOnly ? 'yes' : 'no') + '</b> (touch points ' + (navigator.maxTouchPoints || 0) + ', coarse pointer ' + mq('(pointer: coarse)') + ', any fine pointer ' + mq('(any-pointer: fine)') + ', hover ' + mq('(any-hover: hover)') + ')<br>' +
+      'Sliders: Sound ' + (sv ? sv.value : '?') + '%, Music ' + (mv ? mv.value : '?') + '%; Sound ' + (Sfx.enabled ? 'on' : 'off') + ', Music ' + (store.get('music', true) ? 'on' : 'off') + '<br>' +
+      'Sound engine: ' + (c ? c.state + ', ' + c.sampleRate + ' Hz, latency ' + Math.round((c.baseLatency || 0) * 1000) + '+' + Math.round((c.outputLatency || 0) * 1000) + ' ms' : 'not started, tap a button') + '<br>' +
+      'Level going to the speaker: <b>' + db(now) + '</b> (loudest lately ' + db(peak) + ')<br>' +
+      'Screen ' + screen.width + 'x' + screen.height + ' @' + (window.devicePixelRatio || 1) + '<br>' +
+      '<span style="font-size:11px;color:#666">' + navigator.userAgent.replace(/[<>&]/g, '') + '</span>';
+  }
+  const timer = setInterval(draw, 250); draw();
 }
 wire();
