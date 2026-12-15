@@ -1996,7 +1996,10 @@ const Sfx = (() => {
   // how strong everything plays on a phone or tablet (1 = as loud as on a computer). 2026-12-16: half (-6 dB) was still
   // "really, really loud" on the designer's Samsung, so a quarter (-12 dB)
   const PHONE_TRIM = .25;
-  const TOUCH_ONLY = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches);
+  // A phone or tablet: its main pointer is a finger. (Not "no fine pointer at all": the designer's Samsung, in Edge, also
+  // says it has a fine pointer, so until 2026-12-16 its quiet mode never came on. Touchscreen laptops still count as
+  // computers, as their main pointer is the mouse or trackpad.)
+  const TOUCH_ONLY = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
   let quiet = TOUCH_ONLY, trim = null, soft = null;
   function setQuiet(on) { quiet = on; if (trim) { trim.gain.value = on ? PHONE_TRIM : 1; soft.gain.value = on ? -3 : 0; } }
   const NO_BAND = .69; // the level-start "ta-da" that stands in for the music when Music is off
@@ -5363,9 +5366,9 @@ function soundCheck() {
     if (now > peak || performance.now() - peakAt > 4000) { peak = now; peakAt = performance.now(); }
     const db = x => (x > -100 ? x.toFixed(0) + ' dB' : 'silent');
     const sv = document.querySelector('.vol[data-vol="sfx"]'), mv = document.querySelector('.vol[data-vol="music"]');
-    info.innerHTML = '<b>Sound check</b> (game of 16 Dec, 3rd sound fix)<br>' +
+    info.innerHTML = '<b>Sound check</b> (game of 16 Dec, 4th sound fix)<br>' +
       'Phone quiet mode: <b>' + (Sfx.quiet ? 'ON (-' + Math.round(-20 * Math.log10(Sfx.phoneTrim)) + ' dB)' : 'OFF') + '</b>' + (Sfx.quiet !== Sfx.touchOnly ? ' (switched by hand)' : '') + '<br>' +
-      'Seen as finger-only device: <b>' + (Sfx.touchOnly ? 'yes' : 'no') + '</b> (touch points ' + (navigator.maxTouchPoints || 0) + ', coarse pointer ' + mq('(pointer: coarse)') + ', any fine pointer ' + mq('(any-pointer: fine)') + ', hover ' + mq('(any-hover: hover)') + ')<br>' +
+      'Seen as phone or tablet: <b>' + (Sfx.touchOnly ? 'yes' : 'no') + '</b> (touch points ' + (navigator.maxTouchPoints || 0) + ', coarse pointer ' + mq('(pointer: coarse)') + ', any fine pointer ' + mq('(any-pointer: fine)') + ', hover ' + mq('(any-hover: hover)') + ')<br>' +
       'Sliders: Sound ' + (sv ? sv.value : '?') + '%, Music ' + (mv ? mv.value : '?') + '%; Sound ' + (Sfx.enabled ? 'on' : 'off') + ', Music ' + (store.get('music', true) ? 'on' : 'off') + '<br>' +
       'Sound engine: ' + (c ? c.state + ', ' + c.sampleRate + ' Hz, latency ' + Math.round((c.baseLatency || 0) * 1000) + '+' + Math.round((c.outputLatency || 0) * 1000) + ' ms' : 'not started, tap a button') + '<br>' +
       'Level going to the speaker: <b>' + db(now) + '</b> (loudest lately ' + db(peak) + ')<br>' +
