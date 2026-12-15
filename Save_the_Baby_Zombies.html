@@ -1968,6 +1968,15 @@ const STAR = (() => { const p = []; for (let k = 0; k < 10; k++) { const r = k %
 const starSVG = on => '<svg class="star' + (on ? ' on' : '') + '" viewBox="-13 -13 26 26"><path d="' + STAR + '"/><path class="shine" d="M-4 -.4 L-2.6 -2"/></svg>';
 
 /* ================= audio (synthesised, offline) ================= */
+// A volume slider (0 to 1) as a gain, measured from its 50% start. Ears hear loudness in steps of decibels, so a slider
+// that scales the sound straight (as it did until 2026-12-16) barely changes anything until it is nearly at the bottom
+// (designer, 2026-12-16: "when I turn the sound down, it barely does anything"). This one is even all the way: from 50%
+// down to 0 it falls 40 dB (25% is a quarter as loud to the ear), and 100% is still twice the strength of 50%, as before.
+function sliderGain(v) {
+  if (!(v > 0)) return 0;
+  const db = v < .5 ? -80 * (.5 - v) : 12 * (v - .5);
+  return Math.pow(10, db / 20);
+}
 const Sfx = (() => {
   // The sound effects lead and the music sits underneath (designer, 2026-12-10). volume: the Settings slider, 0 to 1,
   // starting at 50% (designer, 2026-12-10), with room above for players who want it louder.
@@ -1984,7 +1993,9 @@ const Sfx = (() => {
     fence: .93, erase: 1.68, x: 1.5, fizzle: 1.45,
     blab: 3.6, click: 5.63, turn: 6.4, step: 8, tick: 9.2,
   };
-  const PHONE_TRIM = .5; // how strong everything plays on a phone or tablet (1 = as loud as on a computer)
+  // how strong everything plays on a phone or tablet (1 = as loud as on a computer). 2026-12-16: half (-6 dB) was still
+  // "really, really loud" on the designer's Samsung, so a quarter (-12 dB)
+  const PHONE_TRIM = .25;
   const TOUCH_ONLY = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches);
   const NO_BAND = .69; // the level-start "ta-da" that stands in for the music when Music is off
   let lvl = 1; // the LEVEL of the sound being played
@@ -1995,14 +2006,14 @@ const Sfx = (() => {
     if (!ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;
-      ctx = new AC(); master = ctx.createGain(); master.gain.value = SFX_MAX * volume;
+      ctx = new AC(); master = ctx.createGain(); master.gain.value = SFX_MAX * .5 * sliderGain(volume);
       // a safety limiter that everything (the music too) goes through, so loud moments never crackle
       out = ctx.createDynamicsCompressor();
       out.threshold.value = -3; out.knee.value = 0; out.ratio.value = 20; out.attack.value = .002; out.release.value = .15;
       master.connect(out);
       // Phones and tablets (a finger, no mouse) play the same sounds noticeably louder (designer, 2026-12-16, Samsung):
       // the speaker is near the face, media volume is usually up for videos, and our bright beeps sit right where small
-      // speakers are loudest. So on them everything (music too) comes out half as strong (-6 dB), with the sharpest
+      // speakers are loudest. So on them everything (music too) comes out at PHONE_TRIM, with the sharpest
       // highs softened a little. PC is unchanged.
       if (TOUCH_ONLY) {
         const trim = ctx.createGain(); trim.gain.value = PHONE_TRIM;
@@ -2071,7 +2082,7 @@ const Sfx = (() => {
     get enabled() { return enabled; },
     set enabled(v) { enabled = v; store.set('sound', v); if (v) ensure(); },
     get volume() { return volume; },
-    set volume(v) { volume = v; store.set('sfxVol', v); if (master) master.gain.setTargetAtTime(SFX_MAX * v, ctx.currentTime, .03); },
+    set volume(v) { volume = v; store.set('sfxVol', v); if (master) master.gain.setTargetAtTime(SFX_MAX * .5 * sliderGain(v), ctx.currentTime, .03); },
     get out() { return out; },
     unlock: ensure,
     context: () => ensure(true), // for the music, which has its own on/off button
@@ -2343,7 +2354,7 @@ const Music = (() => {
     input = ctx.createGain();
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -20; comp.knee.value = 12; comp.ratio.value = 3; comp.attack.value = .01; comp.release.value = .25;
-    const vol = volG = ctx.createGain(); vol.gain.value = MUSIC_MAX * volume;
+    const vol = volG = ctx.createGain(); vol.gain.value = MUSIC_MAX * .5 * sliderGain(volume);
     input.connect(comp); comp.connect(vol); vol.connect(Sfx.out || ctx.destination);
     // a soft room
     conv = ctx.createConvolver();
@@ -2503,7 +2514,7 @@ const Music = (() => {
     leadIn(isBoss, at) { scene = 'level'; levelBoss = !!isBoss; if (S) play(0, { at, beats: 4 }); },
     get playing() { return !!S; },
     get volume() { return volume; },
-    set volume(v) { volume = v; store.set('musicVol', v); if (volG) volG.gain.setTargetAtTime(MUSIC_MAX * v, ctx.currentTime, .05); },
+    set volume(v) { volume = v; store.set('musicVol', v); if (volG) volG.gain.setTargetAtTime(MUSIC_MAX * .5 * sliderGain(v), ctx.currentTime, .05); },
     get song() { return S ? S.key : null; },
   };
 })();
