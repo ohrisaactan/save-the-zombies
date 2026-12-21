@@ -1,0 +1,16 @@
+// Story video clip: shot 10 start, the tiny first level
+//   node tools/video/make.js story-tiny1
+const S = require('./_story');
+module.exports = {
+  level: 1, noMusic: true, seconds: 12, cover: 4,
+  async before(v) { await v.ui('warm'); await S.noWinScreen(v); await v.run(() => clearHint()); },
+  async play(v) {
+    await v.at(400);
+    await S.dragAnswer(v, { ms: 230, seed: 1 });
+    v.mark('solved', await v.until(() => G.solved, null, 60000));
+    const won = await v.until(() => window.__endAt, null, 60000);
+    v.mark('won', won);
+    await S.markZap(v);
+    return won + 2800;
+  },
+};

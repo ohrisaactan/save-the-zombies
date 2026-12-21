@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shorts 09–13: sketches</title>
+<style>
+  :root { --bg: #0f2a2e; --card: #163a3f; --ink: #f4efe2; --dim: #a9c4c2; --gold: #ffd25a; --zap: #7fd8ff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, "Segoe UI", sans-serif; }
+  header { padding: 28px 20px 8px; max-width: 1200px; }
+  h1 { margin: 0 0 6px; font-size: 26px; }
+  header p { margin: 4px 0; color: var(--dim); max-width: 820px; }
+  section { padding: 22px 20px 30px; border-top: 1px solid #24555a; }
+  h2 { margin: 0 0 4px; font-size: 21px; }
+  h2 .num { color: var(--gold); margin-right: 8px; }
+  .meta { color: var(--dim); margin: 0 0 4px; max-width: 900px; }
+  .meta b { color: var(--ink); }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; padding: 14px 0 6px; }
+  .shot { flex: 0 0 176px; }
+  .phone { position: relative; width: 176px; height: 313px; border-radius: 18px; overflow: hidden; background: #0b2124; box-shadow: 0 6px 18px #0008; }
+  .phone img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .phone.zoom img { transform: scale(1.7); transform-origin: var(--zx, 50%) var(--zy, 45%); }
+  .cap { position: absolute; left: 8px; right: 8px; top: 34px; text-align: center; font-weight: 800; font-size: 16px; line-height: 1.15;
+         color: #fff; text-shadow: 0 2px 0 #000, 0 0 8px #000; }
+  .cap b { color: var(--gold); }
+  .phone.zoom .cap { top: auto; bottom: 22px; }
+  .label { position: absolute; left: 6px; top: 6px; background: #0b2124; color: #fff; font-weight: 700; font-size: 12px; padding: 3px 8px; border-radius: 8px; }
+  .label b { color: var(--gold); }
+  .bubble { position: absolute; background: #fff; color: #222; font-weight: 700; font-size: 13px; line-height: 1.2; padding: 6px 9px; border-radius: 12px;
+            max-width: 150px; box-shadow: 0 2px 6px #0007; }
+  .bubble::after { content: ""; position: absolute; left: 14px; bottom: -7px; border: 7px solid transparent; border-top-color: #fff; border-bottom: 0; }
+  .big { position: absolute; left: 0; right: 0; bottom: 70px; text-align: center; font-weight: 900; font-size: 34px; color: var(--zap);
+         text-shadow: 0 3px 0 #04324a, 0 0 18px #7fd8ffaa; letter-spacing: 1px; }
+  .timer { position: absolute; right: 10px; top: 10px; background: #000b; color: #fff; font: 700 15px ui-monospace, Consolas, monospace; padding: 3px 8px; border-radius: 8px; }
+  .timer.red { color: #ff8a8a; }
+  .endcard { position: absolute; left: 14px; right: 14px; bottom: 58px; background: #f4efe2; color: #163a3f; border-radius: 12px; padding: 8px; text-align: center; font-weight: 800; font-size: 13px; }
+  .t { margin-top: 8px; font-weight: 700; font-size: 13px; color: var(--gold); }
+  .note { color: var(--dim); font-size: 13px; margin-top: 2px; }
+  .note b { color: var(--ink); }
+  .tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 9px; background: #24555a; color: var(--ink); margin-left: 6px; vertical-align: 2px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Shorts 09–13: rough sketches</h1>
+  <p>These are stills from real recordings of the game, with the captions laid on top so you can picture each video. They are not the videos.</p>
+  <p>In the real videos the game's buttons are hidden, the camera punches in on the action, and every video ends on the itch.io card. Each one opens mid-action, like 02–05.</p>
+</header>
+
+<section>
+  <h2><span class="num">09</span>Robot's Day 2: "That iron fence is broken"<span class="tag">Level 15</span></h2>
+  <p class="meta"><b>About 13 s.</b> It follows on from 05 ("Day 1"). <b>New level:</b> on Level 15 the robot stands right next to an iron fence, and on the win he walks straight into the <b>iron fence</b> itself, not the new glowing one. I checked all 31 levels: this is the only still level where that happens. He thinks the iron fence has no power, so it's his way in. But it powers up when the loop closes.</p>
+  <div class="row">
+    <div class="shot">
+      <div class="phone zoom" style="--zx:60%;--zy:56%"><img src="07-1.jpg" alt=""><div class="cap">Is this iron fence<br><b>ON?</b></div></div>
+      <div class="t">0–1.5 s</div><div class="note">Opens close on the robot and the iron fence right in front of him.</div>
+    </div>
+    <div class="shot">
+      <div class="phone"><img src="07-2.jpg" alt=""><div class="label">Evil robot: <b>Day 2</b></div><div class="bubble" style="left:40px;top:98px">Iron fence?<br>No power. Easy.</div></div>
+      <div class="t">1.5–3.5 s</div><div class="note">Tap the iron fence: it wobbles and the padlock pops up (in the video, the one next to the robot). Speech bubble, same style as 05.</div>
+    </div>
+    <div class="shot">
+      <div class="phone"><img src="07-3.jpg" alt=""><div class="label">Evil robot: <b>Day 2</b></div><div class="bubble" style="left:20px;top:98px">…why is it<br>glowing?</div></div>
+      <div class="t">3.5–8 s</div><div class="note">The finger builds the fence. When the loop closes, the power runs round, through the iron fence too.</div>
+    </div>
+    <div class="shot">
+      <div class="phone zoom" style="--zx:62%;--zy:60%"><img src="07-4.jpg" alt=""><div class="big" style="bottom:auto;top:40px">ZAP!</div></div>
+      <div class="t">8–10 s</div><div class="note">He walks down into the iron fence. Punch-in, zap sound.</div>
+    </div>
+    <div class="shot">
+      <div class="phone"><img src="07-5.jpg" alt=""><div class="label">Evil robot: <b>Day 3</b></div><div class="bubble" style="left:30px;top:98px">Iron fences<br><b>ZAP</b> too?!</div><div class="endcard">Play FREE on itch.io</div></div>
+      <div class="t">10–13 s</div><div class="note">Burnt robot, "Day 3" label, end card. Loops back to the start.</div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="num">10</span>"6 robots. 5 babies. ONE fence."<span class="tag">Bonus level (31)</span></h2>
+  <p class="meta"><b>About 14 s.</b> The "oddly satisfying" one: almost no words. The whole fence goes up fast, then every robot gets zapped. <b>Correction to my first idea:</b> I said 4 robots, but the bonus level has 6 robots and 5 babies.</p>
+  <div class="row">
+    <div class="shot">
+      <div class="phone"><img src="08-2.jpg" alt=""><div class="cap" style="top:auto;bottom:56px">6 robots. 5 babies.<br><b>ONE fence.</b></div></div>
+      <div class="t">0–1.5 s</div><div class="note">Opens with the fence already racing along: no still board.</div>
+    </div>
+    <div class="shot">
+      <div class="phone"><img src="08-3.jpg" alt=""></div>
+      <div class="t">1.5–7 s</div><div class="note">Sped up about 4×. Every fence piece gets its own quick tick, so it sounds like a zip being pulled. No captions.</div>
+    </div>
+    <div class="shot">
+      <div class="phone"><img src="08-4.jpg" alt=""></div>
+      <div class="t">7–8 s</div><div class="note">Back to normal speed for the last piece. The whole board lights up.</div>
+    </div>
+    <div class="shot">
+      <div class="phone"><img src="08-5.jpg" alt=""><div class="big">ZAP ×6</div></div>
+      <div class="t">8–11 s</div><div class="note">The zaps in slow motion: 6 robots, one after another.</div>
+    </div>
+    <div class="shot">
+      <div class="phone"><img src="08-6.jpg" alt=""><div class="cap" style="top:auto;bottom:100px">Level 31. <b>Can you?</b></div><div class="endcard">Play FREE on itch.io</div></div>
+      <div class="t">11–14 s</div><div class="note">All six burnt. End card.</div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="num">11</span>"This level un-builds my fence"<span class="tag">Level 26 (gears)</span></h2>
+  <p class="meta"><b>About 14 s.</b> Shows off the gears. Someone who has never played needs to get "the gear turns and its iron bar swipes my fence off" within the first two seconds.</p>
+  <div class="row">
+    <div class="shot">
+      <div class="phone zoom" style="--zx:75%;--zy:52%"><img src="09-2.jpg" alt=""><div class="cap">Watch the<br><b>gear.</b></div></div>
+      <div class="t">0–1 s</div><div class="note">Close on the gear. A fence has just gone on its right side.</div>
+    </div>
+    <div class="shot">
+      <div class="phone zoom" style="--zx:75%;--zy:52%"><img src="09-3.jpg" alt=""><div class="cap">HEY! I just<br><b>built that!</b></div></div>
+      <div class="t">1–3 s</div><div class="note">Tap the gear: the iron swings round and the fence pops off in sparks, with the game's knock sound.</div>
+    </div>
+    <div class="shot">
+      <div class="phone"><img src="09-1.jpg" alt=""><div class="cap">The trick: let the<br><b>iron</b> be the fence.</div></div>
+      <div class="t">3–9 s</div><div class="note">Pull back. Turn the gear so its iron sits where the fence needs to go, then build the rest. The walkers step as you go.</div>
+    </div>
+    <div class="shot">
+      <div class="phone"><img src="09-4.jpg" alt=""><div class="big">ZAP!</div></div>
+      <div class="t">9–11 s</div><div class="note">The loop closes with the iron in it, and the robot walks into it.</div>
+    </div>
+    <div class="shot">
+      <div class="phone"><img src="09-5.jpg" alt=""><div class="cap">Gears: the<br><b>last twist.</b></div><div class="endcard">Play FREE on itch.io</div></div>
+      <div class="t">11–14 s</div><div class="note">End card.</div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="num">13</span>"My playtesters needed almost 2 minutes for this one"<span class="tag">Level 28</span></h2>
+  <p class="meta"><b>About 15 s.</b> <b>Change from my first idea:</b> I checked your play data. Only 13 people have played so far, and almost nobody quit anywhere, so "where most players quit" wouldn't be true. Instead: Level 28 "Patrol Panic" took the 4 players who got there typically <b>1:48</b>. That's the longest of any main level (the bonus took 4:20). The video is a challenge: "Beat 1:48".</p>
+  <div class="row">
+    <div class="shot">
+      <div class="phone"><img src="10-1.jpg" alt=""><div class="timer">0:00</div><div class="cap">Playtesters needed<br><b>1:48</b> for this.</div></div>
+      <div class="t">0–2 s</div><div class="note">The board with a timer in the corner. The robots and babies are already stepping.</div>
+    </div>
+    <div class="shot">
+      <div class="phone"><img src="10-2.jpg" alt=""><div class="timer">0:10</div><div class="cap">2 robots on patrol.<br>A <b>gear</b>.</div></div>
+      <div class="t">2–7 s</div><div class="note">Fast build with the timer running. The caption names what makes it hard.</div>
+    </div>
+    <div class="shot">
+      <div class="phone"><img src="10-3.jpg" alt=""><div class="timer">0:20</div></div>
+      <div class="t">7–9 s</div><div class="note">The loop closes at 0:20.</div>
+    </div>
+    <div class="shot">
+      <div class="phone"><img src="10-4.jpg" alt=""><div class="timer">0:20</div><div class="big">ZAP!</div></div>
+      <div class="t">9–11 s</div><div class="note">Both robots get zapped.</div>
+    </div>
+    <div class="shot">
+      <div class="phone"><img src="10-5.jpg" alt=""><div class="cap">(OK, I made it…)<br>Can <b>you</b> beat <b>1:48?</b></div><div class="endcard">Play FREE on itch.io</div></div>
+      <div class="t">11–15 s</div><div class="note">An honest joke: of course the maker is fast. Pinned comment: "Post your time."</div>
+    </div>
+  </div>
+</section>
+</body>
+</html>

@@ -1,0 +1,64 @@
+<!doctype html>
+<!-- The itch.io cover picture (630 x 500), moving. tools/itchshots.js films this page into itch/cover.gif and
+     saves its first moment as itch/cover.png. It is laid out by hand for the small pictures itch.io shows in
+     lists: the title fills the width, and the cast sits close under it.
+     Every movement here repeats exactly every 2 seconds (1 s there, 1 s back), so the GIF loops without a jump;
+     keep new movements to 2 s, 1 s or 0.5 s. The title only bobs a little: more movement there makes the GIF file much bigger. To see it: open this file in a browser.
+     To remake the pictures: node tools/itchshots.js cover -->
+<meta charset="utf-8">
+<title>Cover</title>
+<style>
+  html,body{margin:0;background:#1b1340}
+  #cover{position:relative;width:630px;height:500px;overflow:hidden;background:#2F2070}
+  #cover > *{position:absolute}
+  #cover img{display:block}
+  /* the hill: the home page picture, moved up so the grass runs to the bottom edge */
+  .bg{left:50%;top:-34px;width:900px;height:600px;transform:translateX(-50%)}
+  /* a soft light behind the title and along the horizon, so the words and the cast stand out from the sky */
+  .glow{inset:0;background:
+    radial-gradient(ellipse 62% 34% at 50% 23%, rgba(150,110,255,.55), rgba(150,110,255,0) 70%),
+    radial-gradient(ellipse 80% 22% at 50% 73%, rgba(190,120,255,.38), rgba(190,120,255,0) 70%)}
+  .star{width:var(--s,10px);height:var(--s,10px);background:#C9A6FF;clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);opacity:.9;animation:twinkle 1s ease-in-out var(--d,0s) infinite alternate}
+  .dot{width:4px;height:4px;border-radius:50%;background:#C9A6FF;opacity:.8}
+  .logo{left:50%;top:18px;width:536px;transform:translateX(-50%);transform-origin:50% 70%;animation:logo 1s ease-in-out infinite alternate;filter:drop-shadow(0 5px 0 rgba(18,14,46,.45)) drop-shadow(0 0 18px rgba(18,14,46,.35))}
+  .shade{border-radius:50%;background:#14301E;opacity:.42;transform:translateX(-50%);animation:shade 1s ease-in-out var(--d,0s) infinite alternate}
+  .shade.z{animation-name:zshade}
+  .zombie{left:72px;bottom:20px;height:262px;transform-origin:50% 100%;z-index:4;animation:waddle 1s ease-in-out infinite alternate}
+  .robot{aspect-ratio:429/520;animation:hover 1s ease-in-out var(--d,0s) infinite alternate}
+  .robot img + img{animation:alarm 1s var(--a,0s) infinite}
+  .robot img{position:absolute;inset:0;width:100%;height:100%}
+  .r1{left:322px;bottom:56px;height:160px;z-index:3}
+  .r2{left:266px;bottom:118px;height:96px;z-index:1;--d:-.5s;--a:-.35s}
+  .r3{left:442px;bottom:44px;height:108px;z-index:3;--d:-1.3s;--a:-.7s}
+  .doctor{right:30px;top:216px;height:116px;aspect-ratio:458/560;z-index:2;animation:float 1s ease-in-out -.3s infinite alternate}
+  .doctor img{position:relative;width:100%;height:100%}
+  .doctor .trail{position:absolute;left:66%;top:30%;width:66%;height:66%;overflow:visible;animation:trail .5s ease-in-out infinite alternate}
+  .doctor .trail path{fill:url(#trailFade)}
+  @keyframes waddle{from{transform:rotate(-5deg)}to{transform:rotate(3deg) translateY(-2.5%)}}
+  @keyframes zshade{from{transform:translateX(-56%)}to{transform:translateX(-44%) scale(.96)}}
+  @keyframes hover{from{transform:translateY(0)}to{transform:translateY(-10%)}}
+  @keyframes shade{from{transform:translateX(-50%) scale(1)}to{transform:translateX(-50%) scale(.75);opacity:.25}}
+  @keyframes float{from{transform:translateY(0) rotate(2deg)}to{transform:translateY(-9%) rotate(7deg)}}
+  @keyframes alarm{0%,45%{opacity:1}55%,100%{opacity:0}}
+  @keyframes trail{from{transform:translate(0,0);opacity:.75}to{transform:translate(4%,3%);opacity:1}}
+  @keyframes logo{from{transform:translateX(-50%) scale(1)}to{transform:translateX(-50%) translateY(-3px) scale(1.018)}}
+  @keyframes twinkle{from{opacity:.95;transform:scale(1)}to{opacity:.35;transform:scale(.7)}}
+</style>
+<div id="cover">
+  <img class="bg" src="../src/assets/home_bg.webp" alt="">
+  <div class="glow"></div>
+  <i class="star" style="left:22px;top:28px;--s:12px"></i><i class="star" style="left:596px;top:36px;--s:10px;--d:-.6s"></i>
+  <i class="star" style="left:300px;top:226px;--s:9px;--d:-1.2s"></i><i class="dot" style="left:44px;top:150px"></i>
+  <i class="dot" style="left:604px;top:176px"></i><i class="dot" style="left:228px;top:262px"></i>
+  <img class="logo" src="../src/assets/home_logo.webp" alt="Save the Baby Zombies">
+  <span class="shade z" style="left:176px;bottom:10px;width:146px;height:22px"></span>
+  <span class="shade" style="left:389px;bottom:34px;width:92px;height:15px"></span>
+  <span class="shade" style="left:306px;bottom:104px;width:56px;height:9px;--d:-.5s"></span>
+  <span class="shade" style="left:487px;bottom:28px;width:62px;height:11px;--d:-1.3s"></span>
+  <span class="shade" style="left:552px;bottom:100px;width:52px;height:8px;--d:-.3s"></span>
+  <div class="doctor"><svg class="trail" viewBox="0 0 100 100"><defs><linearGradient id="trailFade" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#B3A6FF" stop-opacity=".95"/><stop offset=".55" stop-color="#7B68E8" stop-opacity=".75"/><stop offset="1" stop-color="#5B47CF" stop-opacity="0"/></linearGradient></defs><path d="M2 6 Q72 -2 94 56 Q64 14 2 6Z"/><path d="M4 38 Q62 30 82 84 Q56 46 4 38Z"/><path d="M8 68 Q48 62 62 100 Q44 76 8 68Z"/></svg><img src="../src/assets/home_doctor.webp" alt=""></div>
+  <div class="robot r2"><img src="../src/assets/home_robot.webp" alt=""><img src="../src/assets/home_robot_alarm.webp" alt=""></div>
+  <div class="robot r1"><img src="../src/assets/home_robot.webp" alt=""><img src="../src/assets/home_robot_alarm.webp" alt=""></div>
+  <div class="robot r3"><img src="../src/assets/home_robot.webp" alt=""><img src="../src/assets/home_robot_alarm.webp" alt=""></div>
+  <img class="zombie" src="../src/assets/home_zombie.webp" alt="">
+</div>

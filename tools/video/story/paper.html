@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<!-- Story video, shots 1-3 (a stand-in for the designer's own paper footage): the Slitherlink puzzle on paper.
+     The same grid, numbers and loop as the paper prop in drafts/video/story-video.md, and the same place on screen
+     as morph.html starts from, so the two join up. Times come from the address (?dur=..&draw0=..), in seconds:
+       dur    length                    full   1 = the loop is there from the start
+       draw0, draw1  the pencil draws the loop between these times
+       three  the 3's three sides light up     one   the 1's side lights up
+       cute   a baby zombie pops up            z0, z1  camera zoom at the start and the end -->
+<style>
+@font-face{font-family:Fredoka;src:url(../../../src/assets/fredoka.woff2) format('woff2');font-weight:300 700}
+html,body{margin:0;width:432px;height:768px;overflow:hidden;background:#f3eee2}
+svg{display:block;width:432px;height:768px}
+#z{position:absolute;width:150px;left:141px;top:255px;opacity:0;filter:drop-shadow(0 6px 0 rgba(36,26,69,.35))}
+</style></head><body>
+<svg id="s" viewBox="0 0 432 768"></svg>
+<img id="z" src="../../../src/assets/zombie_face.webp">
+<script>
+const Q = Object.fromEntries(new URLSearchParams(location.search)), P = k => (Q[k] == null ? NaN : +Q[k]);
+const DUR = P('dur') || 3;
+const NUM = [[3, 2, 1], [2, 2, 2], [1, 2, 3]];
+const cx = 216, cy = 330, A = 84;
+const LOOP = [[0, 0], [1, 0], [2, 0], [2, 1], [2, 2], [3, 2], [3, 3], [2, 3], [1, 3], [1, 2], [1, 1], [0, 1], [0, 0]];
+const scr = ([gx, gy]) => [cx + (gx - 1.5) * A, cy + (gy - 1.5) * A];
+const clamp = t => Math.max(0, Math.min(1, t)), ease = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+const pop = (t, at) => { const u = clamp((t - at) / .4); return u <= 0 ? 0 : 1 + Math.sin(u * Math.PI) * .25 * (1 - u) - (1 - u) * (1 - u) * (1 - u); };
+// lit sides: the 3 in the top-left box and the 1 in the top-right box
+const THREE = [[[0, 0], [1, 0]], [[0, 0], [0, 1]], [[0, 1], [1, 1]]], ONE = [[[2, 0], [2, 1]]];
+
+function render(t) {
+  const out = [], z = (P('z0') || 1) + ((P('z1') || 1) - (P('z0') || 1)) * ease(clamp(t / DUR));
+  out.push(`<rect width="432" height="768" fill="#f3eee2"/>`);
+  // faint paper lines
+  for (let y = 40; y < 768; y += 28) out.push(`<line x1="0" x2="432" y1="${y}" y2="${y}" stroke="#e4ddcd" stroke-width="1"/>`);
+  out.push(`<g transform="translate(${cx} ${cy}) scale(${z}) translate(${-cx} ${-cy})">`);
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
+    const [x, y] = scr([c, r]);
+    out.push(`<rect x="${x}" y="${y}" width="${A}" height="${A}" fill="none" stroke="#b9b2a6" stroke-width="1.6"/>`);
+  }
+  // lit sides (yellow marker) under the pencil
+  const lit = (sides, at) => { if (isNaN(at) || t < at) return; const a = clamp((t - at) / .2);
+    sides.forEach(([p, q], i) => { const u = clamp((t - at - i * .22) / .2); if (u <= 0) return; const [x1, y1] = scr(p), [x2, y2] = scr(q);
+      out.push(`<line x1="${x1}" y1="${y1}" x2="${x1 + (x2 - x1) * u}" y2="${y1 + (y2 - y1) * u}" stroke="#FFD23F" stroke-width="20" stroke-linecap="round" opacity="${.85 * a}"/>`); }); };
+  lit(THREE, P('three')); lit(ONE, P('one'));
+  // the numbers, a box with a lit side gets a red marker circle
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
+    const [x, y] = scr([c, r]);
+    out.push(`<text x="${x + A / 2}" y="${y + A / 2 + 13}" text-anchor="middle" font-family="Fredoka" font-weight="600" font-size="38" fill="#3b3a44">${NUM[r][c]}</text>`);
+  }
+  const ring = (c, r, at) => { if (isNaN(at) || t < at) return; const u = ease(clamp((t - at) / .35)), [x, y] = scr([c, r]), R = 25, len = 2 * Math.PI * R * 1.1;
+    out.push(`<circle cx="${x + A / 2}" cy="${y + A / 2}" r="${R}" fill="none" stroke="#FF4B4B" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="${len}" stroke-dashoffset="${len * (1 - u)}" transform="rotate(-120 ${x + A / 2} ${y + A / 2})"/>`); };
+  ring(0, 0, P('three')); ring(2, 0, P('one'));
+  for (let r = 0; r <= 3; r++) for (let c = 0; c <= 3; c++) { const [x, y] = scr([c, r]); out.push(`<circle cx="${x}" cy="${y}" r="3.4" fill="#3b3a44"/>`); }
+  // the pencil loop, drawn side by side
+  const d0 = P('draw0'), d1 = P('draw1'), full = Q.full === '1';
+  const prog = full ? LOOP.length - 1 : isNaN(d0) ? 0 : clamp((t - d0) / (d1 - d0)) * (LOOP.length - 1);
+  let tip = null;
+  for (let i = 0; i < LOOP.length - 1 && i < prog; i++) {
+    const u = Math.min(1, prog - i), [x1, y1] = scr(LOOP[i]), [x2, y2] = scr(LOOP[i + 1]), x = x1 + (x2 - x1) * u, y = y1 + (y2 - y1) * u;
+    out.push(`<line x1="${x1}" y1="${y1}" x2="${x}" y2="${y}" stroke="#2d2c35" stroke-width="5" stroke-linecap="round"/>`);
+    tip = [x, y];
+  }
+  // a pencil while drawing
+  if (tip && !full && prog < LOOP.length - 1 + .001 && t < d1 + .3) {
+    const [x, y] = tip;
+    out.push(`<g transform="translate(${x} ${y}) rotate(35)"><path d="M0 0 L-7 -18 L7 -18 Z" fill="#f2c79a"/><path d="M0 0 L-2.6 -6.7 L2.6 -6.7 Z" fill="#2d2c35"/>
+      <rect x="-7" y="-118" width="14" height="100" fill="#FFC531"/><rect x="-7" y="-118" width="4.5" height="100" fill="#f0a91d"/><rect x="-7" y="-132" width="14" height="14" fill="#ff8fa3"/><rect x="-7" y="-122" width="14" height="5" fill="#b8b8c8"/></g>`);
+  }
+  out.push('</g>');
+  document.getElementById('s').innerHTML = out.join('');
+  // the cute baby zombie
+  const zs = pop(t, P('cute')), zi = document.getElementById('z');
+  zi.style.opacity = zs > 0 ? 1 : 0; zi.style.transform = `scale(${zs}) rotate(${(1 - clamp((t - P('cute')) / .5)) * -12}deg)`;
+}
+render(0);
+</script></body></html>

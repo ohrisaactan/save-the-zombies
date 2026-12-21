@@ -16,3 +16,9 @@ playtests/
 
 # itch.io upload files made by tools/itchpack.js and tools/itchshots.js
 itch/
+
+# videos made by tools/video/make.js
+videos/
+
+# Whisper speech-to-text (downloaded program and model, 150 MB)
+tools/whisper/

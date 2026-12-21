@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<!-- Story video v2: the animated scenes, drawn one frame at a time by tools/video/story/render.js (render(t), DUR).
+     ?scene=hook|rule|hooked|cute|transform|levels|outro and the moments of the scene in seconds (from edit2.js, tied
+     to the words of the voice). Uses the game's own art (src/assets) and font. Screen: 432 x 768 (x2.5 = 1080 x 1920). -->
+<style>
+@font-face{font-family:Fredoka;src:url(../../../src/assets/fredoka.woff2) format('woff2');font-weight:300 700}
+html,body{margin:0;width:432px;height:768px;overflow:hidden;background:#000}
+canvas{display:block;width:432px;height:768px}
+.pre{position:absolute;left:-999px;font-family:Fredoka}
+img{display:none}
+</style></head><body>
+<canvas id="c" width="1080" height="1920"></canvas>
+<div class="pre" style="font-weight:700">0123 SLITHERLINK</div><div class="pre" style="font-weight:600">0123</div><div class="pre" style="font-weight:500">0123</div>
+<img id="zFace" src="../../../src/assets/zombie_face.webp"><img id="zFull" src="../../../src/assets/zombie_full.webp">
+<img id="rFace" src="../../../src/assets/robot_face.webp"><img id="rAlarm" src="../../../src/assets/robot_face_alarm.webp">
+<img id="doc" src="../../../src/assets/dr_brainstein_face.webp">
+<script>
+const Q = Object.fromEntries(new URLSearchParams(location.search)), P = (k, d = NaN) => (Q[k] == null ? d : +Q[k]);
+const SCENE = Q.scene || 'hook', DUR = P('dur', 3);
+const cv = document.getElementById('c'), g = cv.getContext('2d'), IMG = id => document.getElementById(id);
+const W = 432, H = 768, FY = 330; // the focus point sits in the upper middle: captions go below
+// ---------------------------------------------------------------- easing and helpers
+const cl = t => Math.max(0, Math.min(1, t)), lerp = (a, b, t) => a + (b - a) * t;
+const eIO = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2, eOut = t => 1 - Math.pow(1 - t, 3), eIn = t => t * t * t;
+const back = t => { const c = 1.9; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
+const pop = (t, at, d = .35) => t < at ? 0 : t > at + d ? 1 : back(cl((t - at) / d));
+const span = (t, a, b) => cl((t - a) / (b - a));
+function rng(s) { return () => { s |= 0; s = s + 0x6D2B79F5 | 0; let x = Math.imul(s ^ s >>> 15, 1 | s); x = x + Math.imul(x ^ x >>> 7, 61 | x) ^ x; return ((x ^ x >>> 14) >>> 0) / 4294967296; }; }
+const C = { paper: '#f3eee2', line: '#e4ddcd', grid: '#b9b2a6', ink: '#2d2c35', num: '#3b3a44', plum: '#241A45', yellow: '#FFD23F', red: '#FF4B4B', green: '#3ED07A', teal: '#0e3135', blue: '#7fd7ff' };
+// the camera: world point (x, y) shows at screen (216, FY), zoomed s, turned rot degrees; shake in screen pixels
+function camera(x, y, s, rot = 0, sx = 0, sy = 0) { g.setTransform(2.5, 0, 0, 2.5, 0, 0); g.translate(216 + sx, FY + sy); g.rotate(rot * Math.PI / 180); g.scale(s, s); g.translate(-x, -y); }
+const screen = () => g.setTransform(2.5, 0, 0, 2.5, 0, 0);
+const shake = (t, at, d = .35, amp = 9) => t < at || t > at + d ? [0, 0] : [amp * (1 - (t - at) / d) * Math.sin((t - at) * 97), amp * .7 * (1 - (t - at) / d) * Math.cos((t - at) * 83)];
+function text(s, x, y, size, col, weight = 700, stroke = 0, strokeCol = C.plum, align = 'center') {
+  g.font = `${weight} ${size}px Fredoka`; g.textAlign = align; g.textBaseline = 'middle';
+  if (stroke) { g.lineJoin = 'round'; g.lineWidth = stroke; g.strokeStyle = strokeCol; g.strokeText(s, x, y); }
+  g.fillStyle = col; g.fillText(s, x, y);
+}
+function img(id, x, y, w, rot = 0, sx = 1, sy = 1, alpha = 1) { // centred
+  const im = IMG(id); if (!im.naturalWidth) return; const h = w * im.naturalHeight / im.naturalWidth;
+  g.save(); g.globalAlpha *= alpha; g.translate(x, y); g.rotate(rot); g.scale(sx, sy); g.drawImage(im, -w / 2, -h / 2, w, h); g.restore();
+}
+function paperBG(x0, y0, x1, y1, col = C.paper, lines = C.line) { g.fillStyle = col; g.fillRect(x0, y0, x1 - x0, y1 - y0); g.strokeStyle = lines; g.lineWidth = 1; g.beginPath(); for (let y = Math.ceil(y0 / 28) * 28 + 12; y < y1; y += 28) { g.moveTo(x0, y); g.lineTo(x1, y); } g.stroke(); }
+function pencil(x, y, rot = 35, s = 1) {
+  g.save(); g.translate(x, y); g.rotate(rot * Math.PI / 180); g.scale(s, s);
+  g.fillStyle = '#f2c79a'; g.beginPath(); g.moveTo(0, 0); g.lineTo(-7, -18); g.lineTo(7, -18); g.fill();
+  g.fillStyle = C.ink; g.beginPath(); g.moveTo(0, 0); g.lineTo(-2.6, -6.7); g.lineTo(2.6, -6.7); g.fill();
+  g.fillStyle = '#FFC531'; g.fillRect(-7, -118, 14, 100); g.fillStyle = '#f0a91d'; g.fillRect(-7, -118, 4.5, 100);
+  g.fillStyle = '#ff8fa3'; g.fillRect(-7, -132, 14, 14); g.fillStyle = '#b8b8c8'; g.fillRect(-7, -122, 14, 5);
+  g.restore();
+}
+function check(x, y, s, col = C.green) { if (s <= 0) return; g.save(); g.translate(x, y); g.scale(s, s); g.fillStyle = col; g.strokeStyle = C.plum; g.lineWidth = 3; g.beginPath(); g.arc(0, 0, 16, 0, 7); g.fill(); g.stroke(); g.strokeStyle = '#fff'; g.lineWidth = 4.5; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath(); g.moveTo(-7, 0); g.lineTo(-2, 6); g.lineTo(8, -6); g.stroke(); g.restore(); }
+function cross(x, y, s) { if (s <= 0) return; g.save(); g.translate(x, y); g.scale(s, s); g.fillStyle = C.red; g.strokeStyle = C.plum; g.lineWidth = 3; g.beginPath(); g.arc(0, 0, 16, 0, 7); g.fill(); g.stroke(); g.strokeStyle = '#fff'; g.lineWidth = 4.5; g.lineCap = 'round'; g.beginPath(); g.moveTo(-6, -6); g.lineTo(6, 6); g.moveTo(6, -6); g.lineTo(-6, 6); g.stroke(); g.restore(); }
+function bubble(s, x, y, sc, col = '#fff', tc = C.plum) { if (sc <= 0) return; g.save(); g.translate(x, y); g.scale(sc, sc); g.fillStyle = col; g.strokeStyle = C.plum; g.lineWidth = 3; g.beginPath(); g.arc(0, 0, 15, 0, 7); g.fill(); g.stroke(); text(s, 0, 1, 20, tc, 700); g.restore(); }
+function heart(x, y, s, col = '#ff6b9a') { g.save(); g.translate(x, y); g.scale(s, s); g.fillStyle = col; g.strokeStyle = C.plum; g.lineWidth = 2.5; g.beginPath(); g.moveTo(0, 6); g.bezierCurveTo(-14, -4, -8, -16, 0, -8); g.bezierCurveTo(8, -16, 14, -4, 0, 6); g.fill(); g.stroke(); g.restore(); }
+function bolt(x, y, s, col = C.yellow) { g.save(); g.translate(x, y); g.scale(s, s); g.fillStyle = col; g.strokeStyle = C.plum; g.lineWidth = 1.6; g.beginPath(); g.moveTo(2, -10); g.lineTo(-6, 1); g.lineTo(-1, 1); g.lineTo(-3, 10); g.lineTo(6, -2); g.lineTo(1, -2); g.closePath(); g.fill(); g.stroke(); g.restore(); }
+
+// ---------------------------------------------------------------- square Slitherlink puzzles
+// a region of cells (connected, no holes, no corner-only touches): its outline is one loop
+function makePuzzle(n, seed, fill = .42, showP = .55) {
+  const R = rng(seed), inR = new Set(), k = (r, c) => r + ',' + c, has = (r, c) => inR.has(k(r, c));
+  const target = Math.max(3, Math.round(n * n * fill)), mid = n >> 1;
+  inR.add(k(mid, mid));
+  const holes = () => { // every empty cell must reach the outside
+    const seen = new Set(), st = []; for (let i = -1; i <= n; i++) for (const [r, c] of [[-1, i], [n, i], [i, -1], [i, n]]) { st.push([r, c]); seen.add(k(r, c)); }
+    while (st.length) { const [r, c] = st.pop(); for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const a = r + dr, b = c + dc; if (a < -1 || b < -1 || a > n || b > n || seen.has(k(a, b)) || has(a, b)) continue; seen.add(k(a, b)); st.push([a, b]); } }
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (!has(r, c) && !seen.has(k(r, c))) return true; return false;
+  };
+  const pinch = (r, c) => { for (const [dr, dc] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) if (has(r + dr, c + dc) && !has(r + dr, c) && !has(r, c + dc)) return true; return false; };
+  for (let tries = 0; inR.size < target && tries < 5000; tries++) {
+    const cells = [...inR].map(s => s.split(',').map(Number)), [r0, c0] = cells[Math.floor(R() * cells.length)];
+    const [dr, dc] = [[1, 0], [-1, 0], [0, 1], [0, -1]][Math.floor(R() * 4)], r = r0 + dr, c = c0 + dc;
+    if (r < 0 || c < 0 || r >= n || c >= n || has(r, c) || pinch(r, c)) continue;
+    inR.add(k(r, c)); if (holes()) inR.delete(k(r, c));
+  }
+  const edges = []; // [x1,y1,x2,y2] in grid units
+  for (const s of inR) { const [r, c] = s.split(',').map(Number);
+    if (!has(r - 1, c)) edges.push([c, r, c + 1, r]); if (!has(r + 1, c)) edges.push([c, r + 1, c + 1, r + 1]);
+    if (!has(r, c - 1)) edges.push([c, r, c, r + 1]); if (!has(r, c + 1)) edges.push([c + 1, r, c + 1, r + 1]); }
+  const nums = [], shown = [];
+  for (let r = 0; r < n; r++) { nums.push([]); shown.push([]); for (let c = 0; c < n; c++) { let v = 0; for (const [a, b] of [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]]) if (has(r, c) !== has(a, b)) v++; nums[r].push(v); shown[r].push(R() < showP); } }
+  // walk the outline in order
+  const adj = new Map(), vk = (x, y) => x + ',' + y; for (const [x1, y1, x2, y2] of edges) { for (const [a, b] of [[vk(x1, y1), [x2, y2]], [vk(x2, y2), [x1, y1]]]) { if (!adj.has(a)) adj.set(a, []); adj.get(a).push(b); } }
+  const [sx, sy] = edges[0], loop = [[sx, sy]]; let prev = null, cur = [sx, sy];
+  for (let i = 0; i < edges.length; i++) { const nx = adj.get(vk(...cur)).find(p => !prev || vk(...p) !== vk(...prev)); prev = cur; cur = nx; loop.push(cur); if (vk(...cur) === vk(sx, sy)) break; }
+  return { n, nums, shown, loop };
+}
+// the 3 x 3 from the paper shots (top row 3 2 1): the 3 top-left, the 1 top-right
+const BASE = { n: 3, nums: [[3, 2, 1], [2, 2, 2], [1, 2, 3]], shown: [[1, 1, 1], [1, 1, 1], [1, 1, 1]], loop: [[0, 0], [1, 0], [2, 0], [2, 1], [2, 2], [3, 2], [3, 3], [2, 3], [1, 3], [1, 2], [1, 1], [0, 1], [0, 0]] };
+const loopLen = pz => pz.loop.length - 1;
+const loopAt = (pz, u) => { const L = loopLen(pz), f = cl(u) * L, i = Math.min(L - 1, Math.floor(f)), v = f - i, a = pz.loop[i], b = pz.loop[i + 1]; return [lerp(a[0], b[0], v), lerp(a[1], b[1], v)]; };
+// draw a puzzle with its top-left corner at (x0, y0), cell size A. o: numA, prog (0..1 of the loop drawn), ink, lw
+function drawPuzzle(pz, x0, y0, A, o = {}) {
+  const n = pz.n, numA = o.numA ?? 1, prog = o.prog ?? 0;
+  g.strokeStyle = o.gridCol || C.grid; g.lineWidth = Math.max(.8, A * .02); g.beginPath();
+  for (let i = 0; i <= n; i++) { g.moveTo(x0, y0 + i * A); g.lineTo(x0 + n * A, y0 + i * A); g.moveTo(x0 + i * A, y0); g.lineTo(x0 + i * A, y0 + n * A); } g.stroke();
+  if (o.under) o.under(x0, y0, A);
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) { if (!pz.shown[r][c]) continue; const a = typeof numA === 'function' ? numA(r, c) : numA; if (a <= 0) continue; g.globalAlpha = Math.min(1, a); const s = a < 1 ? back(a) : 1; g.save(); g.translate(x0 + (c + .5) * A, y0 + (r + .5) * A); g.scale(s, s); text(String(pz.nums[r][c]), 0, A * .04, A * .46, o.numCol || C.num, 600); g.restore(); g.globalAlpha = 1; }
+  g.fillStyle = C.num; for (let r = 0; r <= n; r++) for (let c = 0; c <= n; c++) { g.beginPath(); g.arc(x0 + c * A, y0 + r * A, Math.max(1.4, A * .042), 0, 7); g.fill(); }
+  let tip = null;
+  if (prog > 0) {
+    const L = loopLen(pz), f = cl(prog) * L; g.strokeStyle = o.ink || C.ink; g.lineWidth = o.lw || Math.max(2.5, A * .065); g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath();
+    g.moveTo(x0 + pz.loop[0][0] * A, y0 + pz.loop[0][1] * A);
+    for (let i = 0; i < L && i < f; i++) { const v = Math.min(1, f - i), a = pz.loop[i], b = pz.loop[i + 1]; tip = [x0 + lerp(a[0], b[0], v) * A, y0 + lerp(a[1], b[1], v) * A]; g.lineTo(...tip); }
+    g.stroke();
+  }
+  return tip;
+}
+// the same loop as a glowing electric line (points in screen/world units)
+function glowLine(pts, a, t, width = 6) {
+  if (a <= 0) return; g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
+  const path = () => { g.beginPath(); g.moveTo(...pts[0]); for (const p of pts.slice(1)) g.lineTo(...p); };
+  g.globalAlpha = a * (.55 + .2 * Math.sin(t * 23)); g.strokeStyle = '#5fc8ff'; g.lineWidth = width * 3.4; g.filter = 'blur(7px)'; path(); g.stroke(); g.filter = 'none';
+  g.globalAlpha = a; g.strokeStyle = C.blue; g.lineWidth = width; path(); g.stroke(); g.strokeStyle = '#fff'; g.lineWidth = width * .38; path(); g.stroke();
+  g.restore();
+}
+function sparksAlong(pts, t, a, n = 7) { // bright dots running round a closed path
+  if (a <= 0) return; const segs = []; let L = 0; for (let i = 0; i < pts.length - 1; i++) { const d = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]); segs.push(d); L += d; }
+  for (let k = 0; k < n; k++) { let d = ((t * 140 + k * L / n) % L + L) % L, i = 0; while (d > segs[i]) { d -= segs[i]; i++; } const u = d / segs[i], x = lerp(pts[i][0], pts[i + 1][0], u), y = lerp(pts[i][1], pts[i + 1][1], u);
+    g.save(); g.globalAlpha = a; g.fillStyle = '#fff'; g.shadowColor = '#9fe6ff'; g.shadowBlur = 12; g.beginPath(); g.arc(x, y, 3.2, 0, 7); g.fill(); g.restore(); }
+}
+function lightning(x1, y1, x2, y2, seed, a = 1) { const R = rng(seed); g.save(); g.globalAlpha = a; g.strokeStyle = '#e9fbff'; g.shadowColor = '#5fc8ff'; g.shadowBlur = 14; g.lineWidth = 3; g.lineJoin = 'round'; g.beginPath(); g.moveTo(x1, y1); for (let i = 1; i < 7; i++) { const u = i / 7; g.lineTo(lerp(x1, x2, u) + (R() - .5) * 22, lerp(y1, y2, u) + (R() - .5) * 22); } g.lineTo(x2, y2); g.stroke(); g.restore(); }
+
+// ================================================================= the scenes
+const SC = {};
+// ---- hook: a pencil racing round a loop on paper, close; pull back: it is on a TV; push into the TV; it ignites
+const HOOKPZ = makePuzzle(5, 11, .44, .62), HA = 50, HX = 216 - 2.5 * HA, HY = FY - 2.5 * HA;
+function hookFrame(t, net, turn, end, drawEnd) {
+  const prog = t < 0 ? 0 : cl(t / drawEnd), tipU = loopAt(HOOKPZ, prog), tip = [HX + tipU[0] * HA, HY + tipU[1] * HA];
+  // camera: close on the pencil; at "Netflix" pull back to the TV; at "turned" push into the screen
+  const close = { x: tip[0] + 10, y: tip[1] + 30, s: 2.5, r: -4 }, wide = { x: 216, y: FY + 18, s: .92 + .06 * span(t, net, turn), r: 0 }, deep = { x: 216, y: FY, s: 3.4, r: 2 };
+  let c;
+  if (t < net) c = close; else if (t < turn) { const u = eIO(span(t, net, net + .45)); c = { x: lerp(close.x, wide.x, u), y: lerp(close.y, wide.y, u), s: lerp(close.s, wide.s, u), r: lerp(close.r, wide.r, u) }; }
+  else { const u = eIn(span(t, turn, end)); c = { x: lerp(wide.x, deep.x, u), y: lerp(wide.y, deep.y, u), s: lerp(wide.s, deep.s, u), r: lerp(wide.r, deep.r, u) }; }
+  screen(); g.fillStyle = '#3b2a6e'; g.fillRect(0, 0, W, H);
+  camera(c.x, c.y, c.s, c.r);
+  // the room: a wall with dots, a shelf, a lamp glow
+  g.fillStyle = '#4a3485'; g.fillRect(-400, -400, 1232, 1568); g.fillStyle = 'rgba(255,255,255,.05)';
+  for (let y = -380; y < 1100; y += 46) for (let x = -380 + (y / 46 % 2) * 23; x < 820; x += 46) { g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill(); }
+  g.fillStyle = '#2f2160'; g.fillRect(-400, FY + 205, 1232, 600);
+  const rg = g.createRadialGradient(60, FY - 120, 10, 60, FY - 120, 260); rg.addColorStop(0, 'rgba(255,214,140,.35)'); rg.addColorStop(1, 'rgba(255,214,140,0)'); g.fillStyle = rg; g.fillRect(-300, -200, 700, 700);
+  // the TV
+  const sx0 = 216 - 165, sy0 = FY - 150, sw = 330, sh = 300;
+  g.strokeStyle = C.plum; g.lineWidth = 7; g.lineCap = 'round'; g.beginPath(); g.moveTo(216, sy0 - 26); g.lineTo(170, sy0 - 95); g.moveTo(216, sy0 - 26); g.lineTo(262, sy0 - 100); g.stroke();
+  g.fillStyle = C.red; g.beginPath(); g.arc(170, sy0 - 95, 8, 0, 7); g.arc(262, sy0 - 100, 8, 0, 7); g.fill();
+  g.fillStyle = '#7a5cd6'; g.strokeStyle = C.plum; g.lineWidth = 5; g.beginPath(); g.roundRect(sx0 - 24, sy0 - 26, sw + 48, sh + 70, 30); g.fill(); g.stroke();
+  g.fillStyle = '#ffcf4a'; g.beginPath(); g.arc(sx0 + sw - 6, sy0 + sh + 23, 7, 0, 7); g.arc(sx0 + sw - 30, sy0 + sh + 23, 7, 0, 7); g.fill();
+  g.fillStyle = C.plum; g.fillRect(186, sy0 + sh + 44, 60, 20);
+  // the screen: the paper puzzle
+  g.save(); g.beginPath(); g.roundRect(sx0, sy0, sw, sh, 14); g.clip();
+  paperBG(sx0 - 400, sy0 - 400, sx0 + sw + 400, sy0 + sh + 400);
+  const ignite = span(t, turn + .15, end - .05);
+  drawPuzzle(HOOKPZ, HX, HY, HA, { prog, lw: 3.4 });
+  if (ignite > 0) glowLine(HOOKPZ.loop.map(([x, y]) => [HX + x * HA, HY + y * HA]), ignite, t, 3.4);
+  if (prog > 0 && prog < 1) pencil(tip[0], tip[1], 32, .7);
+  // a play bar along the bottom of the show
+  g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(sx0, sy0 + sh - 18, sw, 18); g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(sx0 + 12, sy0 + sh - 10, sw - 24, 3);
+  g.fillStyle = C.red; g.fillRect(sx0 + 12, sy0 + sh - 10, (sw - 24) * (.31 + t * .02), 3); g.beginPath(); g.arc(sx0 + 12 + (sw - 24) * (.31 + t * .02), sy0 + sh - 8.5, 5, 0, 7); g.fill();
+  // glass shine
+  g.fillStyle = 'rgba(255,255,255,.07)'; g.beginPath(); g.moveTo(sx0, sy0); g.lineTo(sx0 + 140, sy0); g.lineTo(sx0 + 40, sy0 + sh); g.lineTo(sx0, sy0 + sh); g.fill();
+  g.restore();
+  g.strokeStyle = C.plum; g.lineWidth = 5; g.beginPath(); g.roundRect(sx0, sy0, sw, sh, 14); g.stroke();
+}
+SC.hook = t => hookFrame(t, P('net'), P('turn'), DUR, P('drawEnd', P('net') + .5));
+// the outro leads into the hook's first frame: a wide look at the paper pushes in to where the pencil starts
+SC.outro = t => {
+  const u = eIO(span(t, DUR - 1.4, DUR)), start = [HX + HOOKPZ.loop[0][0] * HA, HY + HOOKPZ.loop[0][1] * HA];
+  screen(); camera(lerp(216, start[0] + 10, u), lerp(FY, start[1] + 30, u), lerp(1, 2.5, u), lerp(0, -4, u));
+  paperBG(-600, -600, 1100, 1400);
+  drawPuzzle(HOOKPZ, HX, HY, HA, { prog: 1 - span(t, 0, DUR - 1.2), lw: 3.4 });
+  const pu = eOut(span(t, DUR - 1.2, DUR - .05)); pencil(lerp(start[0] + 160, start[0], pu), lerp(start[1] + 260, start[1], pu), 32, .7);
+};
+
+// ---- rule: the numbers pop in; SLITHERLINK stamp; the pencil draws the loop; the 3 gets 3 lines, the 1 gets 1 (and a wrong 2nd)
+SC.rule = t => {
+  const sl = P('slither'), you = P('you'), lp = P('loop'), based = P('based'), gave = P('gave');
+  const A = 92, x0 = 216 - 1.5 * A, y0 = FY - 1.5 * A, cell = (c, r) => [x0 + (c + .5) * A, y0 + (r + .5) * A];
+  // camera path
+  const keys = [[0, 150, 250, 1.65, -3], [sl, 216, FY, 1.18, 0], [you, 216, FY, 1.18, 0], [based, 216, FY, 1.18, 0], [based + .3, ...cell(0, 0), 1.9, -2], [gave, ...cell(0, 0), 1.9, -2], [gave + .25, ...cell(2, 0), 1.9, 2], [gave + .95, ...cell(2, 0), 1.9, 2], [gave + 1.25, 216, FY, 1.1, 0]];
+  let k = 0; while (k < keys.length - 2 && t > keys[k + 1][0]) k++; const [ta, xa, ya, sa, ra] = keys[k], [tb, xb, yb, sb, rb] = keys[k + 1], u = eIO(span(t, ta, tb));
+  const [shx, shy] = shake(t, sl, .3, 7), [wx, wy] = shake(t, gave + .45, .35, 6);
+  screen(); camera(lerp(xa, xb, u), lerp(ya, yb, u), lerp(sa, sb, u), lerp(ra, rb, u), shx + wx, shy + wy);
+  paperBG(-600, -600, 1100, 1400);
+  const drawU = span(t, you + .05, lp + .3);
+  const sides = { three: [[0, 0, 1, 0], [0, 0, 0, 1], [0, 1, 1, 1]], one: [[2, 0, 2, 1]], wrong: [2, 0, 3, 0] };
+  const under = () => { // yellow marker under the lit sides
+    g.lineCap = 'round'; g.strokeStyle = C.yellow; g.lineWidth = 17;
+    sides.three.forEach(([a, b, c2, d], i) => { const v = span(t, based + .3 + i * .17, based + .42 + i * .17); if (v <= 0) return; g.globalAlpha = .9; g.beginPath(); g.moveTo(x0 + a * A, y0 + b * A); g.lineTo(x0 + lerp(a, c2, v) * A, y0 + lerp(b, d, v) * A); g.stroke(); });
+    const v1 = span(t, gave + .2, gave + .32); if (v1 > 0) { const [a, b, c2, d] = sides.one[0]; g.beginPath(); g.moveTo(x0 + a * A, y0 + b * A); g.lineTo(x0 + lerp(a, c2, v1) * A, y0 + lerp(b, d, v1) * A); g.stroke(); }
+    g.globalAlpha = 1;
+  };
+  drawPuzzle(BASE, x0, y0, A, { numA: (r, c) => cl((t - .05 - (r * 3 + c) * .07) / .3), prog: eIO(drawU), lw: 5.5, under });
+  const tip = drawU > 0 && drawU < 1 ? loopAt(BASE, eIO(drawU)) : null; if (tip) pencil(x0 + tip[0] * A, y0 + tip[1] * A, 32, .9);
+  // the count beside each lit side of the 3, then a tick
+  const lab = [[x0 + .5 * A, y0 - 20], [x0 - 22, y0 + .5 * A], [x0 + .5 * A, y0 + A + 20]];
+  lab.forEach(([x, y], i) => bubble(String(i + 1), x, y, pop(t, based + .36 + i * .17, .25), C.yellow));
+  check(x0 + A - 12, y0 + 14, pop(t, based + .78, .3));
+  bubble('1', x0 + 2 * A + 20, y0 + .8 * A, pop(t, gave + .28, .25), C.yellow); check(x0 + 3 * A - 12, y0 + 14, pop(t, gave + .4, .3) * (1 - span(t, gave + .55, gave + .6)));
+  // the wrong second line on the 1
+  const wa = span(t, gave + .45, gave + .52) * (1 - span(t, gave + .85, gave + 1.0));
+  if (wa > 0) { const [a, b, c2, d] = sides.wrong; g.globalAlpha = wa; g.strokeStyle = C.red; g.lineWidth = 6; g.lineCap = 'round'; g.beginPath(); g.moveTo(x0 + a * A, y0 + b * A); g.lineTo(x0 + c2 * A, y0 + d * A); g.stroke(); g.globalAlpha = 1; cross(x0 + 2.5 * A, y0 - 26, wa * pop(t, gave + .46, .25)); }
+  // the end: the loop shines
+  const fin = span(t, gave + 1.0, gave + 1.3); if (fin > 0) glowLine(BASE.loop.map(([x, y]) => [x0 + x * A, y0 + y * A]), fin * .9, t, 5);
+  // the stamp (on the screen, not the paper)
+  const st = span(t, sl, sl + .16), stOut = span(t, you - .2, you);
+  if (st > 0 && stOut < 1) { screen(); g.save(); g.translate(216, 118); g.rotate(-7 * Math.PI / 180); const s = lerp(2.3, 1, eIn(st)); g.scale(s, s); g.globalAlpha = st * (1 - stOut);
+    g.strokeStyle = '#e2453c'; g.lineWidth = 5; g.beginPath(); g.roundRect(-150, -32, 300, 64, 10); g.stroke(); text('SLITHERLINK', 0, 2, 40, '#e2453c', 700); g.restore();
+    const tg = pop(t, sl + .3, .3) * (1 - stOut); if (tg > 0) { g.save(); g.translate(216, 176); g.scale(tg, tg); text('Japan · 1989', 0, 0, 20, '#fff', 600, 6); g.restore(); } }
+};
+
+// ---- hooked: puzzle after puzzle slaps down on the desk, each solved in a flash; a counter runs up
+SC.hooked = t => {
+  const slaps = (Q.slaps || '0').split(',').map(Number), sizes = [4, 5, 7, 9, 12], labels = ['#1', '#9', '#38', '#112', '#200+'];
+  const last = slaps.filter(s => t >= s).length - 1, [shx, shy] = shake(t, slaps[Math.max(0, last)] + .14, .2, 5);
+  screen(); camera(216, FY + 20, 1 + .05 * t / DUR, 0, shx, shy);
+  g.fillStyle = '#c99a6a'; g.fillRect(-300, -300, 1032, 1400); g.strokeStyle = 'rgba(90,50,20,.18)'; g.lineWidth = 3;
+  for (let y = -300; y < 1100; y += 38) { g.beginPath(); g.moveTo(-300, y); g.bezierCurveTo(0, y + 14, 300, y - 12, 732, y + 6); g.stroke(); }
+  slaps.forEach((s, i) => {
+    if (t < s) return; const u = span(t, s, s + .16), R = rng(i * 7 + 3), rot = (R() - .5) * .22 + (i === slaps.length - 1 ? 0 : 0), dx = (R() - .5) * 30, dy = (R() - .5) * 26;
+    const size = 300 + i * 12, n = sizes[i % sizes.length], pz = makePuzzle(n, 40 + i, .4, .5), A = size / (n + .6);
+    g.save(); g.translate(216 + dx, FY + 20 + dy - (1 - eIn(u)) * 520); g.rotate(rot); const sc = lerp(1.25, 1, eIn(u)); g.scale(sc, sc);
+    g.shadowColor = 'rgba(40,20,10,.35)'; g.shadowBlur = 18; g.shadowOffsetY = 8; g.fillStyle = C.paper; g.fillRect(-size / 2 - 14, -size / 2 - 14, size + 28, size + 28); g.shadowColor = 'transparent';
+    drawPuzzle(pz, -n * A / 2, -n * A / 2, A, { prog: eOut(span(t, s + .2, s + .55)), lw: Math.max(2, A * .08) });
+    g.restore();
+  });
+  if (last >= 0) { screen(); const s = pop(t, slaps[last] + .12, .3); g.save(); g.translate(352, 88); g.rotate(.12); g.scale(s, s); g.fillStyle = C.yellow; g.strokeStyle = C.plum; g.lineWidth = 4; g.beginPath(); g.roundRect(-62, -30, 124, 60, 16); g.fill(); g.stroke(); text(labels[last], 0, 2, 34, C.plum, 700); g.restore(); }
+};
+
+// ---- cute: a notebook page; a light bulb; the pencil sketches hexagons; a baby zombie bounces up into them, hearts
+const HEXR = 40, hexC = [[0, 0], [1, 0], [-1, 0], [.5, -1], [-.5, -1], [.5, 1], [-.5, 1]].map(([c, r]) => [216 + c * Math.sqrt(3) * HEXR, FY + r * 1.5 * HEXR]);
+const hexPts = (x, y, R) => [-90, -30, 30, 90, 150, 210, 270].map(d => [x + R * Math.cos(d * Math.PI / 180), y + R * Math.sin(d * Math.PI / 180)]);
+SC.cute = t => {
+  const th = P('thought'), why = P('why'), ver = P('version'), cute = P('cute');
+  const zIn = cute - .12, [shx, shy] = shake(t, zIn + .1, .25, 4);
+  screen(); camera(216, FY, 1.02 + .1 * t / DUR, 0, shx, shy);
+  g.fillStyle = '#fbf8f0'; g.fillRect(-300, -300, 1032, 1400); g.strokeStyle = '#d6e6f4'; g.lineWidth = 1; g.beginPath();
+  for (let x = -300; x < 740; x += 22) { g.moveTo(x, -300); g.lineTo(x, 1100); } for (let y = -300; y < 1100; y += 22) { g.moveTo(-300, y); g.lineTo(740, y); } g.stroke();
+  g.strokeStyle = '#f2a3a3'; g.lineWidth = 2; g.beginPath(); g.moveTo(40, -300); g.lineTo(40, 1100); g.stroke();
+  // the light bulb doodle
+  const lb = pop(t, th - .05, .35); if (lb > 0) { g.save(); g.translate(330, FY - 150); g.scale(lb, lb); g.strokeStyle = C.ink; g.lineWidth = 3; g.lineCap = 'round'; g.fillStyle = '#fff3a8'; g.beginPath(); g.arc(0, 0, 22, Math.PI * .8, Math.PI * 2.2); g.lineTo(8, 30); g.lineTo(-8, 30); g.closePath(); g.fill(); g.stroke(); g.beginPath(); g.moveTo(-8, 36); g.lineTo(8, 36); g.stroke();
+    for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + (i - 2) * .55; g.beginPath(); g.moveTo(Math.cos(a) * 30, Math.sin(a) * 30); g.lineTo(Math.cos(a) * 40, Math.sin(a) * 40); g.stroke(); } g.restore(); }
+  // the sketched hexagons, one after another (each a slightly wobbly double line)
+  const d0 = why - .1, d1 = ver + .35, per = (d1 - d0) / hexC.length; let tip = null;
+  hexC.forEach(([x, y], i) => { const u = span(t, d0 + i * per, d0 + (i + 1) * per); if (u <= 0) return; const pts = hexPts(x, y, HEXR - 3), f = u * 6;
+    for (const [off, w] of [[0, 2.6], [1.6, 1.2]]) { g.strokeStyle = C.ink; g.lineWidth = w; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath(); g.moveTo(pts[0][0] + off, pts[0][1]);
+      for (let k = 0; k < 6 && k < f; k++) { const v = Math.min(1, f - k), p = [lerp(pts[k][0], pts[k + 1][0], v) + off * Math.sin(k), lerp(pts[k][1], pts[k + 1][1], v) + off * Math.cos(k)]; g.lineTo(...p); if (!off) tip = p; } g.stroke(); } });
+  if (tip && t < d1 + .05) pencil(tip[0], tip[1], 32, .8);
+  // the baby zombie: squash and stretch up out of the middle hex, then hearts
+  if (t > zIn) { const u = t - zIn, sy = u < .12 ? lerp(.2, 1.25, u / .12) : u < .3 ? lerp(1.25, .88, (u - .12) / .18) : u < .45 ? lerp(.88, 1.04, (u - .3) / .15) : lerp(1.04, 1, cl((u - .45) / .15)), sx = 1 / Math.sqrt(sy);
+    g.save(); g.translate(216, FY + 46); g.scale(sx, sy); img('zFull', 0, -78, 150); g.restore();
+    for (let i = 0; i < 7; i++) { const hu = cl((u - .08) / .9); if (hu <= 0 || hu >= 1) continue; const a = -Math.PI / 2 + (i - 3) * .42, d = 60 + eOut(hu) * 110; heart(216 + Math.cos(a) * d, FY - 40 + Math.sin(a) * d * .9, (1 - hu * .5) * (i % 2 ? 1 : .75) * back(cl(hu * 4)) * (1 - span(hu, .75, 1))); } }
+};
+
+// ---- transform: the paper 3 x 3 with its loop becomes the game, step by step on the voice:
+//      squares -> hexagons, the loop -> an electric fence, baby zombies drop in, robots roll in, Dr. Brainstein peeks, ZAP
+const IN = new Set(['0,0', '0,1', '1,1', '2,1', '2,2']), TA = 90, TCX = 216, TCY = FY + 10, hexR2 = 54, hw2 = Math.sqrt(3) * hexR2;
+const sqP = (r, c) => { const x = TCX + (c - 1) * TA, y = TCY + (r - 1) * TA, h = TA / 2; return [[x, y - h], [x + h, y - h], [x + h, y + h], [x, y + h], [x - h, y + h], [x - h, y - h]]; };
+const hxP = (r, c) => { const x = TCX + (c - 1) * hw2 + (r % 2 ? hw2 / 2 : 0) - hw2 / 4, y = TCY + (r - 1) * hexR2 * 1.5; return [-90, -30, 30, 90, 150, 210].map(d => [x + hexR2 * Math.cos(d * Math.PI / 180), y + hexR2 * Math.sin(d * Math.PI / 180)]); };
+const sqNb = (r, c, k) => [[r - 1, c], [r, c + 1], [r + 1, c], [r + 1, c], [r, c - 1], [r - 1, c]][k];
+const hxNb = (r, c, k) => { const o = r % 2; return [[r - 1, c + o], [r, c + 1], [r + 1, c + o], [r + 1, c + o - 1], [r, c - 1], [r - 1, c + o - 1]][k]; };
+const inside = ([r, c]) => IN.has(r + ',' + c);
+const mixC = (c1, c2, u) => '#' + [0, 2, 4].map(i => Math.round(lerp(parseInt(c1.slice(1 + i, 3 + i), 16), parseInt(c2.slice(1 + i, 3 + i), 16), u)).toString(16).padStart(2, '0')).join('');
+function hexLoop() { // the outline of the inside cells on the hexes, as one path
+  const es = []; for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) if (inside([r, c])) { const p = hxP(r, c); for (let k = 0; k < 6; k++) if (!inside(hxNb(r, c, k))) es.push([p[k], p[(k + 1) % 6]]); }
+  const key = p => p[0].toFixed(1) + ',' + p[1].toFixed(1), out = [es[0][0], es[0][1]], used = new Set([0]);
+  while (used.size < es.length) { const end = key(out[out.length - 1]); const i = es.findIndex((e, j) => !used.has(j) && (key(e[0]) === end || key(e[1]) === end)); if (i < 0) break; used.add(i); out.push(key(es[i][0]) === end ? es[i][1] : es[i][0]); }
+  return out;
+}
+const HEXLOOP = hexLoop();
+const cellXY = (r, c) => { const p = hxP(r, c); return [p.reduce((a, q) => a + q[0], 0) / 6, p.reduce((a, q) => a + q[1], 0) / 6]; };
+SC.transform = t => {
+  const sq = P('squares'), hx = P('hexagon'), lp = P('loop'), el = P('electric'), fe = P('fence'), baby = P('baby'), evil = P('evil'), robots = P('robots'), zap = P('zap');
+  const m = eIO(span(t, hx - .3, hx + .4)), glow = span(t, el - .1, fe + .1), [shx, shy] = shake(t, zap, .45, 11);
+  const camS = 1.08 + .08 * span(t, 0, hx) - .1 * eIO(span(t, evil - .3, evil + .2)), camY = TCY + 10 * eIO(span(t, evil - .3, evil + .2));
+  screen(); camera(TCX, camY, camS, 0, shx, shy);
+  // background: paper -> the game's dark teal
+  g.fillStyle = mixC(C.paper, C.teal, m); g.fillRect(-400, -400, 1232, 1600);
+  if (m < 1) { g.globalAlpha = 1 - m; paperBG(-400, -400, 832, 1200); g.globalAlpha = 1; }
+  if (m > 0) { const rg = g.createRadialGradient(TCX, TCY, 20, TCX, TCY, 340); rg.addColorStop(0, `rgba(28,77,82,${m})`); rg.addColorStop(1, 'rgba(14,49,53,0)'); g.fillStyle = rg; g.fillRect(-400, -400, 1232, 1600); }
+  // cells
+  const cells = [];
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
+    const s = sqP(r, c), h = hxP(r, c), p = s.map((q, i) => [lerp(q[0], h[i][0], m), lerp(q[1], h[i][1], m)]), mx = p.reduce((a, q) => a + q[0], 0) / 6, my = p.reduce((a, q) => a + q[1], 0) / 6;
+    cells.push({ r, c, p });
+    const flash = m < .05 ? Math.max(0, 1 - Math.abs(t - (sq + (r * 3 + c) * .06)) / .15) : 0, shrink = lerp(1, .93, m);
+    g.beginPath(); p.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](mx + (x - mx) * shrink, my + (y - my) * shrink)); g.closePath();
+    g.fillStyle = mixC(flash > 0 ? mixC(C.paper, '#fff0a0', flash) : C.paper, inside([r, c]) ? '#2b6f70' : '#1f5658', m); g.fill();
+    g.strokeStyle = mixC(flash > 0 ? '#e0a800' : C.grid, '#16454a', m); g.lineWidth = lerp(1.6 + flash * 2, 2, m); g.stroke();
+    const na = 1 - span(t, hx - .3, hx); if (na > 0) { g.globalAlpha = na; text(String(BASE.nums[r][c]), mx, my + 2, 36, C.num, 600); g.globalAlpha = 1; }
+    // the numbers come back as the game's power bolts
+    const ba = span(t, hx + .35, hx + .6); if (ba > 0) { const n = BASE.nums[r][c]; for (let i = 0; i < n; i++) bolt(mx + (i - (n - 1) / 2) * 15, my - 24, 1.0 * back(ba)); }
+  }
+  // paper grid dots
+  const dotA = 1 - span(t, hx - .3, hx); if (dotA > 0) { g.fillStyle = C.num; g.globalAlpha = dotA; for (let r = 0; r <= 3; r++) for (let c = 0; c <= 3; c++) { g.beginPath(); g.arc(TCX + (c - 1.5) * TA, TCY + (r - 1.5) * TA, 3.4, 0, 7); g.fill(); } g.globalAlpha = 1; }
+  // the loop: pencil on squares, then the fence on hexes
+  const segs = [];
+  for (const { r, c, p } of cells) { if (!inside([r, c])) continue; for (let k = 0; k < 6; k++) { const a = (inside(sqNb(r, c, k)) ? 0 : 1) * (1 - m) + (inside(hxNb(r, c, k)) ? 0 : 1) * m; if (a > .01) segs.push([p[k], p[(k + 1) % 6], a]); } }
+  const lpFlash = Math.max(0, 1 - Math.abs(t - lp - .1) / .25);
+  g.lineCap = 'round'; for (const [A1, B1, a] of segs) { g.globalAlpha = a; g.strokeStyle = mixC(mixC(C.ink, '#ffcf4a', lpFlash), '#3a6f78', m * (1 - glow)); g.lineWidth = 6 + lpFlash * 3; g.beginPath(); g.moveTo(...A1); g.lineTo(...B1); g.stroke(); } g.globalAlpha = 1;
+  if (glow > 0) { glowLine(HEXLOOP, glow, t, 6.5); sparksAlong(HEXLOOP, t, glow, 8); if (t > el - .1 && t < fe + .5) for (let i = 0; i < 3; i++) { const R = rng(Math.floor(t * 18) * 3 + i), p = HEXLOOP[Math.floor(R() * (HEXLOOP.length - 1))]; lightning(p[0], p[1], p[0] + (R() - .5) * 60, p[1] + (R() - .5) * 60, Math.floor(t * 18) + i, .7); } }
+  // baby zombies drop into three inside cells
+  [[0, 0], [1, 1], [2, 2]].forEach(([r, c], i) => { const at = baby - .05 + i * .12, u = t - at; if (u < 0) return; const [x, y] = cellXY(r, c), fall = eIn(cl(u / .18)), sq2 = u > .18 && u < .4 ? Math.sin((u - .18) / .22 * Math.PI) * .18 : 0;
+    const sad = t > zap - .2 && t < zap + .6; g.save(); g.translate(x, lerp(y - 260, y + 4, fall)); g.scale(1 + sq2, 1 - sq2); img('zFace', 0, 0, 62); g.restore(); });
+  // robots roll in from the sides into outside cells; at the ZAP they are thrown back
+  [[0, 2, 1], [2, 0, -1], [1, 2, 1]].forEach(([r, c, side], i) => { const at = evil - .1 + i * .13, u = t - at; if (u < 0) return; const [x, y] = cellXY(r, c), slide = back(cl(u / .4));
+    const z = t - zap, hit = z > 0 ? eOut(cl(z / .6)) : 0, flashW = z > 0 && z < .25 && Math.floor(z * 24) % 2 === 0;
+    const px = lerp(x + side * 260, x, slide) + side * hit * 70, py = y - hit * 50 + (z > 0 ? 0 : Math.sin(t * 9 + i) * 2), rot = side * hit * 1.2 + (z > 0 ? 0 : Math.sin(t * 7 + i) * .05);
+    img(z > -.15 ? 'rAlarm' : 'rFace', px, py, 64, rot, 1, 1, 1 - span(z, .4, .65));
+    if (flashW) { g.save(); g.globalCompositeOperation = 'lighter'; img('rFace', px, py, 64, rot, 1, 1, .8); g.restore(); }
+    if (z > -.02 && z < .35) lightning(...nearestOn(HEXLOOP, px, py), px, py, Math.floor(t * 30) + i * 5, 1 - z / .35); });
+  // Dr. Brainstein peeks in at the bottom left
+  const dp = eOut(span(t, robots - .05, robots + .35)), dz = t - zap; if (dp > 0) { screen(); img('doc', lerp(-60, 62, dp) + (dz > 0 && dz < .5 ? Math.sin(dz * 60) * 4 : 0), 712, 112, .22); }
+  if (t > zap && t < zap + .12) { screen(); g.fillStyle = `rgba(255,255,255,${.75 * (1 - (t - zap) / .12)})`; g.fillRect(0, 0, W, H); }
+};
+function nearestOn(pts, x, y) { let best = pts[0], d = 1e9; for (const p of pts) { const e = Math.hypot(p[0] - x, p[1] - y); if (e < d) { d = e; best = p; } } return best; }
+
+// ---- levels: 30 level badges pop in a wave; the 31st, the bonus, slams in with Dr. Brainstein
+SC.levels = t => {
+  const one = P('one'), [shx, shy] = shake(t, one + .1, .35, 10), R = rng(5);
+  screen(); g.fillStyle = '#3b2a6e'; g.fillRect(0, 0, W, H);
+  camera(216, FY + 20, 1.18 - .14 * eOut(span(t, 0, 1.2)), 0, shx, shy);
+  const rays = span(t, one, one + .3); if (rays > 0) { g.save(); g.translate(216, FY + 20); g.rotate(t * .6); g.fillStyle = `rgba(255,120,90,${.22 * rays})`; for (let i = 0; i < 12; i++) { g.rotate(Math.PI / 6); g.beginPath(); g.moveTo(0, 0); g.lineTo(-40, -600); g.lineTo(40, -600); g.fill(); } g.restore(); }
+  const dim = 1 - .55 * span(t, one - .05, one + .15);
+  for (let i = 0; i < 30; i++) { const col = i % 5, row = Math.floor(i / 5), x = 216 + (col - 2) * 72 + (row % 2 ? 0 : 0), y = FY + 20 + (row - 2.5) * 74, s = pop(t, .05 + i * .028, .28), stars = 1 + Math.floor(R() * 3);
+    if (s <= 0) continue; g.save(); g.globalAlpha = dim; g.translate(x, y); g.scale(s, s); const hp = hexPts(0, 0, 30); g.beginPath(); hp.forEach(([a, b], k) => g[k ? 'lineTo' : 'moveTo'](a, b)); g.fillStyle = i < 10 ? '#2b8f8a' : i < 20 ? '#2f74b5' : '#8a4fc9'; g.fill(); g.strokeStyle = C.plum; g.lineWidth = 3.5; g.stroke();
+    text(String(i + 1), 0, -2, 24, '#fff', 700, 5); for (let k = 0; k < 3; k++) { g.fillStyle = k < stars ? C.yellow : 'rgba(255,255,255,.25)'; star(-14 + k * 14, 22, 5.5); } g.restore(); }
+  const b = pop(t, one, .3); if (b > 0) { g.save(); g.translate(216, FY + 20); g.scale(b * 1.0, b * 1.0); const hp = hexPts(0, 0, 92); g.beginPath(); hp.forEach(([a, c], k) => g[k ? 'lineTo' : 'moveTo'](a, c)); g.fillStyle = '#d9384d'; g.shadowColor = '#ff6a5a'; g.shadowBlur = 40; g.fill(); g.shadowBlur = 0; g.strokeStyle = C.plum; g.lineWidth = 7; g.stroke();
+    img('doc', 0, -6, 120); text('BONUS', 0, 66, 26, C.yellow, 700, 7); g.restore(); }
+};
+function star(x, y, r) { g.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? r * .45 : r; g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } g.closePath(); g.fill(); }
+
+function render(t) { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, 1080, 1920); g.globalAlpha = 1; g.filter = 'none'; SC[SCENE](t); }
+</script></body></html>

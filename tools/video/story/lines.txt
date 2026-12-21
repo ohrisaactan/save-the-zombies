@@ -1,0 +1,7 @@
+I saw this old Japanese puzzle on the Netflix show and I turned it into this.
+So this puzzle is called Slitherlink. You draw a loop using the numbers as clues.
+I really liked this game, I couldn't stop playing, so I thought, why not make my own version of it? But cute.
+I changed the squares to hexagons and the loop to an electric fence that protects baby zombies from evil robots.
+And as you play, new twists unlock.
+There are thirty levels plus one crazy bonus level at the end.
+You can join the playtest on itch dot io now and tell me what you think.

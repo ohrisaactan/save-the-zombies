@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<!-- Story video, shot 4: the paper Slitherlink grid (squares, pencil loop, numbers) turns into hexagon tiles with a
+     glowing fence. Drawn one frame at a time by tools/video/story/render.js: render(t) draws time t (seconds). -->
+<style>
+@font-face{font-family:Fredoka;src:url(../../../src/assets/fredoka.woff2) format('woff2');font-weight:300 700}
+html,body{margin:0;width:432px;height:768px;overflow:hidden}
+svg{display:block;width:432px;height:768px}
+</style></head><body>
+<svg id="s" viewBox="0 0 432 768"></svg>
+<script>
+const DUR = 2.4;
+const NUM = [[3, 2, 1], [2, 2, 2], [1, 2, 3]];
+const IN = new Set(['0,0', '0,1', '1,1', '2,1', '2,2']);
+const cx = 216, cy = 330, A = 84; // square side; the hexes are about as wide
+const hexR = 52, hw = Math.sqrt(3) * hexR; // pointy-top hexes, odd rows shifted right
+const lerp = (a, b, t) => a + (b - a) * t, ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const clamp = t => Math.max(0, Math.min(1, t));
+const mix = (c1, c2, t) => '#' + [0, 2, 4].map(i => Math.round(lerp(parseInt(c1.slice(1 + i, 3 + i), 16), parseInt(c2.slice(1 + i, 3 + i), 16), t)).toString(16).padStart(2, '0')).join('');
+// the 6 points of a cell, in order: top, upper-right, lower-right, bottom, lower-left, upper-left
+function sqPts(r, c) { const x = cx + (c - 1) * A, y = cy + (r - 1) * A, h = A / 2; return [[x, y - h], [x + h, y - h], [x + h, y + h], [x, y + h], [x - h, y + h], [x - h, y - h]]; }
+function hexPts(r, c) {
+  const x = cx + (c - 1) * hw + (r % 2 ? hw / 2 : 0) - hw / 4, y = cy + (r - 1) * hexR * 1.5;
+  return [-90, -30, 30, 90, 150, 210].map(d => [x + hexR * Math.cos(d * Math.PI / 180), y + hexR * Math.sin(d * Math.PI / 180)]);
+}
+// across side k, which cell is next door (squares: the top and bottom sides are split in two)
+const sqNb = (r, c, k) => [[r - 1, c], [r, c + 1], [r + 1, c], [r + 1, c], [r, c - 1], [r - 1, c]][k];
+const hexNb = (r, c, k) => { const o = r % 2; return [[r - 1, c + o], [r, c + 1], [r + 1, c + o], [r + 1, c + o - 1], [r, c - 1], [r - 1, c + o - 1]][k]; };
+const inside = ([r, c]) => IN.has(r + ',' + c);
+
+function render(t) {
+  const m = ease(clamp((t - .25) / 1.05)), glow = clamp((t - 1.15) / .5), out = [];
+  const bg = mix('#f3eee2', '#0e3135', m);
+  out.push(`<defs><filter id="g" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5"/></filter>
+    <radialGradient id="v"><stop offset="0" stop-color="#1c4d52" stop-opacity="${m}"/><stop offset="1" stop-color="#0e3135" stop-opacity="0"/></radialGradient></defs>
+    <rect width="432" height="768" fill="${bg}"/>${Array.from({ length: 27 }, (_, i) => `<line x1="0" x2="432" y1="${40 + i * 28}" y2="${40 + i * 28}" stroke="#e4ddcd" stroke-width="1" opacity="${1 - m}"/>`).join('')}<circle cx="216" cy="330" r="330" fill="url(#v)"/>`);
+  const cells = [];
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
+    const s = sqPts(r, c), h = hexPts(r, c), p = s.map((q, i) => [lerp(q[0], h[i][0], m), lerp(q[1], h[i][1], m)]);
+    cells.push({ r, c, p });
+    // paper: thin pencil lines; game: teal tiles with a gap between them
+    const shrink = lerp(1, .93, m), mx = p.reduce((a, q) => a + q[0], 0) / 6, my = p.reduce((a, q) => a + q[1], 0) / 6;
+    const pts = p.map(([x, y]) => [mx + (x - mx) * shrink, my + (y - my) * shrink].map(v => v.toFixed(1)).join(',')).join(' ');
+    out.push(`<polygon points="${pts}" fill="${mix('#f3eee2', inside([r, c]) ? '#2b6f70' : '#1f5658', m)}" stroke="${mix('#b9b2a6', '#16454a', m)}" stroke-width="${lerp(1.6, 2, m)}" stroke-linejoin="round"/>`);
+    // the numbers: pencil, gone before the tiles finish turning
+    const na = 1 - clamp((t - .2) / .45);
+    if (na > 0) out.push(`<text x="${mx}" y="${my + 13}" text-anchor="middle" font-family="Fredoka" font-weight="600" font-size="38" fill="#3b3a44" opacity="${na}">${NUM[r][c]}</text>`);
+  }
+  // corner dots of the paper grid
+  const dotA = 1 - clamp((t - .25) / .35);
+  if (dotA > 0) for (let r = 0; r <= 3; r++) for (let c = 0; c <= 3; c++) out.push(`<circle cx="${cx + (c - 1.5) * A}" cy="${cy + (r - 1.5) * A}" r="3.4" fill="#3b3a44" opacity="${dotA}"/>`);
+  // the loop: pencil on the squares, a glowing fence on the hexes (a side fades in or out where the two shapes differ)
+  const segs = [];
+  for (const { r, c, p } of cells) {
+    if (!inside([r, c])) continue;
+    for (let k = 0; k < 6; k++) {
+      const a = (inside(sqNb(r, c, k)) ? 0 : 1) * (1 - m) + (inside(hexNb(r, c, k)) ? 0 : 1) * m;
+      if (a > .01) segs.push([p[k], p[(k + 1) % 6], a]);
+    }
+  }
+  const line = (w, col, extra) => segs.map(([P, Q, a]) => `<line x1="${P[0].toFixed(1)}" y1="${P[1].toFixed(1)}" x2="${Q[0].toFixed(1)}" y2="${Q[1].toFixed(1)}" stroke="${col}" stroke-width="${w}" stroke-linecap="round" opacity="${a}" ${extra || ''}/>`).join('');
+  const pulse = glow * (.75 + .25 * Math.sin((t - 1.15) * 9));
+  if (m > 0) out.push(`<g opacity="${m * pulse}">${line(18, '#5fc8ff', 'filter="url(#g)"')}</g>`);
+  out.push(line(lerp(5, 6.5, m), mix('#2d2c35', '#7fd7ff', m)));
+  if (m > .3) out.push(`<g opacity="${clamp((m - .3) / .5)}">${line(2.4, '#ffffff')}</g>`);
+  document.getElementById('s').innerHTML = out.join('');
+}
+render(0);
+</script></body></html>

@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>06 Naughty list: storyboard</title>
+<style>
+  :root { --bg: #0f2a2e; --ink: #f4efe2; --dim: #a9c4c2; --gold: #ffd25a; --zap: #7fd8ff; --nice: #4fd67a; --naughty: #ff4d4d; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, "Segoe UI", sans-serif; }
+  header { padding: 28px 20px 8px; max-width: 1200px; }
+  h1 { margin: 0 0 6px; font-size: 26px; }
+  h1 .num { color: var(--gold); margin-right: 8px; }
+  header p { margin: 4px 0; color: var(--dim); max-width: 860px; }
+  header p b { color: var(--ink); }
+  section { padding: 18px 20px 30px; }
+  .row { display: flex; flex-wrap: wrap; gap: 14px; }
+  .shot { flex: 0 0 200px; }
+  .phone { position: relative; width: 200px; height: 356px; border-radius: 18px; overflow: hidden; background: #0b2124; box-shadow: 0 6px 18px #0008; }
+  .phone img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .phone.zoom img { transform: scale(var(--z, 1.9)); transform-origin: var(--zx, 50%) var(--zy, 45%); }
+  .cap { position: absolute; left: 8px; right: 8px; top: 60px; text-align: center; font-weight: 800; font-size: 17px; line-height: 1.15;
+         color: #fff; text-shadow: 0 2px 0 #000, 0 0 8px #000; }
+  .cap b { color: var(--gold); }
+  .cap small { display: block; font-size: 12px; font-weight: 700; color: #ddd; margin-bottom: 2px; }
+  .stamp { position: absolute; white-space: nowrap; font-weight: 900; font-size: 19px; padding: 2px 10px; border: 3px solid; border-radius: 8px; transform: rotate(-12deg);
+           background: #fffc; letter-spacing: 1px; }
+  .stamp.nice { color: #178a3c; border-color: #178a3c; }
+  .stamp.naughty { color: #c41919; border-color: #c41919; }
+  .scroll { position: absolute; left: 22px; right: 22px; top: 54px; background: #f6ecd0; color: #5a3b1a; border-radius: 6px; padding: 8px 10px 10px;
+            font: 700 13px/1.35 Georgia, serif; box-shadow: 0 3px 10px #0008; border-top: 7px solid #d9c49a; border-bottom: 7px solid #d9c49a; }
+  .scroll h3 { margin: 0 0 4px; font-size: 15px; text-align: center; color: #b3261e; }
+  .scroll .l { display: flex; justify-content: space-between; }
+  .scroll .ok { color: #178a3c; } .scroll .no { color: #c41919; }
+  .big { position: absolute; left: 0; right: 0; bottom: 64px; text-align: center; font-weight: 900; font-size: 34px; color: var(--zap);
+         text-shadow: 0 3px 0 #04324a, 0 0 18px #7fd8ffaa; }
+  .card { position: absolute; inset: 0; background: radial-gradient(#1d4a50, #0b2124); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 16px; }
+  .card .q { font-weight: 900; font-size: 22px; line-height: 1.2; text-shadow: 0 2px 0 #000; }
+  .card .q b { color: var(--naughty); }
+  .card .small { margin-top: 18px; font-size: 12px; color: var(--dim); }
+  .t { margin-top: 8px; font-weight: 700; font-size: 13px; color: var(--gold); }
+  .note { color: var(--dim); font-size: 13px; margin-top: 2px; }
+  .note b { color: var(--ink); }
+  .ask { margin: 26px 20px; padding: 14px 16px; background: #163a3f; border-radius: 12px; max-width: 860px; }
+  .ask h2 { margin: 0 0 6px; font-size: 17px; color: var(--gold); }
+  .ask li { margin: 4px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="num">06</span>Naughty list <span style="font-size:15px;color:var(--dim)">· Level 13 · about 13 s · post Mon 21 Dec</span></h1>
+  <p>Rough storyboard: stills from a real recording of Level 13 with the words laid on top. <b>Not the video yet.</b> In the real one the game's buttons are hidden, the camera punches in on each moment, and the stamps thump on with a sound.</p>
+  <p>The joke: the babies are good, the robots are naughty, and the zap turns the robots black, so they become their own lump of coal.</p>
+</header>
+
+<section>
+  <div class="row">
+    <div class="shot">
+      <div class="phone zoom" style="--zx:42%;--zy:40%;--z:2"><img src="n06-1.jpg" alt=""><div class="stamp naughty" style="left:46px;top:220px">NAUGHTY ✗</div><div class="big" style="top:70px;bottom:auto">ZAP!</div></div>
+      <div class="t">0–1 s · the hook</div><div class="note">Starts on the zap, close up. A red <b>NAUGHTY</b> stamp thumps on.</div>
+    </div>
+    <div class="shot">
+      <div class="phone"><img src="n06-2.jpg" alt=""><div class="scroll"><h3>Santa's list</h3><div style="text-align:center;font-style:italic">Checking it twice…</div></div></div>
+      <div class="t">1–3 s</div><div class="note">Back to the start of the level. Santa's list unrolls at the top. Babies already in Santa hats, snow falling.</div>
+    </div>
+    <div class="shot">
+      <div class="phone zoom" style="--zx:86%;--zy:44%;--z:1.6"><img src="n06-3.jpg" alt=""><div class="cap"><small>Baby zombie</small>Said please</div><div class="stamp nice" style="left:58px;top:230px">NICE ✓</div></div>
+      <div class="t">3–6 s</div><div class="note">The fence (Christmas lights) goes round the first baby: green <b>NICE</b> with a ding.</div>
+    </div>
+    <div class="shot">
+      <div class="phone zoom" style="--zx:58%;--zy:34%;--z:1.6"><img src="n06-4.jpg" alt=""><div class="cap" style="top:auto;bottom:44px"><small>Baby zombie</small>Shared his toys</div><div class="stamp nice" style="left:60px;top:150px">NICE ✓</div></div>
+      <div class="t">6–8.5 s</div><div class="note">The fence closes round the second baby: <b>NICE</b>. The lights come on.</div>
+    </div>
+    <div class="shot">
+      <div class="phone zoom" style="--zx:38%;--zy:42%;--z:1.9"><img src="n06-5.jpg" alt=""><div class="cap"><small>Robot</small>Touched the Christmas lights</div><div class="stamp naughty" style="left:40px;top:240px">NAUGHTY ✗</div></div>
+      <div class="t">8.5–10 s</div><div class="note">Robot 1 walks into the fence: ZAP, <b>NAUGHTY</b>. (A nod to video 03.)</div>
+    </div>
+    <div class="shot">
+      <div class="phone zoom" style="--zx:38%;--zy:44%;--z:1.9"><img src="n06-6.jpg" alt=""><div class="cap"><small>Robot</small>Tried to steal a baby</div><div class="stamp naughty" style="left:40px;top:240px">NAUGHTY ✗</div></div>
+      <div class="t">10–11 s</div><div class="note">Robot 2: ZAP, <b>NAUGHTY</b>. Both now burnt black.</div>
+    </div>
+    <div class="shot">
+      <div class="phone zoom" style="--zx:38%;--zy:42%;--z:2.2"><img src="n06-7.jpg" alt=""><div class="cap" style="top:auto;bottom:50px">Santa didn't even<br>need the <b>coal</b>.</div></div>
+      <div class="t">11–12 s</div><div class="note">Close on the two black robots. The punchline.</div>
+    </div>
+    <div class="shot">
+      <div class="phone"><div class="card"><div class="q">Are YOU on the<br><b>naughty list</b><br>this year? 👇</div><div class="small">Save the Baby Zombies<br>free on itch.io</div></div></div>
+      <div class="t">12–13 s · end</div><div class="note">The question for the comments, with the game's name small underneath.</div>
+    </div>
+  </div>
+</section>
+
+<div class="ask">
+  <h2>Things to decide</h2>
+  <ul>
+    <li><b>Fence as Christmas lights</b> (as in video 03), or the plain blue fence?</li>
+    <li><b>The wording</b>: "Said please", "Shared his toys", "Touched the Christmas lights", "Tried to steal a baby", "Santa didn't even need the coal". Swap any you like.</li>
+    <li><b>End question</b>: "Are YOU on the naughty list this year?" or "Baby zombie or robot: which are you?"</li>
+  </ul>
+</div>
+</body>
+</html>

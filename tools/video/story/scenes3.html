@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<!-- Story video v3 (calm): the animated scenes, drawn one frame at a time by tools/video/story/render.js (render(t), DUR).
+     ?scene=hook|rule|hooked|cute|transform|levels|outro and the moments of the scene in seconds (from edit2.js, tied
+     to the words of the voice). Uses the game's own art (src/assets) and font. Screen: 432 x 768 (x2.5 = 1080 x 1920). -->
+<style>
+@font-face{font-family:Fredoka;src:url(../../../src/assets/fredoka.woff2) format('woff2');font-weight:300 700}
+html,body{margin:0;width:432px;height:768px;overflow:hidden;background:#000}
+canvas{display:block;width:432px;height:768px}
+.pre{position:absolute;left:-999px;font-family:Fredoka}
+img{display:none}
+</style></head><body>
+<canvas id="c" width="1080" height="1920"></canvas>
+<div class="pre" style="font-weight:700">0123 SLITHERLINK</div><div class="pre" style="font-weight:600">0123</div><div class="pre" style="font-weight:500">0123</div>
+<img id="zFace" src="../../../src/assets/zombie_face.webp"><img id="zFull" src="../../../src/assets/zombie_full.webp">
+<img id="rFace" src="../../../src/assets/robot_face.webp"><img id="rAlarm" src="../../../src/assets/robot_face_alarm.webp">
+<img id="doc" src="../../../src/assets/dr_brainstein_face.webp">
+<script>
+const Q = Object.fromEntries(new URLSearchParams(location.search)), P = (k, d = NaN) => (Q[k] == null ? d : +Q[k]);
+const SCENE = Q.scene || 'hook', DUR = P('dur', 3);
+const cv = document.getElementById('c'), g = cv.getContext('2d'), IMG = id => document.getElementById(id);
+const W = 432, H = 768, FY = 330; // the focus point sits in the upper middle: captions go below
+// ---------------------------------------------------------------- easing and helpers
+const cl = t => Math.max(0, Math.min(1, t)), lerp = (a, b, t) => a + (b - a) * t;
+const eIO = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2, eOut = t => 1 - Math.pow(1 - t, 3), eIn = t => t * t * t;
+const back = t => { const c = 1.9; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
+const pop = (t, at, d = .35) => t < at ? 0 : t > at + d ? 1 : back(cl((t - at) / d));
+const span = (t, a, b) => cl((t - a) / (b - a));
+function rng(s) { return () => { s |= 0; s = s + 0x6D2B79F5 | 0; let x = Math.imul(s ^ s >>> 15, 1 | s); x = x + Math.imul(x ^ x >>> 7, 61 | x) ^ x; return ((x ^ x >>> 14) >>> 0) / 4294967296; }; }
+const C = { paper: '#f3eee2', line: '#e4ddcd', grid: '#b9b2a6', ink: '#2d2c35', num: '#3b3a44', plum: '#241A45', yellow: '#FFD23F', red: '#FF4B4B', green: '#3ED07A', teal: '#0e3135', blue: '#7fd7ff' };
+// the camera: world point (x, y) shows at screen (216, FY), zoomed s, turned rot degrees; shake in screen pixels
+function camera(x, y, s, rot = 0, sx = 0, sy = 0) { g.setTransform(2.5, 0, 0, 2.5, 0, 0); g.translate(216 + sx, FY + sy); g.rotate(rot * Math.PI / 180); g.scale(s, s); g.translate(-x, -y); }
+const screen = () => g.setTransform(2.5, 0, 0, 2.5, 0, 0);
+const shake = (t, at, d = .35, amp = 9) => t < at || t > at + d ? [0, 0] : [amp * (1 - (t - at) / d) * Math.sin((t - at) * 97), amp * .7 * (1 - (t - at) / d) * Math.cos((t - at) * 83)];
+function text(s, x, y, size, col, weight = 700, stroke = 0, strokeCol = C.plum, align = 'center') {
+  g.font = `${weight} ${size}px Fredoka`; g.textAlign = align; g.textBaseline = 'middle';
+  if (stroke) { g.lineJoin = 'round'; g.lineWidth = stroke; g.strokeStyle = strokeCol; g.strokeText(s, x, y); }
+  g.fillStyle = col; g.fillText(s, x, y);
+}
+function img(id, x, y, w, rot = 0, sx = 1, sy = 1, alpha = 1) { // centred
+  const im = IMG(id); if (!im.naturalWidth) return; const h = w * im.naturalHeight / im.naturalWidth;
+  g.save(); g.globalAlpha *= alpha; g.translate(x, y); g.rotate(rot); g.scale(sx, sy); g.drawImage(im, -w / 2, -h / 2, w, h); g.restore();
+}
+function paperBG(x0, y0, x1, y1, col = C.paper, lines = C.line) { g.fillStyle = col; g.fillRect(x0, y0, x1 - x0, y1 - y0); g.strokeStyle = lines; g.lineWidth = 1; g.beginPath(); for (let y = Math.ceil(y0 / 28) * 28 + 12; y < y1; y += 28) { g.moveTo(x0, y); g.lineTo(x1, y); } g.stroke(); }
+function pencil(x, y, rot = 35, s = 1) {
+  g.save(); g.translate(x, y); g.rotate(rot * Math.PI / 180); g.scale(s, s);
+  g.fillStyle = '#f2c79a'; g.beginPath(); g.moveTo(0, 0); g.lineTo(-7, -18); g.lineTo(7, -18); g.fill();
+  g.fillStyle = C.ink; g.beginPath(); g.moveTo(0, 0); g.lineTo(-2.6, -6.7); g.lineTo(2.6, -6.7); g.fill();
+  g.fillStyle = '#FFC531'; g.fillRect(-7, -118, 14, 100); g.fillStyle = '#f0a91d'; g.fillRect(-7, -118, 4.5, 100);
+  g.fillStyle = '#ff8fa3'; g.fillRect(-7, -132, 14, 14); g.fillStyle = '#b8b8c8'; g.fillRect(-7, -122, 14, 5);
+  g.restore();
+}
+function check(x, y, s, col = C.green) { if (s <= 0) return; g.save(); g.translate(x, y); g.scale(s, s); g.fillStyle = col; g.strokeStyle = C.plum; g.lineWidth = 3; g.beginPath(); g.arc(0, 0, 16, 0, 7); g.fill(); g.stroke(); g.strokeStyle = '#fff'; g.lineWidth = 4.5; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath(); g.moveTo(-7, 0); g.lineTo(-2, 6); g.lineTo(8, -6); g.stroke(); g.restore(); }
+function cross(x, y, s) { if (s <= 0) return; g.save(); g.translate(x, y); g.scale(s, s); g.fillStyle = C.red; g.strokeStyle = C.plum; g.lineWidth = 3; g.beginPath(); g.arc(0, 0, 16, 0, 7); g.fill(); g.stroke(); g.strokeStyle = '#fff'; g.lineWidth = 4.5; g.lineCap = 'round'; g.beginPath(); g.moveTo(-6, -6); g.lineTo(6, 6); g.moveTo(6, -6); g.lineTo(-6, 6); g.stroke(); g.restore(); }
+function bubble(s, x, y, sc, col = '#fff', tc = C.plum) { if (sc <= 0) return; g.save(); g.translate(x, y); g.scale(sc, sc); g.fillStyle = col; g.strokeStyle = C.plum; g.lineWidth = 3; g.beginPath(); g.arc(0, 0, 15, 0, 7); g.fill(); g.stroke(); text(s, 0, 1, 20, tc, 700); g.restore(); }
+function heart(x, y, s, col = '#ff6b9a') { g.save(); g.translate(x, y); g.scale(s, s); g.fillStyle = col; g.strokeStyle = C.plum; g.lineWidth = 2.5; g.beginPath(); g.moveTo(0, 6); g.bezierCurveTo(-14, -4, -8, -16, 0, -8); g.bezierCurveTo(8, -16, 14, -4, 0, 6); g.fill(); g.stroke(); g.restore(); }
+function bolt(x, y, s, col = C.yellow) { g.save(); g.translate(x, y); g.scale(s, s); g.fillStyle = col; g.strokeStyle = C.plum; g.lineWidth = 1.6; g.beginPath(); g.moveTo(2, -10); g.lineTo(-6, 1); g.lineTo(-1, 1); g.lineTo(-3, 10); g.lineTo(6, -2); g.lineTo(1, -2); g.closePath(); g.fill(); g.stroke(); g.restore(); }
+
+// ---------------------------------------------------------------- square Slitherlink puzzles
+// a region of cells (connected, no holes, no corner-only touches): its outline is one loop
+function makePuzzle(n, seed, fill = .42, showP = .55) {
+  const R = rng(seed), inR = new Set(), k = (r, c) => r + ',' + c, has = (r, c) => inR.has(k(r, c));
+  const target = Math.max(3, Math.round(n * n * fill)), mid = n >> 1;
+  inR.add(k(mid, mid));
+  const holes = () => { // every empty cell must reach the outside
+    const seen = new Set(), st = []; for (let i = -1; i <= n; i++) for (const [r, c] of [[-1, i], [n, i], [i, -1], [i, n]]) { st.push([r, c]); seen.add(k(r, c)); }
+    while (st.length) { const [r, c] = st.pop(); for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const a = r + dr, b = c + dc; if (a < -1 || b < -1 || a > n || b > n || seen.has(k(a, b)) || has(a, b)) continue; seen.add(k(a, b)); st.push([a, b]); } }
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (!has(r, c) && !seen.has(k(r, c))) return true; return false;
+  };
+  const pinch = (r, c) => { for (const [dr, dc] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) if (has(r + dr, c + dc) && !has(r + dr, c) && !has(r, c + dc)) return true; return false; };
+  for (let tries = 0; inR.size < target && tries < 5000; tries++) {
+    const cells = [...inR].map(s => s.split(',').map(Number)), [r0, c0] = cells[Math.floor(R() * cells.length)];
+    const [dr, dc] = [[1, 0], [-1, 0], [0, 1], [0, -1]][Math.floor(R() * 4)], r = r0 + dr, c = c0 + dc;
+    if (r < 0 || c < 0 || r >= n || c >= n || has(r, c) || pinch(r, c)) continue;
+    inR.add(k(r, c)); if (holes()) inR.delete(k(r, c));
+  }
+  const edges = []; // [x1,y1,x2,y2] in grid units
+  for (const s of inR) { const [r, c] = s.split(',').map(Number);
+    if (!has(r - 1, c)) edges.push([c, r, c + 1, r]); if (!has(r + 1, c)) edges.push([c, r + 1, c + 1, r + 1]);
+    if (!has(r, c - 1)) edges.push([c, r, c, r + 1]); if (!has(r, c + 1)) edges.push([c + 1, r, c + 1, r + 1]); }
+  const nums = [], shown = [];
+  for (let r = 0; r < n; r++) { nums.push([]); shown.push([]); for (let c = 0; c < n; c++) { let v = 0; for (const [a, b] of [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]]) if (has(r, c) !== has(a, b)) v++; nums[r].push(v); shown[r].push(R() < showP); } }
+  // walk the outline in order
+  const adj = new Map(), vk = (x, y) => x + ',' + y; for (const [x1, y1, x2, y2] of edges) { for (const [a, b] of [[vk(x1, y1), [x2, y2]], [vk(x2, y2), [x1, y1]]]) { if (!adj.has(a)) adj.set(a, []); adj.get(a).push(b); } }
+  const [sx, sy] = edges[0], loop = [[sx, sy]]; let prev = null, cur = [sx, sy];
+  for (let i = 0; i < edges.length; i++) { const nx = adj.get(vk(...cur)).find(p => !prev || vk(...p) !== vk(...prev)); prev = cur; cur = nx; loop.push(cur); if (vk(...cur) === vk(sx, sy)) break; }
+  return { n, nums, shown, loop };
+}
+// the 3 x 3 from the paper shots (top row 3 2 1): the 3 top-left, the 1 top-right
+const BASE = { n: 3, nums: [[3, 2, 1], [2, 2, 2], [1, 2, 3]], shown: [[1, 1, 1], [1, 1, 1], [1, 1, 1]], loop: [[0, 0], [1, 0], [2, 0], [2, 1], [2, 2], [3, 2], [3, 3], [2, 3], [1, 3], [1, 2], [1, 1], [0, 1], [0, 0]] };
+const loopLen = pz => pz.loop.length - 1;
+const loopAt = (pz, u) => { const L = loopLen(pz), f = cl(u) * L, i = Math.min(L - 1, Math.floor(f)), v = f - i, a = pz.loop[i], b = pz.loop[i + 1]; return [lerp(a[0], b[0], v), lerp(a[1], b[1], v)]; };
+// draw a puzzle with its top-left corner at (x0, y0), cell size A. o: numA, prog (0..1 of the loop drawn), ink, lw
+function drawPuzzle(pz, x0, y0, A, o = {}) {
+  const n = pz.n, numA = o.numA ?? 1, prog = o.prog ?? 0;
+  g.strokeStyle = o.gridCol || C.grid; g.lineWidth = Math.max(.8, A * .02); g.beginPath();
+  for (let i = 0; i <= n; i++) { g.moveTo(x0, y0 + i * A); g.lineTo(x0 + n * A, y0 + i * A); g.moveTo(x0 + i * A, y0); g.lineTo(x0 + i * A, y0 + n * A); } g.stroke();
+  if (o.under) o.under(x0, y0, A);
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) { if (!pz.shown[r][c]) continue; const a = typeof numA === 'function' ? numA(r, c) : numA; if (a <= 0) continue; g.globalAlpha = Math.min(1, a); const s = a < 1 ? back(a) : 1; g.save(); g.translate(x0 + (c + .5) * A, y0 + (r + .5) * A); g.scale(s, s); text(String(pz.nums[r][c]), 0, A * .04, A * .46, o.numCol || C.num, 600); g.restore(); g.globalAlpha = 1; }
+  g.fillStyle = C.num; for (let r = 0; r <= n; r++) for (let c = 0; c <= n; c++) { g.beginPath(); g.arc(x0 + c * A, y0 + r * A, Math.max(1.4, A * .042), 0, 7); g.fill(); }
+  let tip = null;
+  if (prog > 0) {
+    const L = loopLen(pz), f = cl(prog) * L; g.strokeStyle = o.ink || C.ink; g.lineWidth = o.lw || Math.max(2.5, A * .065); g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath();
+    g.moveTo(x0 + pz.loop[0][0] * A, y0 + pz.loop[0][1] * A);
+    for (let i = 0; i < L && i < f; i++) { const v = Math.min(1, f - i), a = pz.loop[i], b = pz.loop[i + 1]; tip = [x0 + lerp(a[0], b[0], v) * A, y0 + lerp(a[1], b[1], v) * A]; g.lineTo(...tip); }
+    g.stroke();
+  }
+  return tip;
+}
+// the same loop as a glowing electric line (points in screen/world units)
+function glowLine(pts, a, t, width = 6) {
+  if (a <= 0) return; g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
+  const path = () => { g.beginPath(); g.moveTo(...pts[0]); for (const p of pts.slice(1)) g.lineTo(...p); };
+  g.globalAlpha = a * (.55 + .2 * Math.sin(t * 23)); g.strokeStyle = '#5fc8ff'; g.lineWidth = width * 3.4; g.filter = 'blur(7px)'; path(); g.stroke(); g.filter = 'none';
+  g.globalAlpha = a; g.strokeStyle = C.blue; g.lineWidth = width; path(); g.stroke(); g.strokeStyle = '#fff'; g.lineWidth = width * .38; path(); g.stroke();
+  g.restore();
+}
+function sparksAlong(pts, t, a, n = 7) { // bright dots running round a closed path
+  if (a <= 0) return; const segs = []; let L = 0; for (let i = 0; i < pts.length - 1; i++) { const d = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]); segs.push(d); L += d; }
+  for (let k = 0; k < n; k++) { let d = ((t * 140 + k * L / n) % L + L) % L, i = 0; while (d > segs[i]) { d -= segs[i]; i++; } const u = d / segs[i], x = lerp(pts[i][0], pts[i + 1][0], u), y = lerp(pts[i][1], pts[i + 1][1], u);
+    g.save(); g.globalAlpha = a; g.fillStyle = '#fff'; g.shadowColor = '#9fe6ff'; g.shadowBlur = 12; g.beginPath(); g.arc(x, y, 3.2, 0, 7); g.fill(); g.restore(); }
+}
+function lightning(x1, y1, x2, y2, seed, a = 1) { const R = rng(seed); g.save(); g.globalAlpha = a; g.strokeStyle = '#e9fbff'; g.shadowColor = '#5fc8ff'; g.shadowBlur = 14; g.lineWidth = 3; g.lineJoin = 'round'; g.beginPath(); g.moveTo(x1, y1); for (let i = 1; i < 7; i++) { const u = i / 7; g.lineTo(lerp(x1, x2, u) + (R() - .5) * 22, lerp(y1, y2, u) + (R() - .5) * 22); } g.lineTo(x2, y2); g.stroke(); g.restore(); }
+
+// ================================================================= the scenes (v3: calm. The camera stays still; paper, a pencil
+// and a yellow marker. No stamps, badges, ticks, hearts, shakes or flashes.)
+const SC = {};
+// the look (after the Zodiac Battles intro, in the game's own colours): a flat dark field with a faint dot grid;
+// the puzzles are cream cards that spring in
+function field() {
+  screen(); g.fillStyle = '#13343c'; g.fillRect(0, 0, 432, 768);
+  g.fillStyle = 'rgba(255,255,255,.075)'; g.beginPath(); for (let y = 9; y < 768; y += 18) for (let x = 9; x < 432; x += 18) { g.moveTo(x + 1.1, y); g.arc(x, y, 1.1, 0, 7); } g.fill();
+  const vg = g.createRadialGradient(216, 330, 80, 216, 384, 560); vg.addColorStop(0, 'rgba(70,150,160,.16)'); vg.addColorStop(1, 'rgba(0,0,0,.38)'); g.fillStyle = vg; g.fillRect(0, 0, 432, 768);
+}
+function card(x, y, w, h, rot = 0, s = 1, inner = null, alpha = 1) {
+  if (alpha <= 0 || s <= 0) return; g.save(); g.globalAlpha *= alpha; g.translate(x, y); g.rotate(rot); g.scale(s, s);
+  g.shadowColor = 'rgba(0,10,15,.5)'; g.shadowBlur = 26; g.shadowOffsetY = 10; g.fillStyle = '#f6f1e5'; g.beginPath(); g.roundRect(-w / 2, -h / 2, w, h, 12); g.fill(); g.shadowColor = 'transparent';
+  if (inner) inner();
+  g.restore();
+}
+const soft = u => { if (u >= 1) return 1; const c = 1.15; return 1 + (c + 1) * Math.pow(u - 1, 3) + c * Math.pow(u - 1, 2); }; // a small spring
+const springIn = (t, a, d = .45) => soft(cl((t - a) / d));
+const camEase = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2, GRAPHITE = '#3a3942';
+// the first fraction u (by length) of a polyline; polyLine strokes it and returns its tip
+function polyCut(pts, u) {
+  let L = 0; const d = []; for (let i = 0; i < pts.length - 1; i++) { const l = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]); d.push(l); L += l; }
+  let left = cl(u) * L; const out = [pts[0]];
+  for (let i = 0; i < d.length && left > 0; i++) { const v = Math.min(1, left / d[i]); out.push([lerp(pts[i][0], pts[i + 1][0], v), lerp(pts[i][1], pts[i + 1][1], v)]); left -= d[i]; }
+  return out;
+}
+function polyLine(pts, u, draw = true) { const p = polyCut(pts, u); if (draw && p.length > 1) { g.beginPath(); g.moveTo(...p[0]); for (const q of p.slice(1)) g.lineTo(...q); g.stroke(); } return p[p.length - 1]; }
+// the pencil: segs = [[from, to, time -> tip]]. It slides in along its own length before a stroke, glides between strokes
+// that are close together and slides out after the last one. The camera never follows it.
+function pencilPath(t, segs, s = .8) {
+  const OFF = [150, -240], put = (p, k) => pencil(p[0] + OFF[0] * k, p[1] + OFF[1] * k, 32, s), near = (a, b) => b && a && b[0] - a[1] < .6;
+  for (let i = 0; i < segs.length; i++) {
+    const [a, b, f] = segs[i], prev = segs[i - 1], nx = segs[i + 1];
+    if (t >= a && t <= b) return put(f(t), 0);
+    if (t > b && near(segs[i], nx) && t < nx[0]) { const u = camEase((t - b) / (nx[0] - b)), p = f(b), q = nx[2](nx[0]); return put([lerp(p[0], q[0], u), lerp(p[1], q[1], u)], 0); }
+    if (t < a && t > a - .35 && !near(prev, segs[i])) return put(f(a), 1 - camEase((t - a + .35) / .35));
+    if (t > b && t < b + .4 && !near(segs[i], nx)) return put(f(b), camEase((t - b) / .4));
+  }
+}
+
+// ---- hook: an empty field; the puzzle springs up from small to large; the pencil solves it (the words are the captions)
+const HOOKPZ = makePuzzle(5, 11, .44, .62), HA = 52, HX = 216 - 2.5 * HA, HY = FY - 2.5 * HA;
+SC.hook = t => {
+  const ds = P('drawStart'), de = P('drawEnd'), u = springIn(t, .08, .55);
+  const tip = tt => { const v = loopAt(HOOKPZ, camEase(span(tt, ds, de))); return [HX + v[0] * HA, HY + v[1] * HA]; };
+  field(); camera(216, FY + 6, 1.12);
+  card(216, FY + 6, 330, 330, -.015 - .2 * (1 - u), lerp(.3, 1, u), () => { g.translate(-216, -FY - 6); drawPuzzle(HOOKPZ, HX, HY, HA, { prog: camEase(span(t, ds, de)), lw: 3.6 }); }, cl((t - .08) / .15));
+  pencilPath(t, [[ds, de, tip]], .72);
+};
+
+// ---- rule: the 3 x 3 is there first; the pencil comes in on "You draw a loop", draws it quickly and leaves;
+//      then a yellow marker shows the 3 (three sides) and the 1 (one side)
+SC.rule = t => {
+  const you = P('you'), de = P('drawEnd'), nums = P('numbers'), gave = P('gave');
+  const A = 86, x0 = 216 - 1.5 * A, y0 = FY - 1.5 * A;
+  const u = springIn(t, 0, .4);
+  field(); camera(216, FY, 1.15, 0);
+  card(216, FY + 4, 330, 330, .012, lerp(.8, 1, u), () => {
+    g.translate(-216, -FY - 4);
+    const under = () => {
+      g.lineCap = 'round'; g.strokeStyle = 'rgba(255,214,60,.85)'; g.lineWidth = 16;
+      [[0, 0, 1, 0], [0, 0, 0, 1], [0, 1, 1, 1]].forEach(([a, b, c, d], i) => { const v = span(t, nums + i * .3, nums + .25 + i * .3); if (v > 0) { g.beginPath(); g.moveTo(x0 + a * A, y0 + b * A); g.lineTo(x0 + lerp(a, c, v) * A, y0 + lerp(b, d, v) * A); g.stroke(); } });
+      const v1 = span(t, gave + .1, gave + .4); if (v1 > 0) { g.beginPath(); g.moveTo(x0 + 2 * A, y0); g.lineTo(x0 + 2 * A, y0 + v1 * A); g.stroke(); }
+    };
+    drawPuzzle(BASE, x0, y0, A, { prog: camEase(span(t, you, de)), lw: 5, under });
+  }, cl(t / .12));
+  pencilPath(t, [[you, de, tt => { const v = loopAt(BASE, camEase(span(tt, you, de))); return [x0 + v[0] * A, y0 + v[1] * A]; }]], .85);
+};
+
+// ---- hooked ("I couldn't stop playing"): solved puzzles land on top of each other, one after another
+const PILE = Array.from({ length: 6 }, (_, i) => { const R = rng(90 + i); return { dx: (R() - .5) * 60, dy: (R() - .5) * 50, w: 250 + R() * 40, rot: (R() - .5) * .4, from: R() < .5 ? -1 : 1, pz: makePuzzle([5, 6, 7, 8, 6, 7][i], 60 + i, .42, .5) }; });
+SC.hooked = t => {
+  field(); camera(216, FY, 1.0);
+  const step = Math.max(.3, (DUR - .7) / PILE.length);
+  PILE.forEach((p, i) => { const a = i * step, u = eOut(span(t, a, a + .42)); if (u <= 0) return;
+    card(216 + p.dx + p.from * 90 * (1 - u), FY + 40 + p.dy + 560 * (1 - u), p.w, p.w, p.rot + p.from * .5 * (1 - u), 1, () => { const n = p.pz.n, A = (p.w - 30) / n; drawPuzzle(p.pz, -n * A / 2, -n * A / 2, A, { prog: 1, lw: Math.max(2, A * .08) }); }); });
+};
+
+// ---- cute ("why not make my own version of it? But cute."): a frame springs in and the edit plays a GIF in it
+//      (GIFBOX, in screen units); on "cute" the frame flies off and a baby zombie springs up in front of a yellow circle
+const GIFBOX = { x: 216, y: 345, w: 360, h: 292 };
+SC.cute = t => {
+  const gi = P('gifIn'), go = P('gifOut'), cute = P('cute');
+  field();
+  const u = springIn(t, gi, .4), out = eIn(cl((t - go) / .3));
+  if (t >= gi && out < 1) { const B = GIFBOX; g.save(); g.translate(B.x, B.y - out * 560); g.rotate(-.03 * out); g.scale(lerp(.5, 1, u), lerp(.5, 1, u));
+    g.shadowColor = 'rgba(0,10,15,.5)'; g.shadowBlur = 26; g.shadowOffsetY = 10; g.fillStyle = '#f6f1e5'; g.beginPath(); g.roundRect(-B.w / 2 - 9, -B.h / 2 - 9, B.w + 18, B.h + 18, 14); g.fill(); g.shadowColor = 'transparent';
+    g.fillStyle = '#0c2329'; g.fillRect(-B.w / 2, -B.h / 2, B.w, B.h); g.restore(); }
+  const z = cl((t - cute + .18) / .5);
+  if (z > 0) { const s = soft(z); if (P('circle', 0) > 0) { /* a yellow circle behind (off: the zombie reads well on the dark field) */ g.fillStyle = C.yellow; g.globalAlpha = .95; g.beginPath(); g.arc(216, FY + 8, 168 * eOut(cl(z * 1.4)), 0, 7); g.fill(); g.globalAlpha = 1; }
+    img('zFull', 216, FY + 38 + 40 * (1 - s), 205 * lerp(.4, 1, s), 0, 1, 1, cl(z * 5)); }
+};
+
+// ---- transform, all in pencil: the square puzzle is crossed out; hexagons are sketched; the loop is drawn round
+//      them and lights up as an electric fence; baby zombies go inside; robots come in and get zapped
+const IN = new Set(['0,0', '0,1', '1,1', '2,1', '2,2']), TA = 90, TCX = 216, TCY = FY + 10, hexR2 = 54, hw2 = Math.sqrt(3) * hexR2;
+const hxP = (r, c) => { const x = TCX + (c - 1) * hw2 + (r % 2 ? hw2 / 2 : 0) - hw2 / 4, y = TCY + (r - 1) * hexR2 * 1.5; return [-90, -30, 30, 90, 150, 210].map(d => [x + hexR2 * Math.cos(d * Math.PI / 180), y + hexR2 * Math.sin(d * Math.PI / 180)]); };
+const sqP = (r, c) => { const x = TCX + (c - 1) * TA, y = TCY + (r - 1) * TA, h = TA / 2; return [[x, y - h], [x + h, y - h], [x + h, y + h], [x, y + h], [x - h, y + h], [x - h, y - h]]; };
+const sqNb = (r, c, k) => [[r - 1, c], [r, c + 1], [r + 1, c], [r + 1, c], [r, c - 1], [r - 1, c]][k];
+const mixC = (c1, c2, u) => '#' + [0, 2, 4].map(i => Math.round(lerp(parseInt(c1.slice(1 + i, 3 + i), 16), parseInt(c2.slice(1 + i, 3 + i), 16), u)).toString(16).padStart(2, '0')).join('');
+const hxNb = (r, c, k) => { const o = r % 2; return [[r - 1, c + o], [r, c + 1], [r + 1, c + o], [r + 1, c + o - 1], [r, c - 1], [r - 1, c + o - 1]][k]; };
+const inside = ([r, c]) => IN.has(r + ',' + c);
+function hexLoop() {
+  const es = []; for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) if (inside([r, c])) { const p = hxP(r, c); for (let k = 0; k < 6; k++) if (!inside(hxNb(r, c, k))) es.push([p[k], p[(k + 1) % 6]]); }
+  const key = p => p[0].toFixed(1) + ',' + p[1].toFixed(1), out = [es[0][0], es[0][1]], used = new Set([0]);
+  while (used.size < es.length) { const end = key(out[out.length - 1]); const i = es.findIndex((e, j) => !used.has(j) && (key(e[0]) === end || key(e[1]) === end)); if (i < 0) break; used.add(i); out.push(key(es[i][0]) === end ? es[i][1] : es[i][0]); }
+  return out;
+}
+const HEXLOOP = hexLoop(), HEXCELLS = [];
+for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) { const p = hxP(r, c); HEXCELLS.push([...p, p[0]]); }
+const cellXY = (r, c) => { const p = hxP(r, c); return [p.reduce((a, q) => a + q[0], 0) / 6, p.reduce((a, q) => a + q[1], 0) / 6]; };
+function fence(pts, a, t, boost) {
+  if (a <= 0 || pts.length < 2) return; g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
+  const path = () => { g.beginPath(); g.moveTo(...pts[0]); for (const q of pts.slice(1)) g.lineTo(...q); };
+  g.globalAlpha = a * Math.min(1, .45 + .07 * Math.sin(t * 5) + .3 * boost); g.strokeStyle = '#5fc8ff'; g.lineWidth = 20 + 5 * boost; g.filter = 'blur(8px)'; path(); g.stroke(); g.filter = 'none';
+  g.globalAlpha = a; g.strokeStyle = C.blue; g.lineWidth = 6; path(); g.stroke(); g.strokeStyle = '#fff'; g.lineWidth = 2.2; path(); g.stroke(); g.restore();
+}
+const ROBOTS = [[1, 0], [0, 2], [1, 2]];
+SC.transform = t => {
+  const sq = P('squares'), hx = P('hexagon'), el = P('electric'), baby = P('baby'), rob = P('robots'), zap = P('zap');
+  field(); camera(TCX, TCY, 1.1, 0); card(TCX, TCY, 372, 352, 0, lerp(.85, 1, springIn(t, 0, .4)), null, cl(t / .12));
+  // 1-2. the square puzzle turns into the hexagon puzzle: each square's corners slide to its hexagon's, the loop and the
+  //      numbers move with them (no cross-out)
+  const m = eIO(span(t, sq - .05, hx + .45)), numA = 1 - span(t, baby - .35, baby - .05);
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  const dotA = 1 - span(m, 0, .3); if (dotA > 0) { g.fillStyle = C.num; g.globalAlpha = dotA; for (let r = 0; r <= 3; r++) for (let c = 0; c <= 3; c++) { g.beginPath(); g.arc(TCX + (c - 1.5) * TA, TCY + (r - 1.5) * TA, 3, 0, 7); g.fill(); } g.globalAlpha = 1; }
+  const cells = [];
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
+    const S0 = sqP(r, c), H0 = hxP(r, c), p = S0.map((q, i) => [lerp(q[0], H0[i][0], m), lerp(q[1], H0[i][1], m)]);
+    cells.push({ r, c, p });
+    g.strokeStyle = mixC(C.grid, GRAPHITE, m); g.lineWidth = lerp(1.6, 2.4, m); g.beginPath(); p.forEach((q, i) => g[i ? 'lineTo' : 'moveTo'](...q)); g.closePath(); g.stroke();
+  }
+  g.strokeStyle = C.ink; g.lineWidth = 5;
+  for (const { r, c, p } of cells) { if (!inside([r, c])) continue; for (let k = 0; k < 6; k++) { const v = (inside(sqNb(r, c, k)) ? 0 : 1) * (1 - m) + (inside(hxNb(r, c, k)) ? 0 : 1) * m; if (v > .01) { g.globalAlpha = v; g.beginPath(); g.moveTo(...p[k]); g.lineTo(...p[(k + 1) % 6]); g.stroke(); } } }
+  g.globalAlpha = 1;
+  if (numA > 0) for (const { r, c, p } of cells) { const mx = p.reduce((a, q) => a + q[0], 0) / 6, my = p.reduce((a, q) => a + q[1], 0) / 6; g.globalAlpha = numA; text(String(BASE.nums[r][c]), mx, my + 2, lerp(38, 30, m), GRAPHITE, 600); g.globalAlpha = 1; }
+  // 3. the loop lights up as an electric fence, running round from where it starts
+  const boost = Math.max(0, 1 - Math.abs(t - zap - .05) / .3);
+  fence(polyCut(HEXLOOP, camEase(span(t, el - .1, el + .65))), 1, t, boost);
+  // 5. baby zombies settle inside
+  [[0, 0], [1, 1], [2, 2]].forEach(([r, c], i) => { const u = camEase(span(t, baby - .1 + i * .18, baby + .35 + i * .18)); if (u <= 0) return; const [x, y] = cellXY(r, c); img('zFace', x, y + 4 - 12 * (1 - u), 58, 0, 1, 1, u); });
+  // 6. robots roll in from outside; 7. ZAP: they are thrown back and fade
+  ROBOTS.forEach(([r, c], i) => {
+    const [x, y] = cellXY(r, c), dx = x - TCX, dy = y - TCY, d = Math.hypot(dx, dy), ux = dx / d, uy = dy / d;
+    const inU = camEase(span(t, rob - .6 + i * .1, rob + i * .1)), hit = t >= zap ? eOut(span(t, zap, zap + .6)) : 0;
+    if (inU <= 0) return;
+    const far = 240 * (1 - inU) + 60 * hit, px = x + ux * far, py = y + uy * far;
+    const rot = .06 * Math.sin(t * 8 + i * 2) * (1 - hit) + hit * (i % 2 ? -.5 : .5), a = 1 - span(t, zap + .35, zap + .8);
+    if (a > 0) { img('rFace', px, py, 60, rot, 1, 1, a); if (t >= zap) img('rAlarm', px, py - 36, 34, rot, 1, 1, a); }
+    if (t >= zap && t < zap + .22) lightning(lerp(x, TCX, .45), lerp(y, TCY, .45), px, py, 7 + i, 1 - (t - zap) / .22);
+  });
+};
+
+function render(t) { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, 1080, 1920); g.globalAlpha = 1; g.filter = 'none'; SC[SCENE](t); }
+</script></body></html>
