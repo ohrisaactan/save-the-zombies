@@ -32,10 +32,13 @@ const ICONS = {
   undo: '<path d="M9 14l-4 -4l4 -4"/><path d="M5 10h11a4 4 0 1 1 0 8h-1"/>',
   bulb: '<path d="M3 12h1m8 -9v1m8 8h1m-15.4 -6.4l.7 .7m12.1 -.7l-.7 .7"/><path class="glass" d="M9 16a5 5 0 1 1 6 0a3.5 3.5 0 0 0 -1 3a2 2 0 0 1 -4 0a3.5 3.5 0 0 0 -1 -3"/><path d="M9.7 17h4.6"/>',
   x: '<path d="M18 6l-12 12M6 6l12 12"/>',
-  maybe: '<path d="M5 19l1-4.4L15.6 5a2.2 2.2 0 0 1 3.2 3.2L9.4 18z"/><path d="M13.6 7l3.2 3.2"/>', // the Maybe switch: a pencil (yellow fences are pencil notes for a guess)
-  nofence: '<path d="M1 12h4.6M18.4 12h4.6"/><path d="M8.3 8.3l7.4 7.4M15.7 8.3l-7.4 7.4"/>', // the X switch: an edge with an X on it (no fence here), unlike the close cross
+  maybe: '<g stroke-width="3"><path d="M5 19l1-4.4L15.6 5a2.2 2.2 0 0 1 3.2 3.2L9.4 18z"/><path d="M13.6 7l3.2 3.2"/></g>', // the Maybe switch: a pencil (yellow fences are pencil notes for a guess); the designer tried solid ones and kept this (2026-12-21)
+  // the X switch: one big X (no fence here), as thick as the pencil and heavier than the close cross
+  nofence: '<path d="M6 6l12 12M18 6l-12 12" stroke-width="3"/>', // as thick as the pencil (designer, 2026-12-21)
   next: '<path d="M9 6l6 6l-6 6"/>',
-  fence: '<path d="M13.5 2.5l-8 11h6l-1.5 8l8 -11h-6z" fill="currentColor" stroke-width="1.6"/>', // the Fence switch: a lightning bolt (fences carry the power)
+  // the Fence switch: a lightning bolt (fences carry the power), a chunky outline as thick as the pencil and X so the
+  // space inside shows; it fills in solid while Fence is the chosen mode (designer, 2026-12-21; see #mode in style.css)
+  fence: '<path d="M14.5 2L4.5 13.5H11L9.5 22L19.5 10H13Z" stroke-width="3"/>',
   grid: '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/>',
   question: '<path d="M8 8a3.5 3 0 0 1 3.5 -3h1a3.5 3 0 0 1 3.5 3a3 3 0 0 1 -2 3a3 4 0 0 0 -2 4"/><path d="M12 19v.01"/>',
   settings: '<path d="M10.325 4.317c.426 -1.756 2.924 -1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543 -.94 3.31 .826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756 .426 1.756 2.924 0 3.35a1.724 1.724 0 0 0 -1.066 2.573c.94 1.543 -.826 3.31 -2.37 2.37a1.724 1.724 0 0 0 -2.572 1.065c-.426 1.756 -2.924 1.756 -3.35 0a1.724 1.724 0 0 0 -2.573 -1.066c-1.543 .94 -3.31 -.826 -2.37 -2.37a1.724 1.724 0 0 0 -1.065 -2.572c-1.756 -.426 -1.756 -2.924 0 -3.35a1.724 1.724 0 0 0 1.066 -2.573c-.94 -1.543 .826 -3.31 2.37 -2.37c1 .608 2.296 .07 2.572 -1.065z"/><path d="M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"/>',
@@ -796,6 +799,13 @@ function loadLevel(i) {
   i = Math.max(0, Math.min(i, list.length - 1));
   const L = list[i];
   G.idx = i; G.level = L;
+  hideModeTips(false);
+  // The Fence / Maybe / X switch stays hidden until the first level with a crossed-out bolt, where X marks are taught:
+  // new players were unsure whether to touch it (Reddit, 2026-12-21). Tapping still builds fences meanwhile.
+  const firstZero = list.findIndex(l => l.cells.some(c => c.clue === 0));
+  const early = firstZero > 0 && i < firstZero;
+  $('#mode').classList.toggle('early', early);
+  if (early && G.mode && G.mode !== 'fence') setMode('fence');
   G.board = Engine.levelBoard(L.cells, L.fixed, L.spinners); // a bolt tile's number counts only the fences the player builds
   G.fixed = new Set(Engine.fixedEdges(G.board, L.fixed)); // old fences: built from the start, never removed
   G.st = Engine.startState(G.board, L.fixed);
@@ -826,7 +836,7 @@ function loadLevel(i) {
   $('#lvl').textContent = levelTitle(L, i);
   hideTip(); hushVillain();
   store.set('last', L.id);
-  G.guide = null; G.guideStarted = false; G.guideEdges = null;
+  G.guide = null; G.guideStarted = false; G.guideEdges = null; G.guideAll = false;
   levelIntro(450);
   renderDev();
   Rec.start(L, i);
@@ -838,11 +848,82 @@ function levelIntro(tauntMs) {
   setTimeout(() => {
     if (token !== G.loadToken) return;
     if (Intro.busy) { Intro.then(() => { if (token === G.loadToken) levelIntro(250); }); return; } // he waits for the level-start animation
-    villainSay(L.taunt || TAUNTS[L.id] || 'You will never finish this one!', () => { if (token === G.loadToken) startGuide(); });
+    villainSay(L.taunt || TAUNTS[L.id] || 'You will never finish this one!', () => { if (token === G.loadToken) { startGuide(); startModeTips(); } });
   }, tauntMs);
 }
+// The first time the Fence / Maybe / X switch shows (level 6, after Dr. Brainstein has spoken), a bubble above it
+// points at each button in turn with what it does; Next goes on, Got it ends it for good (designer, 2026-12-21:
+// Reddit players were unsure what the buttons were, and the designer preferred this to names under them).
+const MODE_TIPS = [
+  ['#modeFence', '<b>Fence</b>: tap a side to build a fence. You’ve been using this one all along!'],
+  ['#modeMaybe', '<b>Maybe</b>: not sure yet? Pencil in a yellow guess. Tap it with Fence later to make it real.'],
+  ['#modeX', '<b>X mark</b>: mark a side that can’t have a fence, like the sides of a crossed-out bolt.'],
+];
+let modeTipAt = -1, modeTipSel = null; // which step is up (-1: none) and the button its arrow points at
+function startModeTips() {
+  if (modeTipAt >= 0 || store.get('modeTipsSeen', false) || $('#mode').classList.contains('early') || G.solved || overlayOpen()) return;
+  showModeTip(0);
+}
+function showModeTip(k) {
+  modeTipAt = k;
+  const [sel, html] = MODE_TIPS[k];
+  bubbleAt(sel, html, k < MODE_TIPS.length - 1 ? 'Next' : 'Got it', (k + 1) + '/' + MODE_TIPS.length);
+}
+// the bubble over the switch: its words, the button its arrow points at (that one glows), and a Next-style button
+function bubbleAt(sel, html, btn, num) {
+  modeTipSel = sel;
+  document.querySelectorAll('#mode button').forEach(b => b.classList.toggle('point', b.matches(sel)));
+  $('#modeTipText').innerHTML = html;
+  $('#modeTipNext').textContent = btn || ''; $('#modeTipNext').hidden = !btn;
+  $('#modeTipNum').textContent = num || '';
+  placeModeTip();
+  $('#modeTip').classList.add('show');
+}
+// the bubble sits just above the switch, its little arrow under the button it is about
+function placeModeTip() {
+  if (modeTipAt < 0 || !modeTipSel) return;
+  const box = $('#modeTip'), par = box.offsetParent.getBoundingClientRect(), m = $('#mode').getBoundingClientRect(), b = $(modeTipSel).getBoundingClientRect();
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), w = box.offsetWidth, cx = b.left + b.width / 2 - par.left;
+  const left = Math.max(rem, Math.min(par.width - w - rem, cx - w / 2));
+  box.style.bottom = (par.bottom - m.top + 1.4 * rem) + 'px';
+  box.style.left = left + 'px';
+  box.style.setProperty('--ax', (cx - left) + 'px');
+}
+function hideModeTips(done) {
+  if (done) store.set('modeTipsSeen', true);
+  if (xTry) { xTry = null; $('#modeX').classList.remove('nudge'); if (G.hintTarget && G.hintTarget.xTry) clearHint(); }
+  if (modeTipAt < 0) return;
+  modeTipAt = -1; modeTipSel = null;
+  $('#modeTip').classList.remove('show');
+  document.querySelectorAll('#mode button.point').forEach(b => b.classList.remove('point'));
+}
+// After Got it, the player tries the X once (designer, 2026-12-21): a hand taps the X mark button and the tip card
+// asks them to tap it; once they do, the sides a crossed-out bolt shares with other tiles glow (on level 6 its right
+// and bottom-right sides) with the hand on one, and marking any of them ends it. The switch stays on X so they can
+// mark the other one; the tip card says how to get back to fences.
+let xTry = null; // 'pick': waiting for X mark; 'mark': the sides glow
+const xTrySides = () => { const z = G.board.cells.filter(c => c.clue === 0); return [...new Set(z.flatMap(c => c.edges))].filter(e => { const E = G.board.edges[e]; return E.c0 >= 0 && E.c1 >= 0 && !G.st[e] && !G.fixed.has(e); }); }; // inside sides only, not the board's outer edge
+function startXTry() {
+  if (G.solved || overlayOpen() || !xTrySides().length) return;
+  xTry = 'pick';
+  modeTipAt = MODE_TIPS.length; // one step past the tips
+  if (G.mode === 'x') { xTryMark(); return; }
+  $('#modeX').classList.add('nudge');
+  setTip('<b>Try it!</b> Tap the <b>X mark</b> button.');
+}
+function xTryMark() {
+  const sides = xTrySides();
+  $('#modeX').classList.remove('nudge');
+  modeTipAt = -1; modeTipSel = null; $('#modeTip').classList.remove('show');
+  document.querySelectorAll('#mode button.point').forEach(b => b.classList.remove('point'));
+  if (!sides.length || G.solved) { xTry = null; return; }
+  xTry = 'mark';
+  setTip('Now tap a side of the <b>crossed-out bolt</b> to mark it with an X.');
+  pointAt({ e: sides[0], also: sides, v: 'x', free: true, keepMode: true, xTry: true, after: () => { xTry = null; setTip('<b>Nice!</b> No fence can go there. Tap the <b>bolt</b> button to build fences again.'); } });
+}
 // Level 1 only: the hand shows the fence between the zombie and the robot, and once that is built, the fence
-// between the zombie and the bolt. Then it stops and the player finds the rest (the Hint button still helps).
+// between the zombie and the bolt. Then all the fences still to build glow at once, with the hand on the bottom-right
+// one (designer, 2026-12-21): any one of them stops the glow, and the player finds the rest (the Hint button still helps).
 // It does not start if the player has already built a fence by themselves.
 const isGuided = () => !!G.level && G.idx === 0 && !!G.level.tutorial && !G.level.slot; // the level 1 hand guide
 function startGuide() {
@@ -861,9 +942,19 @@ function guideNext() {
   while (G.guide.length && G.st[G.guide[0]] === 1) G.guide.shift();
   if (!G.guide.length) {
     if (G.hintTarget && G.hintTarget.guide) return; // the hand is still on the last guided fence
+    // both guided fences are down: the tip card tells them how to finish, and every fence still to build glows
+    if (!G.guideAll && G.guideEdges && G.guideEdges.every(e => G.st[e] === 1) && !G.an.solved) {
+      G.guideAll = true;
+      setTip('<b>Nice!</b> Now join the sparks to close the fence around the baby.');
+      const rest = G.solSt && G.mode === 'fence' ? G.solSt.map((v, e) => v === 1 && G.st[e] !== 1 && !G.fixed.has(e) ? e : -1).filter(e => e >= 0) : [];
+      if (rest.length) {
+        const mid = e => { const E = G.board.edges[e], A = G.board.verts[E.a], B = G.board.verts[E.b]; return { x: A.x + B.x, y: A.y + B.y }; };
+        const pick = rest.reduce((a, b) => { const p = mid(a), q = mid(b); return q.y * 1.5 + q.x > p.y * 1.5 + p.x ? b : a; }); // the bottom-right one
+        pointAt({ e: pick, also: rest, v: 'fence', free: true, guide: true });
+        return;
+      }
+    }
     G.guide = null;
-    // both guided fences are down: the tip card tells them how to finish on their own
-    if (G.guideEdges && G.guideEdges.every(e => G.st[e] === 1) && !G.an.solved) setTip('<b>Nice!</b> Now join the sparks to close the fence around the baby.');
     return;
   }
   if (G.hintTarget) return;
@@ -997,6 +1088,11 @@ function drawMaybe(parent, A, B) {
 // red warning glow inside a bolt tile that has more fences than bolts
 function drawWarn(parent, c) {
   return el('polygon', { points: hexPts(c, .9), class: 'warn' }, parent);
+}
+// blue "still hungry" glow inside a bolt tile that a closed fence leaves with bolts unused (too few fences): new
+// players skip the text, so the board itself shows which tile still wants a fence (2026-12-21, from itch.io play data)
+function drawNeed(parent, c) {
+  return el('polygon', { points: hexPts(c, .9), class: 'need' }, parent);
 }
 function drawX(parent, mx, my) {
   const g = el('g', { class: 'xmark' }, parent), r = 5.6;
@@ -1144,7 +1240,7 @@ function buildBoardSVG() {
   G.spinVerts = new Set(b.spinners.flatMap(sp => b.cells[sp.cell].verts));
   G.clueEls = b.cells.filter(c => c.clue != null).map(c => drawClue(gPips, c, 'b'));
   // a bolt tile with too many fences glows red (hidden until then)
-  G.clueEls.forEach(ce => { ce.warn = drawWarn(gLit, b.cells[ce.cell]); });
+  G.clueEls.forEach(ce => { ce.warn = drawWarn(gLit, b.cells[ce.cell]); ce.need = drawNeed(gLit, b.cells[ce.cell]); });
   // characters (always on top; never hit-tested)
   G.actors.forEach(a => {
     a.el = drawFace(gActors, a.type);
@@ -1206,6 +1302,9 @@ function refresh(silent) {
     ce.pips.forEach((p, k) => p.classList.toggle('used', k < used));
     ce.g.classList.toggle('over', an.clueState[ce.cell] === 'over');
     ce.warn.classList.toggle('on', an.clueState[ce.cell] === 'over');
+    // once the fence is closed, a tile with unused bolts glows blue and its unused bolts blink
+    const short = !!an.closed && !an.solved && an.clueState[ce.cell] === 'under';
+    ce.g.classList.toggle('short', short); ce.need.classList.toggle('on', short);
     ce.num.textContent = used + '/' + ce.clue;
   });
   if (!silent && G.prevClue) {
@@ -1222,7 +1321,7 @@ function refresh(silent) {
   updateArrows();
   // the hand goes once its edge has been changed (a walker hint also after any other move: the walkers have moved)
   const t = G.hintTarget;
-  if (t && (t.spin != null ? spinGoals(t.spin).includes(G.rot[t.spin]) : G.st[t.e] === t.v || (t.timing && G.turns !== t.turns))) { clearHint(); if (t.guide) setTimeout(guideNext, 350); if (t.v === 2 && G.mode === 'x') setMode('fence'); }
+  if (t && (t.spin != null ? spinGoals(t.spin).includes(G.rot[t.spin]) : (t.any ? t.any.some(e => G.st[e] === t.v) : G.st[t.e] === t.v) || (t.timing && G.turns !== t.turns))) { clearHint(); if (t.guide) setTimeout(guideNext, 350); if (t.v === 2 && G.mode === 'x' && !t.keepMode) setMode('fence'); if (t.after) t.after(); }
   if (!G.solved && an.solved && !G.spinQ) win(); // a gear lands first
   renderDevLive();
 }
@@ -1242,7 +1341,8 @@ function showArrow(a) {
   if (a.arrowEl) a.arrowEl.classList.add('appear');
 }
 
-// A closed fence that is not the answer: say so, but never show where it is wrong (the Hint button is for help).
+// A closed fence that is not the answer: say so. Only bolt tiles show where (red: too many, blue blinking: too few);
+// anything else is for the Hint button.
 function checkClosure() {
   const an = G.an;
   if (G.solved || !an.closed || an.solved) { if (!an.closed) G.wasClosedKey = ''; return; }
@@ -1256,7 +1356,7 @@ function checkClosure() {
 // What the card says about a closed fence that is not the answer: the kind of mistake, never where it is.
 function wrongWhy(an) {
   if (an.loops > 1) return 'It has to be only <b>one</b> continuous fence!';
-  if (an.clueState.some(s => s === 'under')) return 'Not enough energy! Use up <b>all</b> the bolts.';
+  if (an.clueState.some(s => s === 'under')) return 'Not enough energy! The <b>blinking</b> bolts need fences.';
   if (an.clueState.some(s => s === 'over')) return 'Too many fences!';
   if (an.wrongActors.some(a => a.type === 'robot')) return 'Uh oh, a robot is inside the fence!';
   return 'Uh oh, a baby zombie is left outside!';
@@ -1754,6 +1854,7 @@ const spinTaps = i => Math.min(6, ...spinGoals(i).map(r => (r - G.rot[i] + 6) % 
 // The player flips the switch. Flipping to X while the level 1 guide is showing means they are playing on their
 // own: the guide and its hand go away (the guide would otherwise flip the switch back to fence).
 function pickMode(m) {
+  if (xTry === 'pick' && m === 'x') { setMode(m); xTryMark(); return; } // the X try: they tapped X mark as asked
   if (m !== 'fence' && (G.guide || (G.hintTarget && G.hintTarget.guide))) { G.guide = null; if (G.hintTarget && G.hintTarget.guide) clearHint(); }
   setMode(m);
 }
@@ -1868,13 +1969,18 @@ function pointAt(p) {
   if (p.vert != null) { const V = G.board.verts[p.vert]; el('circle', { cx: V.x * S, cy: V.y * S, r: 11, class: 'hint-ring' }, gH); }
   el('line', { x1, y1, x2, y2, class: 'hint-line' + (p.v === 'remove' ? ' wrong' : '') }, gH);
   if (p.v === 'fence') el('line', { x1, y1, x2, y2, class: 'hint-ghost' }, gH);
+  // also: more edges that glow the same way without the hand (level 1 guide); building any one of them counts
+  (p.also || []).filter(e => e !== p.e).forEach(e => {
+    const F = G.board.edges[e], C = G.board.verts[F.a], D = G.board.verts[F.b], c = { x1: C.x * S, y1: C.y * S, x2: D.x * S, y2: D.y * S };
+    el('line', { ...c, class: 'hint-line' }, gH); if (p.v === 'fence') el('line', { ...c, class: 'hint-ghost' }, gH);
+  });
   const g = el('g', { class: 'hand-at', transform: `translate(${mx.toFixed(1)} ${my.toFixed(1)})` }, G.layers.gHand);
   el('circle', { class: 'tap-ring', r: 9 }, g);
   drawHand(el('g', { class: 'hand-move' }, el('g', { transform: 'scale(1.25)' }, g)));
   // the switch at the bottom follows, so one plain tap does it (a tap in fence mode also takes a fence or X away)
   const mode = p.v === 'x' ? 'x' : 'fence'; // an X hint (beside a zero) flips the switch to X, and back once it is placed
   if (G.mode !== mode) setMode(mode);
-  G.hintTarget = { e: p.e, v: HINT_V[p.v], timing: !!p.timing, turns: G.turns, guide: !!p.guide };
+  G.hintTarget = { e: p.e, v: HINT_V[p.v], timing: !!p.timing, turns: G.turns, guide: !!p.guide, any: p.also ? [...new Set([p.e, ...p.also])] : null, keepMode: !!p.keepMode, xTry: !!p.xTry, after: p.after || null };
   if (!p.free) Sfx.hint();
 }
 // A gear in the wrong turn: a dashed ring round it and the hand taps it until its iron fits.
@@ -2179,8 +2285,6 @@ function win() {
     renderDev();
   }, Math.max(1500, robotsDone + 900));
 }
-// The win scene for robots: once the power has run round, every robot sets off at the same moment and hops up to the nearest
-// piece of fence, touches it, flickers with the shock, jumps back and is left burnt gray and smoking.
 // After the Genius level: once the stars and buttons have landed (2.5 s), Dr. Brainstein swoops in from the right,
 // types out his parting line with his gibberish voice, waits, and zooms off up and away.
 function brainsteinBye(on, token) {
@@ -2198,30 +2302,51 @@ function brainsteinBye(on, token) {
   at(gone, () => box.classList.remove('talk'));
   at(gone + 180, () => { box.classList.add('out'); Sfx.whoosh(); });
 }
+// Where a robot at `from` touches the fence on its way to the nearest baby: it goes in a straight line from its tile
+// toward the baby's tile, and the first built side on that line (iron too) is in its way. A line through a corner touches
+// the corner. If no side is in the way, it is the middle of the nearest side.
+function fenceInWay(from) {
+  const b = G.board, far = p => Math.hypot(p.x - from.x, p.y - from.y);
+  const sides = b.edges.filter(e => G.st[e.i] === 1).map(e => [b.verts[e.a], b.verts[e.b]].map(v => ({ x: v.x * S, y: v.y * S })));
+  const closest = list => list.reduce((best, p) => (!best || far(p) < far(best) - .01 ? p : best), null);
+  const baby = closest(G.actors.filter(a => a.type === 'zombie').map(a => cellXY(a.cell)));
+  const hits = [];
+  if (baby) {
+    const dx = baby.x - from.x, dy = baby.y - from.y;
+    for (const [A, B] of sides) {
+      const ex = B.x - A.x, ey = B.y - A.y, ax = A.x - from.x, ay = A.y - from.y, det = dx * ey - dy * ex;
+      if (Math.abs(det) < 1e-6) continue; // the side runs along the line: the sides that meet it at its corners count instead
+      const t = (ax * ey - ay * ex) / det, u = (ax * dy - ay * dx) / det; // how far along the way to the baby, and along the side
+      if (t > 0 && t < 1 && u > -.001 && u < 1.001) hits.push({ x: from.x + dx * t, y: from.y + dy * t });
+    }
+  }
+  return closest(hits) || closest(sides.map(([A, B]) => ({ x: (A.x + B.x) / 2, y: (A.y + B.y) / 2 })));
+}
+// The win scene for robots: once the power has run round, every robot sets off at the same moment and hops toward the
+// nearest baby, touches the fence that is in its way, flickers with the shock, jumps back and is left burnt gray and smoking.
 // Returns when (ms after the win) the last robot is burnt, so the win screen can wait for it.
 function robotsTouchFence(token) {
-  const b = G.board, live = () => G.solved && token === G.loadToken;
-  const fences = b.edges.filter(e => G.st[e.i] === 1).map(e => { const A = b.verts[e.a], B = b.verts[e.b]; return { x: (A.x + B.x) / 2 * S, y: (A.y + B.y) / 2 * S }; });
+  const live = () => G.solved && token === G.loadToken;
   let end = 0;
   // robots that act at the same moment make one sound, not one each
   const heard = {}, sfx = name => { const now = performance.now(); if (now - (heard[name] || -1e9) > 80) { heard[name] = now; Sfx[name](); } };
   G.actors.filter(a => a.type === 'robot').forEach(a => {
-    const from = cellXY(a.cell);
-    const mid = fences.reduce((best, m) => Math.hypot(m.x - from.x, m.y - from.y) < Math.hypot(best.x - from.x, best.y - from.y) ? m : best, fences[0]);
-    if (!mid) return;
-    const dist = Math.hypot(mid.x - from.x, mid.y - from.y), ux = (mid.x - from.x) / dist, uy = (mid.y - from.y) / dist;
+    const from = cellXY(a.cell), hit = fenceInWay(from);
+    if (!hit) return;
+    const dist = Math.hypot(hit.x - from.x, hit.y - from.y), ux = (hit.x - from.x) / dist, uy = (hit.y - from.y) / dist;
     const reach = Math.max(0, dist - 15), to = { x: from.x + ux * reach, y: from.y + uy * reach }; // its face just touches the wire
-    const start = 1050, walk = Math.min(1100, Math.max(420, reach * 14)), hops = Math.max(1, Math.round(reach / 16));
+    const start = 1050, walk = Math.min(1100, Math.max(420, reach * 14));
+    const hops = Math.max(1, Math.round(Math.min(reach / 16, walk / 180))); // a robot far away takes longer hops, not a blur of tiny ones
     const shockAt = start + walk, burntAt = shockAt + 620;
     end = Math.max(end, burntAt);
     const at = (ms, fn) => setTimeout(() => { if (live()) fn(); }, ms);
     at(start, () => { if (Math.abs(ux) > .2) a.el.classList.toggle('flip', ux > 0); sfx('step'); glide(a, from, to, walk, hops, 6); });
     at(shockAt, () => {
       sfx('zap');
-      const g = el('g', { transform: `translate(${mid.x.toFixed(1)} ${mid.y.toFixed(1)})` }, G.layers.gFx);
+      const g = el('g', { transform: `translate(${hit.x.toFixed(1)} ${hit.y.toFixed(1)})` }, G.layers.gFx);
       el('path', { d: 'M0 -14 L3.5 -3.5 L14 0 L3.5 3.5 L0 14 L-3.5 3.5 L-14 0 L-3.5 -3.5z', class: 'lzap' }, g);
       setTimeout(() => g.remove(), 600);
-      burst(mid.x, mid.y, ['#ffffff', '#8FD8FF', '#FFD23F'], 14, 'star');
+      burst(hit.x, hit.y, ['#ffffff', '#8FD8FF', '#FFD23F'], 14, 'star');
       a.el.classList.add('shocked');
       // the flicker: lit up white-blue, normal, lit up... a few times
       const bob = a.el.querySelector('.bob');
@@ -2806,7 +2931,7 @@ function miniBoard(spec) {
   const xy = c => ({ x: b.cells[c].x * S, y: b.cells[c].y * S });
   const edgeOf = (c, k) => b.cells[c].edges[k];
   const mid = (c, k) => { const E = b.edges[edgeOf(c, k)], A = b.verts[E.a], B = b.verts[E.b]; return { x: (A.x + B.x) / 2 * S, y: (A.y + B.y) / 2 * S }; };
-  let fresh = new Set();
+  let fresh = new Set(), short = false; // short: a bolt tile with bolts left glows blue and blinks (see drawNeed)
   const bad = new Set();
   const sp = spec.spin, spinEl = sp ? drawSpinner(L.sockets, L.spins, b.cells[sp.cell], sp.pattern, sp.start, L.spinglows) : null;
   let spinRot = sp ? sp.start : 0;
@@ -2836,6 +2961,7 @@ function miniBoard(spec) {
       if (c.clue == null) return;
       const ce = drawClue(L.pips, c, 'h'), used = c.edges.filter(e => st[e] === 1 && !old.has(e)).length; // old fences use no bolts
       ce.pips.forEach((p, k) => p.classList.toggle('used', k < used));
+      if (short && used < c.clue) { ce.g.classList.add('short'); drawNeed(L.warns, c).classList.add('on'); }
       if (used > c.clue) { ce.g.classList.add('over'); drawWarn(L.warns, c).classList.add('on'); c.edges.forEach(e => { if (st[e] === 1) L.cores.querySelectorAll('line').forEach(l => { if (l.dataset.e == e) l.classList.add('hot'); }); }); }
     });
     fresh = new Set();
@@ -2864,6 +2990,7 @@ function miniBoard(spec) {
   if (spec.track) drawTrack(L.deco, spec.track.map(xy), spec.loop);
   if (spec.arrow) drawArrow(L.arrows, xy(spec.arrow[0]), xy(spec.arrow[1]));
   (spec.actors || []).forEach(([type, c]) => M.actor(type, c));
+  M.short = v => { short = v; redraw(); };
   M.view = { x: minX + box[2] / 2, y: minY + box[3] / 2, w: box[2], h: box[3] };
   redraw();
   return M;
@@ -2934,18 +3061,21 @@ function setMood(actor, mood) {
 // A page plays as a list of timed steps, then starts again from the top. Sounds play on the first round only.
 const lesson = { run: 0, timers: [] };
 function lessonStop() { lesson.run++; lesson.timers.forEach(clearTimeout); lesson.timers = []; }
-function lessonPlay(page, box) {
+// hooks (optional): start(ms) when the first round begins, with its length; done() once it has played through
+function lessonPlay(page, box, hooks) {
   lessonStop();
   const run = lesson.run;
   let round = 0;
   const go = () => {
     if (run !== lesson.run) return;
+    if (round === 1 && hooks && hooks.done) hooks.done();
     const t0 = performance.now(); // step times count from the start of the round, even when a step is added from inside another
     const at = (ms, fn) => lesson.timers.push(setTimeout(() => { if (run === lesson.run) fn(); }, Math.max(0, t0 + ms - performance.now())));
     const first = round === 0;
     const sfx = (name, arg) => { if (first) Sfx[name](arg); };
     const show = M => { box.innerHTML = ''; box.appendChild(M.svg); return M; };
     const total = page.anim({ at, sfx, show });
+    if (first && hooks && hooks.start) hooks.start(total);
     round++;
     lesson.timers.push(setTimeout(go, Math.max(0, t0 + total - performance.now())));
   };
@@ -3066,7 +3196,8 @@ function animSpin({ at, sfx, show }) {
   });
   return 5400;
 }
-// Page 2: on one board the hand taps two fences next to a 2 bolt (tick), then a third (one too many: cross).
+// Page 2: on one board the hand taps a fence next to a 2 bolt (the unused bolt blinks), a second (tick), then a third
+// (one too many: cross).
 const RING = [[1, -1], [1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1]];
 function animBolts({ at, sfx, show }) {
   at(0, () => {
@@ -3078,14 +3209,16 @@ function animBolts({ at, sfx, show }) {
     };
     at(300, () => hand.to(M.mid(0, 0), true));
     tap(700, 0, 0);
-    at(1150, () => hand.to(M.mid(0, 1)));
-    tap(1550, 1, 1);
-    at(2050, () => { lessonBadge(M, true); sfx('chime'); });
-    at(3100, () => { M.L.badges.innerHTML = ''; hand.to(M.mid(0, 2)); });
-    tap(3500, 2, 2);
-    at(3900, () => { hand.hide(); lessonBadge(M, false); sfxWrong(sfx); });
+    at(1100, () => M.short(true)); // one bolt is still unused: it blinks
+    at(2300, () => hand.to(M.mid(0, 1)));
+    tap(2700, 1, 1);
+    at(2900, () => M.short(false));
+    at(3200, () => { lessonBadge(M, true); sfx('chime'); });
+    at(4250, () => { M.L.badges.innerHTML = ''; hand.to(M.mid(0, 2)); });
+    tap(4650, 2, 2);
+    at(5050, () => { hand.hide(); lessonBadge(M, false); sfxWrong(sfx); });
   });
-  return 6000;
+  return 7200;
 }
 // Page 3: like the bolt page: the hand puts one fence next to a crossed-out bolt, it turns pink and it is wrong.
 function animZero({ at, sfx, show }) {
@@ -3105,18 +3238,32 @@ const levelNeeds = L => ['goal', 'bolt'].concat(L.cells.some(c => c.clue === 0) 
 const howSeen = () => store.get('howSeen', store.get('seenHow', false) ? HOW.map(h => h.key) : []);
 const howKnown = () => ['goal', 'bolt'].concat(howSeen());
 let howPage = 0, howPages = HOW, howThen = false;
+// The first time a lesson pops up at the start of a level, each moving page must play through once before Next
+// (or Let’s play!) can be tapped: players were tapping straight past them (designer, 2026-12-21). The button
+// waits in plain gray (a filling bar pulled the eye away from the picture), then turns yellow with a small pop. The close button stays hidden until every page has played.
+// Opened again later from How to play, nothing waits.
+let howWatched = new Set();
+const howLocked = k => howThen && !!howPages[k].anim && !howWatched.has(k);
+function updateHowLock() {
+  const btn = $('#howNext'), locked = howLocked(howPage);
+  btn.disabled = locked; btn.classList.toggle('wait', locked);
+  $('#helpOv .xbtn').classList.toggle('wait', howPages.some((h, k) => howLocked(k)));
+}
 function showHow(page) {
   howPage = page;
   const P = howPages[page], box = $('#howPic');
   lessonStop(); box.innerHTML = '';
-  if (P.anim) lessonPlay(P, box); else box.appendChild(howPicture(P.pic));
+  updateHowLock();
+  if (P.anim) lessonPlay(P, box, {
+    done: () => { if (howWatched.has(page)) return; howWatched.add(page); updateHowLock(); const b = $('#howNext'); b.classList.remove('ready'); void b.offsetWidth; b.classList.add('ready'); }
+  }); else box.appendChild(howPicture(P.pic));
   $('#howText').textContent = P.text;
   // one dot per page; tapping a dot goes to that page
   $('#howDots').innerHTML = howPages.length > 1 ? howPages.map((h, k) => '<button data-k="' + k + '" aria-label="Page ' + (k + 1) + '"' + (k === page ? ' class="on" aria-current="step"' : '') + '><i></i></button>').join('') : '';
   $('#howNext').textContent = page < howPages.length - 1 ? 'Next' : howThen ? 'Let’s play!' : 'Got it';
 }
 // then = true when the pop-up opens at the start of a level: closing it starts that level's intro
-function openHow(keys, then) { howPages = HOW.filter(h => keys.includes(h.key)); howThen = !!then; showHow(0); openOv('helpOv'); }
+function openHow(keys, then) { howPages = HOW.filter(h => keys.includes(h.key)); howThen = !!then; howWatched = new Set(); $('#howNext').classList.remove('ready'); showHow(0); openOv('helpOv'); }
 function markHowSeen() { const s = new Set(howSeen()); howPages.forEach(h => s.add(h.key)); store.set('howSeen', [...s]); }
 function howDone() {
   markHowSeen(); lessonStop();
@@ -3129,7 +3276,7 @@ function howDone() {
 function resetProgress() {
   for (const k in progress) delete progress[k];
   store.set('progress', progress);
-  store.set('taughtX', {}); store.set('seenHow', false); store.set('howSeen', []);
+  store.set('taughtX', {}); store.set('seenHow', false); store.set('howSeen', []); store.set('modeTipsSeen', false);
   unlockAll = false; store.set('unlockAll', false);
   syncToggles();
   loadLevel(0);
@@ -3283,6 +3430,8 @@ function wire() {
   setupInput();
   const on = (sel, fn) => { $(sel).onclick = () => { Sfx.unlock(); fn(); }; };
   on('#modeFence', () => pickMode('fence'));
+  on('#modeTipNext', () => { Sfx.click(); if (modeTipAt >= 0 && modeTipAt < MODE_TIPS.length - 1) showModeTip(modeTipAt + 1); else { hideModeTips(true); startXTry(); } });
+  window.addEventListener('resize', () => setTimeout(placeModeTip));
   on('#modeX', () => pickMode('x'));
   on('#modeMaybe', () => pickMode('maybe'));
   ['#doc', '#bubble'].forEach(s => $(s).addEventListener('pointerdown', ev => { if (sayTap) { ev.preventDefault(); ev.stopPropagation(); sayTap(); } }));
@@ -3309,7 +3458,7 @@ function wire() {
   on('#levelsGo', () => { Sfx.click(); renderLevelList(); openOv('levelsOv'); });
   on('#howGo', () => { Sfx.click(); openHow(howKnown()); });
   on('#settingsGo', () => { Sfx.click(); syncToggles(); openOv('settingsOv'); });
-  $('#howDots').onclick = e => { const d = e.target.closest('button[data-k]'); if (d && +d.dataset.k !== howPage) { Sfx.click(); showHow(+d.dataset.k); } };
+  $('#howDots').onclick = e => { const d = e.target.closest('button[data-k]'); if (d && +d.dataset.k !== howPage && ![...Array(+d.dataset.k).keys()].some(howLocked)) { Sfx.click(); showHow(+d.dataset.k); } }; // no jumping past a page that has not played yet
   on('#howNext', () => { Sfx.click(); if (howPage < howPages.length - 1) showHow(howPage + 1); else howDone(); });
   document.querySelectorAll('[data-back]').forEach(b => { b.onclick = () => { Sfx.click(); if (b.closest('#helpOv')) howDone(); else backOv(); }; });
   // the volume sliders in Settings: moving one up also switches that sound back on;
@@ -3416,7 +3565,7 @@ function wire() {
     else if (k === 'escape') $('#menuBtn').click();
     else if (k === '`') { devMode = !devMode; store.set('dev', devMode); syncToggles(); renderDev(); }
   });
-  drawHand(document.querySelector('.nudge-hand .hand-move'), 0);
+  document.querySelectorAll('.nudge-hand .hand-move').forEach(g => drawHand(g, 0)); // the Hint button and the X mark button
   syncToggles();
   fitUI(); window.addEventListener('resize', fitUI);
   requestAnimationFrame(tick);

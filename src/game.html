@@ -45,8 +45,9 @@
     <div id="mode" role="group" aria-label="What a tap does">
       <button id="modeFence" class="sel" title="Tap to build fences" aria-label="Fence"><i data-ico="fence"></i></button>
       <button id="modeMaybe" title="Maybe fence: a yellow note for a guess (M)" aria-label="Maybe fence"><i data-ico="maybe"></i></button>
-      <button id="modeX" title="Tap to mark an X (or press and hold)" aria-label="X mark"><i data-ico="nofence"></i></button>
+      <button id="modeX" title="Tap to mark an X (or press and hold)" aria-label="X mark"><i data-ico="nofence"></i><svg class="nudge-hand" viewBox="-25 -46 46 52" aria-hidden="true"><g transform="rotate(180)"><g class="hand-move"></g></g></svg></button>
     </div>
+    <div id="modeTip" role="status" aria-live="polite"><div id="modeTipText"></div><div class="mtside"><span id="modeTipNum"></span><button class="pill main small" id="modeTipNext">Next</button></div></div>
     <button class="rbtn lg" id="hintBtn" title="Hint (H)" aria-label="Hint"><i data-ico="bulb"></i><svg class="nudge-hand" viewBox="-25 -46 46 52" aria-hidden="true"><g transform="rotate(180)"><g class="hand-move"></g></g></svg></button>
   </div>
 </div>

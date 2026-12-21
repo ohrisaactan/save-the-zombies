@@ -16,27 +16,30 @@ const src = JSON.parse(fs.readFileSync(path.join(root, 'maker-levels.json'), 'ut
 // changed since testing: fewest moves to win + 10%, plus the extra their tested neighbours in the chapter get (at
 // least 2). A level missing here uses the old rule in src/game.js (G.par). tools/validate.js fails a number below
 // the fewest moves to win, so re-check these after changing a level in the Level Maker.
+// 2026-12-21: all doubled, with the time star, after the first itch.io players (Dec 19-20): only 41% of first tries
+// earned the moves star. Now about 71% of brand-new players and 91% of earlier testers get 3 stars first time.
 const STAR_MOVES = {
-  "Fence Them In": 8, "Robot Next Door": 12, "Power Up": 14, "Double Bolt": 18, "Side by Side": 20,
-  "Zero Zone": 7, "Zero to Five": 16, "No Power Here": 14, "Corner Path": 18, "Mind the Corners": 33,
-  "First Rescue": 28, "In or Out?": 19, "High Fives": 28, "Inside Job": 23, "Zero Power": 29,
-  "First Steps": 25, "Wait for It": 19, "Round and Round": 25, "Little Wanderer": 27, "Power Grid": 35,
-  "Robot on Patrol": 14, "Nap Time": 16, "Back and Forth": 21, "Think Twice": 23, "Crowded Street": 30,
-  "Brain Teaser": 16, "Busy Lab": 32, "Patrol Panic": 37, "Robot Parade": 32, "Rush Hour": 39,
-  "Brainstein’s Lair": 296,
+  "Fence Them In": 16, "Robot Next Door": 24, "Power Up": 28, "Double Bolt": 36, "Side by Side": 40,
+  "Zero Zone": 14, "Zero to Five": 32, "No Power Here": 28, "Corner Path": 36, "Mind the Corners": 66,
+  "First Rescue": 56, "In or Out?": 38, "High Fives": 56, "Inside Job": 46, "Zero Power": 58,
+  "First Steps": 50, "Wait for It": 38, "Round and Round": 50, "Little Wanderer": 54, "Power Grid": 70,
+  "Robot on Patrol": 28, "Nap Time": 32, "Back and Forth": 42, "Think Twice": 46, "Crowded Street": 60,
+  "Brain Teaser": 32, "Busy Lab": 64, "Patrol Panic": 74, "Robot Parade": 64, "Rush Hour": 78,
+  "Brainstein’s Lair": 592,
 };
 
 // name -> the time star in seconds (set 2026-12-12 with the designer): twice the middle (median) player's time on
 // the level's current version, rounded up to 5 s, at least 15 s; levels changed since testing: their fewest moves x the
 // seconds per move of their tested chapter neighbours' middle player, doubled. A level missing here uses the old rule.
+// 2026-12-21: all doubled after the first itch.io players, with the moves change above.
 const STAR_TIME = {
-  "Fence Them In": 15, "Robot Next Door": 15, "Power Up": 15, "Double Bolt": 15, "Side by Side": 25,
-  "Zero Zone": 15, "Zero to Five": 15, "No Power Here": 15, "Corner Path": 20, "Mind the Corners": 50,
-  "First Rescue": 40, "In or Out?": 15, "High Fives": 70, "Inside Job": 40, "Zero Power": 50,
-  "First Steps": 55, "Wait for It": 40, "Round and Round": 55, "Little Wanderer": 60, "Power Grid": 80,
-  "Robot on Patrol": 30, "Nap Time": 35, "Back and Forth": 45, "Think Twice": 55, "Crowded Street": 70,
-  "Brain Teaser": 40, "Busy Lab": 80, "Patrol Panic": 90, "Robot Parade": 80, "Rush Hour": 120,
-  "Brainstein’s Lair": 895,
+  "Fence Them In": 30, "Robot Next Door": 30, "Power Up": 30, "Double Bolt": 30, "Side by Side": 50,
+  "Zero Zone": 30, "Zero to Five": 30, "No Power Here": 30, "Corner Path": 40, "Mind the Corners": 100,
+  "First Rescue": 80, "In or Out?": 30, "High Fives": 140, "Inside Job": 80, "Zero Power": 100,
+  "First Steps": 110, "Wait for It": 80, "Round and Round": 110, "Little Wanderer": 120, "Power Grid": 160,
+  "Robot on Patrol": 60, "Nap Time": 70, "Back and Forth": 90, "Think Twice": 110, "Crowded Street": 140,
+  "Brain Teaser": 80, "Busy Lab": 160, "Patrol Panic": 180, "Robot Parade": 160, "Rush Hour": 240,
+  "Brainstein’s Lair": 1790,
 };
 // name -> hints a player may use and still get the hint star (the designer's picks, 2026-12-12); every other level 0.
 // The game asks before the hint that would lose the star.
@@ -48,7 +51,7 @@ const WORDS = {
   "Fence Them In": { say: "Robot! Catch that baby zombie! Mwahaha!",
     tips: [], focus: ["robot"] },
   "Robot Next Door": { say: "My robot lives right next door! Mwahaha!",
-    tips: ["Robots must stay outside the fence. Put a fence between the baby and the robot."], focus: ["robot"] },
+    tips: ["Every bolt needs a fence touching it. Use up both bolts!","Robots must stay outside the fence. Put a fence between the baby and the robot."], focus: ["robot"] },
   "Power Up": { say: "I’ll lock you in my lab, little zombie! Mwahaha!",
     tips: ["The number of bolts shows how many fences a tile needs. Use them all!"], focus: ["5"] },
   "Double Bolt": { say: "Two bolts won’t save you! Mwahaha!",
