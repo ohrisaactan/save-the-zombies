@@ -247,6 +247,7 @@ button:focus-visible,input:focus-visible{outline:.3rem solid #fff;outline-offset
 .edge.maybe .maybe-f{opacity:1}
 .maybe-f .mo{stroke:var(--ink);stroke-width:7.4;stroke-linecap:round}
 .maybe-f .mi{stroke:var(--maybe);stroke-width:4.2;stroke-linecap:round;stroke-dasharray:6 5}
+.edge.maybe.hot .maybe-f .mi{stroke:#FF6B5B} /* a pencil fence around a bolt tile with too many turns red too */
 .won .maybe-f{opacity:0!important}
 /* old fences: gray iron rods with rivets and square iron posts, built before the level starts. No power of their
    own: once the level is won, the power runs into them (a blue glow behind and a current running along). */

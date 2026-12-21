@@ -258,6 +258,7 @@ button:focus-visible,input:focus-visible{outline:.3rem solid #fff;outline-offset
 .edge.maybe .maybe-f{opacity:1}
 .maybe-f .mo{stroke:var(--ink);stroke-width:7.4;stroke-linecap:round}
 .maybe-f .mi{stroke:var(--maybe);stroke-width:4.2;stroke-linecap:round;stroke-dasharray:6 5}
+.edge.maybe.hot .maybe-f .mi{stroke:#FF6B5B} /* a pencil fence around a bolt tile with too many turns red too */
 .won .maybe-f{opacity:0!important}
 /* old fences: gray iron rods with rivets and square iron posts, built before the level starts. No power of their
    own: once the level is won, the power runs into them (a blue glow behind and a current running along). */
@@ -2773,7 +2774,7 @@ function loadLevel(i) {
   G.actors = L.actors.map(a => { const s = Engine.moverStart(a); return { ...a, idx: s.idx, dir: s.dir, cell: a.startCell, anim: null }; });
   G.undo = []; G.moves = 0; G.turns = 0; G.hints = 0; G.solved = false; G.t0 = performance.now(); G.pausedAt = 0;
   goalTip(false);
-  G.prevClue = null; G.wasClosedKey = ''; G.tipIdx = 0; G.tipShown = false; G.hintTarget = null;
+  G.prevClue = null; G.prevOver = []; G.wasClosedKey = ''; G.tipIdx = 0; G.tipShown = false; G.hintTarget = null;
   G.fxToken++; G.loadToken++; // cancel effects and delayed win steps from a previous level
   lastInputAt = performance.now(); setNudge(false);
   const sol = Engine.solve(G.board, { zombies: staticOf('zombie'), robots: staticOf('robot'), fixed: [...G.fixed], limit: 2 });
@@ -3232,17 +3233,23 @@ function refresh(silent) {
   G.an = an;
   // once the fence closes into one loop, the power runs through the iron too (right answer or not)
   $('#board').classList.toggle('closed', !!an.closed);
+  // Pencil (maybe) fences count for the warnings, never for rewards (designer, 2026-12-21): with pencil and real
+  // fences together, a bolt tile with too many turns red, and a closed pencil loop makes the short bolts blink.
+  // The bolt's pips and number, its sparkle and chime, and the win use only the real fences.
+  const hasMaybe = G.st.some(s => s === 3);
+  const pan = hasMaybe ? Engine.analyze(G.board, G.st.map(s => s === 3 ? 1 : s), actors, G.iron) : an;
   const badSet = new Set(an.badVerts);
-  const isOver = c => c >= 0 && an.clueState[c] === 'over';
+  const isOver = c => c >= 0 && pan.clueState[c] === 'over';
   G.edgeEls.forEach((E, i) => {
     const s = G.st[i], e = G.board.edges[i];
     E.g.classList.toggle('x', s === 2);
     E.g.classList.toggle('maybe', s === 3);
     E.f.forEach(l => l.classList.toggle('on', s === 1 && !G.fixed.has(i) && !G.iron.has(i)));
     E.f[2].classList.toggle('bad', s === 1 && (badSet.has(e.a) || badSet.has(e.b)));
-    // fences around a bolt tile that has too many turn red with it
-    const hot = s === 1 && (isOver(e.c0) || isOver(e.c1));
-    E.f[0].classList.toggle('hot', hot); E.f[2].classList.toggle('hot', hot);
+    // fences (real or pencil) around a bolt tile that has too many turn red with it
+    const hot = (s === 1 || s === 3) && (isOver(e.c0) || isOver(e.c1));
+    E.f[0].classList.toggle('hot', hot && s === 1); E.f[2].classList.toggle('hot', hot && s === 1);
+    E.g.classList.toggle('hot', hot && s === 3);
   });
   // fence corners get a small joint; a loose end gets a spark star so the player sees where the fence is still open
   const gJ = G.layers.gJoints; gJ.innerHTML = '';
@@ -3257,10 +3264,12 @@ function refresh(silent) {
   G.clueEls.forEach(ce => {
     const used = an.clueCounts[ce.cell] - (G.board.cells[ce.cell].old || 0); // old fences use no bolts
     ce.pips.forEach((p, k) => p.classList.toggle('used', k < used));
-    ce.g.classList.toggle('over', an.clueState[ce.cell] === 'over');
-    ce.warn.classList.toggle('on', an.clueState[ce.cell] === 'over');
-    // once the fence is closed, a tile with unused bolts glows blue and its unused bolts blink
-    const short = !!an.closed && !an.solved && an.clueState[ce.cell] === 'under';
+    ce.g.classList.toggle('over', isOver(ce.cell));
+    ce.warn.classList.toggle('on', isOver(ce.cell));
+    // once the fence is closed, a tile with unused bolts glows blue and its unused bolts blink (also for a fence closed
+    // with pencil fences, counting them)
+    const short = (!!an.closed && !an.solved && an.clueState[ce.cell] === 'under')
+      || (hasMaybe && !!pan.closed && !pan.solved && pan.clueState[ce.cell] === 'under');
     ce.g.classList.toggle('short', short); ce.need.classList.toggle('on', short);
     ce.num.textContent = used + '/' + ce.clue;
   });
@@ -3269,12 +3278,13 @@ function refresh(silent) {
     G.clueEls.forEach(ce => {
       const was = G.prevClue[ce.cell], now = an.clueState[ce.cell];
       if (now === 'done' && was !== 'done' && ce.clue > 0 && !chimed) { chimed = true; const p = cellXY(ce.cell); burst(p.x, p.y, ['#BDEBFF', '#F2FBFF'], 7, 'star'); }
-      if (now === 'over' && was !== 'over') buzzed = true;
+      if (isOver(ce.cell) && !G.prevOver[ce.cell]) buzzed = true; // the warning buzz counts pencil fences too
     });
     if (chimed && !an.solved) setTimeout(() => Sfx.chime(), 70);
     if (buzzed) Sfx.buzz();
   }
   G.prevClue = an.clueState.slice();
+  G.prevOver = pan.clueState.map(s => s === 'over');
   updateArrows();
   // the hand goes once its edge has been changed (a walker hint also after any other move: the walkers have moved)
   const t = G.hintTarget;
